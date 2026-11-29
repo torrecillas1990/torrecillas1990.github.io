@@ -2,176 +2,313 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>ProPhoto Editor</title>
     
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#1e1e1e">
     <link rel="icon" type="image/x-icon" href="./recursos/favicon.ico">
 	
-	<meta name="apple-mobile-web-app-capable" content="yes">
-	<meta name="apple-mobile-web-app-title" content="ProPhoto Editor">
-	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-	<!-- Icono principal para iPhone Retina (180x180) -->
-	<link rel="apple-touch-icon" href="./recursos/apple-icon-180x180.png">
-
-	<!-- Opcional: Iconos específicos para diferentes tamaños -->
-	<link rel="apple-touch-icon" sizes="152x152" href="./recursos/apple-icon-152x152.png"> <!-- iPad -->
-	<link rel="apple-touch-icon" sizes="167x167" href="./recursos/apple-icon-167x167.png"> <!-- iPad Pro -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="ProPhoto Editor">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="./recursos/apple-icon-180x180.png">
+    <link rel="apple-touch-icon" sizes="152x152" href="./recursos/apple-icon-152x152.png">
+    <link rel="apple-touch-icon" sizes="167x167" href="./recursos/apple-icon-167x167.png">
 	
     <style>
-		body { 
-			margin: 0; 
-			color: white; 
-			display: flex; 
-			flex-direction: column; 
-			height: 100vh; 
-			overflow: hidden; 
-			font-family: sans-serif; 
-		}
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body { 
+            margin: 0; 
+            color: white; 
+            display: flex; 
+            flex-direction: column; 
+            height: 100vh;
+            height: 100dvh; /* Evita recortes con la barra del navegador móvil */
+            overflow: hidden; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
 		
-		/* 1. Todo el fondo de la aplicación y el contenedor en negro puro */
-		body, #workspace-container {
-			background-color: #000000;
-		}
+        body, #workspace-container {
+            background-color: #0d0d0d;
+        }
 
-		#workspace-container {
-			flex: 1; 
-			display: flex; 
-			justify-content: center; 
-			align-items: center; 
-		}
+        #workspace-container {
+            flex: 1; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            overflow: hidden;
+            position: relative;
+            touch-action: none; /* Evita scroll/pull-to-refresh al dibujar o hacer zoom */
+        }
 
-		/* 2. El lienzo con el patrón de cuadraditos de transparencia */
-		#workspace { 
-			box-shadow: 0 0 20px rgba(0,0,0,0.8); 
-			transition: box-shadow 0.3s ease;
-			
-			/* Patrón de tablero de ajedrez (transparencia) */
-			background-color: #1a1a1a;
-			background-image: 
-				linear-gradient(45deg, #262626 25%, transparent 25%), 
-				linear-gradient(-45deg, #262626 25%, transparent 25%), 
-				linear-gradient(45deg, transparent 75%, #262626 75%), 
-				linear-gradient(-45deg, transparent 75%, #262626 75%);
-			background-size: 20px 20px; 
-			background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
-		}
+        #workspace { 
+            box-shadow: 0 0 25px rgba(0,0,0,0.85); 
+            transition: box-shadow 0.2s ease;
+            transform-origin: center center;
+            will-change: transform;
+            background-color: #1a1a1a;
+            background-image: 
+                linear-gradient(45deg, #262626 25%, transparent 25%), 
+                linear-gradient(-45deg, #262626 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #262626 75%), 
+                linear-gradient(-45deg, transparent 75%, #262626 75%);
+            background-size: 20px 20px; 
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
 		
-		/* Estilos para el Overlay de Bienvenida */
-		#welcome-overlay {
-			position: fixed;
-			top: 0; left: 0; width: 100%; height: 100%;
-			background: rgba(0, 0, 0, 0.95);
-			z-index: 1000;
-			display: flex;
-			flex-direction: column;
-			justify-content: center;
-			align-items: center;
-			gap: 20px;
-		}
+        /* Overlay de Bienvenida */
+        #welcome-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.94);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            padding: 20px;
+            text-align: center;
+        }
 
-		.welcome-btn {
-			padding: 15px 30px;
-			font-size: 18px;
-			background: #333;
-			color: white;
-			border: 1px solid #555;
-			border-radius: 8px;
-			cursor: pointer;
-			transition: all 0.2s;
-		}
+        .welcome-actions {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+            width: 100%;
+            max-width: 420px;
+        }
 
-		.welcome-btn:hover { background: #00bfff; border-color: #00bfff; }
+        .welcome-btn {
+            flex: 1 1 160px;
+            padding: 15px 24px;
+            font-size: 16px;
+            background: #2b2b2b;
+            color: white;
+            border: 1px solid #555;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .welcome-btn:hover { background: #00bfff; border-color: #00bfff; color: #000; font-weight: bold; }
         
-        #topbar { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: #252525; border-bottom: 1px solid #444; z-index: 100; }
-        .toolbar-group { display: flex; gap: 8px; align-items: center; }
-        .btn { padding: 8px 12px; background: #333; color: white; border: 1px solid #555; border-radius: 5px; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; }
-        .btn:hover { background: #444; }
-        .btn-icon { font-size: 18px; padding: 8px; }
+        /* Topbar */
+        #topbar { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            padding: 8px 10px; 
+            padding-top: max(8px, env(safe-area-inset-top));
+            background: #1f1f1f; 
+            border-bottom: 1px solid #383838; 
+            z-index: 100; 
+            gap: 6px;
+        }
+        .toolbar-group { display: flex; gap: 6px; align-items: center; }
+        .btn { 
+            padding: 8px 12px; 
+            min-height: 38px;
+            background: #333; 
+            color: white; 
+            border: 1px solid #4d4d4d; 
+            border-radius: 6px; 
+            cursor: pointer; 
+            font-size: 13px; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center;
+            transition: background 0.15s, opacity 0.15s;
+        }
+        .btn:hover:not(:disabled) { background: #444; }
+        .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+        .btn-icon { font-size: 17px; min-width: 38px; padding: 6px; }
+		
+		.btn-toggle.active {
+			background: #264d73;
+			border-color: #00bfff;
+			color: #ffffff;
+		}
 
         #main-content { flex: 1; position: relative; display: flex; overflow: hidden; }
-
-		#mainCanvas {outline: 1px solid #333; /* Borde sutil para ver dónde acaba el lienzo */ }
+        #mainCanvas { outline: 1px solid #333; }
 		
-        .sidebar { position: absolute; top: 0; bottom: 0; width: 260px; background: rgba(37, 37, 37, 0.98); backdrop-filter: blur(10px); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 50; display: flex; flex-direction: column; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        /* Paneles laterales */
+        .sidebar { 
+            position: absolute; 
+            top: 0; bottom: 0; 
+            width: 270px; 
+            background: rgba(30, 30, 30, 0.97); 
+            backdrop-filter: blur(12px); 
+            transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1); 
+            z-index: 120; 
+            display: flex; 
+            flex-direction: column; 
+            box-shadow: 0 0 25px rgba(0,0,0,0.65); 
+        }
         #panel-tools { left: 0; transform: translateX(-100%); border-right: 1px solid #444; }
         #panel-layers { right: 0; transform: translateX(100%); border-left: 1px solid #444; }
         #panel-tools.open, #panel-layers.open { transform: translateX(0); }
 
-        .panel-header { padding: 15px; background: #333; font-weight: bold; border-bottom: 1px solid #444; display: flex; justify-content: space-between; align-items: center; }
-        .close-btn { background: none; border: none; color: #aaa; font-size: 20px; cursor: pointer; }
+        .panel-header { 
+            padding: 14px 15px; 
+            background: #2a2a2a; 
+            font-weight: bold; 
+            font-size: 14px;
+            border-bottom: 1px solid #444; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+        }
+        .close-btn { 
+            background: none; border: none; color: #aaa; 
+            font-size: 24px; line-height: 1; cursor: pointer; 
+            padding: 4px 8px;
+        }
         .close-btn:hover { color: white; }
 		
-		/* --- ESTILOS DE SCROLLBAR PERSONALIZADO (MODO OSCURO) --- */
+        /* Scrollbar */
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: #1e1e1e; }
         ::-webkit-scrollbar-thumb { background: #555; border-radius: 10px; }
-        ::-webkit-scrollbar-thumb:hover { background: #777; }
 
-        /* --- INTERIOR PANEL HERRAMIENTAS (CON SCROLL) --- */
+        /* Grid de Herramientas */
         .tools-grid { 
-            display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 15px; 
-            overflow-y: auto; /* Activa el scroll vertical */
-            flex: 1; /* Obliga a que ocupe todo el espacio sobrante debajo del header */
-            align-content: start; /* Hace que los botones se queden arriba y no se estiren */
-            overscroll-behavior: contain; /* Evita arrastrar toda la web entera en móviles */
-        }
-        
-        .tool-item { padding: 15px 10px; background: #2a2a2a; border: 1px solid #444; border-radius: 8px; color: white; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12px; text-align: center;}
-        .tool-item:hover { background: #333; }
-        .tool-item.active { background: #3a5a78; border-color: #00bfff; }
-        .tool-item span.icon { font-size: 20px; }
-
-        /* --- INTERIOR PANEL CAPAS (CON SCROLL) --- */
-        #layers-list { 
-            list-style: none; padding: 0; margin: 0; 
-            overflow-y: auto; /* Activa el scroll vertical */
-            flex: 1; /* Ocupa el espacio restante */
+            display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; 
+            padding-bottom: max(20px, env(safe-area-inset-bottom));
+            overflow-y: auto; flex: 1; align-content: start; 
             overscroll-behavior: contain;
         }
+        .tool-item { 
+            padding: 14px 8px; background: #2a2a2a; border: 1px solid #444; 
+            border-radius: 8px; color: white; cursor: pointer; 
+            display: flex; flex-direction: column; align-items: center; 
+            gap: 6px; font-size: 12px; text-align: center;
+        }
+        .tool-item:hover { background: #353535; }
+        .tool-item.active { background: #264d73; border-color: #00bfff; }
+        .tool-item span.icon { font-size: 20px; }
 
-        .layer-item { padding: 12px 10px; border-bottom: 1px solid #333; display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+        /* Lista de Capas */
+        #layers-list { 
+            list-style: none; padding: 0; margin: 0; 
+            padding-bottom: max(20px, env(safe-area-inset-bottom));
+            overflow-y: auto; flex: 1; overscroll-behavior: contain;
+        }
+        .layer-item { 
+            padding: 10px; border-bottom: 1px solid #333; 
+            display: flex; align-items: center; justify-content: space-between; 
+            cursor: pointer; gap: 6px;
+        }
         .layer-item:hover { background-color: #2a2a2a; }
-        .layer-item.active { background-color: #3a5a78; border-left: 4px solid #00bfff; }
-        .layer-name { flex: 1; margin-left: 10px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .layer-actions { display: flex; gap: 5px; }
-        .layer-actions button { background: #333; border: 1px solid #444; color: #ddd; cursor: pointer; padding: 4px 6px; font-size: 12px; border-radius: 4px;}
-        .layer-actions button:hover { color: white; background: #555; border-color: #666; }
+        .layer-item.active { background-color: #264d73; border-left: 4px solid #00bfff; }
+        .layer-name { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .layer-actions { display: flex; gap: 4px; flex-shrink: 0; }
+        .layer-actions button { 
+            background: #333; border: 1px solid #444; color: #ddd; 
+            cursor: pointer; padding: 6px 7px; font-size: 12px; border-radius: 4px;
+            min-width: 30px; min-height: 30px;
+        }
+        .layer-actions button:hover { color: white; background: #555; }
         
-        .floating-bar { display: none; position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); background: rgba(30,30,30,0.95); padding: 10px 20px; border-radius: 10px; border: 1px solid #555; z-index: 100; box-shadow: 0 5px 20px rgba(0,0,0,0.6); align-items: center; gap: 15px; white-space: nowrap; }
-
-        /* Estilos para las muestras de color (Swatches) */
-        .color-swatch { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; border: 2px solid #555; transition: transform 0.1s; }
-        .color-swatch:hover { border-color: #fff; transform: scale(1.2); }
-		
-		/* --- BARRA DE INFORMACIÓN (TAMAÑOS) --- */
-		#info-bar {
-			position: absolute;
-			bottom: 10px;
-			left: 10px;
-			background: rgba(20, 20, 20, 0.85);
-			border: 1px solid #444;
-			color: #bbb;
-			padding: 6px 12px;
-			border-radius: 6px;
-			font-size: 11px;
-			font-family: monospace;
-			z-index: 40; /* Por debajo de las herramientas flotantes */
-			pointer-events: none; /* Evita que bloquee los clics del ratón en el lienzo */
+		.layers-toolbar {
+			padding: 8px 10px;
+			background: #242424;
+			border-bottom: 1px solid #383838;
 			display: flex;
-			gap: 15px;
-			box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+			gap: 6px;
 		}
-		.info-item span { color: #00bfff; font-weight: bold; }
 
-        @media (max-width: 600px) { .btn span.text { display: none; } .sidebar { width: 80%; max-width: 300px; } }
+		.layer-rename-input {
+			flex: 1;
+			min-width: 0;
+			background: #1a1a1a;
+			color: #fff;
+			border: 1px solid #00bfff;
+			border-radius: 4px;
+			padding: 4px 6px;
+			font-size: 13px;
+			outline: none;
+		}
+		
+        /* Barras Flotantes Responsivas */
+        .floating-bar { 
+            display: none; 
+            position: absolute; 
+            bottom: max(16px, env(safe-area-inset-bottom)); 
+            left: 50%; 
+            transform: translateX(-50%); 
+            background: rgba(28, 28, 28, 0.96); 
+            backdrop-filter: blur(10px);
+            padding: 10px 14px; 
+            border-radius: 14px; 
+            border: 1px solid #555; 
+            z-index: 100; 
+            box-shadow: 0 6px 24px rgba(0,0,0,0.7); 
+            align-items: center; 
+            justify-content: center;
+            gap: 10px; 
+            max-width: calc(100vw - 20px);
+            max-height: 60dvh;
+            overflow-y: auto;
+            flex-wrap: wrap;
+        }
+        .floating-bar.panel-card {
+            flex-direction: column;
+            align-items: stretch;
+            width: 270px;
+            flex-wrap: nowrap;
+        }
+        .bar-divider { width: 1px; height: 20px; background: #555; }
+
+        .color-swatch { width: 26px; height: 26px; border-radius: 50%; cursor: pointer; border: 2px solid #555; transition: transform 0.1s; }
+        .color-swatch:hover { border-color: #fff; transform: scale(1.15); }
+		
+        /* Barra de Información */
+        #info-bar {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(20, 20, 20, 0.82);
+            border: 1px solid #3a3a3a;
+            color: #bbb;
+            padding: 5px 10px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-family: monospace;
+            z-index: 40;
+            pointer-events: none;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            max-width: calc(100vw - 20px);
+        }
+        .info-item span { color: #00bfff; font-weight: bold; }
+
+        /* Inputs de rango más cómodos en táctil */
+        input[type="range"] { accent-color: #00bfff; cursor: pointer; }
+
+        @media (max-width: 640px) { 
+            .btn span.text { display: none; } 
+            .sidebar { width: 82vw; max-width: 300px; }
+            .bar-divider { display: none; }
+            .floating-bar { width: calc(100vw - 16px); border-radius: 14px; padding: 10px 12px; gap: 8px; }
+            .floating-bar.panel-card { width: calc(100vw - 24px); max-width: 320px; }
+            #info-bar { font-size: 10px; gap: 8px; padding: 4px 8px; }
+        }
     </style>
 </head>
 <body>
-	<div id="welcome-overlay">
-        <h1>ProPhoto Editor</h1>
-        <div style="display: flex; gap: 20px;">
+    <div id="welcome-overlay">
+        <h1 style="margin: 0; font-size: 28px;">ProPhoto Editor</h1>
+        <p style="margin: 0; color: #aaa; font-size: 14px;">Edición por capas, filtros e IA directamente en tu navegador</p>
+        <div class="welcome-actions">
             <button id="welcome-import" class="welcome-btn">📁 Importar Imagen</button>
             <button id="welcome-empty" class="welcome-btn">✨ Lienzo Vacío</button>
         </div>
@@ -180,12 +317,12 @@
     <div id="topbar">
         <div class="toolbar-group">
             <button id="btnToggleTools" class="btn btn-icon" title="Herramientas">🛠️</button>
-            <button id="btnResetView" class="btn btn-icon" title="Resetear Zoom y Cámara">🔍</button>
+            <button id="btnResetView" class="btn btn-icon" title="Ajustar vista (Ctrl+0)">🔍</button>
         </div>
         <div class="toolbar-group">
-            <button id="btnUndo" class="btn btn-icon" title="Deshacer">↩️</button>
-            <button id="btnUpload" class="btn"><span class="icon">📁</span> <span class="text">&nbsp;Importar</span></button>
-            <button id="btnRedo" class="btn btn-icon" title="Rehacer">↪️</button>
+            <button id="btnUndo" class="btn btn-icon" title="Deshacer (Ctrl+Z)" disabled>↩️</button>
+            <button id="btnUpload" class="btn" title="Importar imagen"><span class="icon">📁</span><span class="text">&nbsp;Importar</span></button>
+            <button id="btnRedo" class="btn btn-icon" title="Rehacer (Ctrl+Y)" disabled>↪️</button>
             <input type="file" id="fileInput" accept="image/*" style="display: none;">
         </div>
         <div class="toolbar-group">
@@ -195,16 +332,17 @@
 
     <div id="main-content">
         <div id="info-bar">
-			<div class="info-item">Lienzo: <span id="info-canvas-size">-</span></div>
-			<div class="info-item">Capa: <span id="info-layer-size">-</span></div>
-		</div>
+            <div class="info-item">Lienzo: <span id="info-canvas-size">-</span></div>
+            <div class="info-item">Capa: <span id="info-layer-size">-</span></div>
+            <div class="info-item">Zoom: <span id="info-zoom">100%</span></div>
+        </div>
 	
         <!-- Panel Izquierdo: Herramientas -->
         <div id="panel-tools" class="sidebar">
             <div class="panel-header"><span>Herramientas</span><button id="btnCloseTools" class="close-btn">×</button></div>
             <div class="tools-grid">
-				<button id="btnExportPNG" class="btn" style="background: #28a745;">💾 PNG</button>
-				<button id="btnExportJPG" class="btn" style="background: #007bff;">💾 JPG</button>
+                <button id="btnExportPNG" class="btn" style="background: #28a745; border-color: #28a745;">💾 PNG</button>
+                <button id="btnExportJPG" class="btn" style="background: #007bff; border-color: #007bff;">💾 JPG</button>
                 <div class="tool-item active" id="tool-select"><span class="icon">👆</span> Seleccionar</div>
                 <div class="tool-item" id="tool-pan"><span class="icon">✋</span> Cámara</div>
                 <div class="tool-item" id="tool-color"><span class="icon">🎨</span> Color</div>
@@ -212,13 +350,13 @@
                 <div class="tool-item" id="tool-shapes"><span class="icon">🔼</span> Formas</div>
                 <div class="tool-item" id="tool-filters"><span class="icon">🌟</span> Ajustes</div>
                 <div class="tool-item" id="tool-clone"><span class="icon">👯</span> Clonar</div>
-				<div class="tool-item" id="tool-eraser"><span class="icon">🧽</span> Borrador</div>
-				<div class="tool-item" id="tool-blur-brush"><span class="icon">💧</span> Suavizar</div>
+                <div class="tool-item" id="tool-eraser"><span class="icon">🧽</span> Borrador</div>
+                <div class="tool-item" id="tool-blur-brush"><span class="icon">💧</span> Suavizar</div>
                 <div class="tool-item" id="tool-lasso"><span class="icon">🖍️</span> Lazo</div>
                 <div class="tool-item" id="tool-crop"><span class="icon">✂️</span> Lienzo</div>
                 <div class="tool-item" id="tool-ai"><span class="icon">🪄</span> Fondo IA</div>
-				<div class="tool-item" id="tool-enhance" style="grid-column: 1 / -1; background: linear-gradient(135deg, #2b4c7e, #1a3050); border-color: #00bfff;"><span class="icon">✨</span> Auto-Mejorar Calidad</div>
-				<div class="tool-item" id="tool-upscale" style="grid-column: 1 / -1; background: linear-gradient(135deg, #5c2b7e, #361a50); border-color: #a044ff;"><span class="icon">🔍</span> Duplicar Resolución (x2)</div>
+                <div class="tool-item" id="tool-enhance" style="grid-column: 1 / -1; background: linear-gradient(135deg, #2b4c7e, #1a3050); border-color: #00bfff;"><span class="icon">✨</span> Auto-Mejorar Calidad</div>
+                <div class="tool-item" id="tool-upscale" style="grid-column: 1 / -1; background: linear-gradient(135deg, #5c2b7e, #361a50); border-color: #a044ff;"><span class="icon">🔍</span> Duplicar Resolución (x2)</div>
             </div>
         </div>
 
@@ -226,26 +364,31 @@
             <div id="workspace"><canvas id="mainCanvas"></canvas></div>
         </div>
 
-        <div id="panel-layers" class="sidebar">
-            <div class="panel-header"><span>Gestor de Capas</span><button id="btnCloseLayers" class="close-btn">×</button></div>
-            <ul id="layers-list"></ul>
-        </div>
+        <!-- Panel Derecho: Capas -->
+		<div id="panel-layers" class="sidebar">
+			<div class="panel-header">
+				<span>Gestor de Capas</span>
+				<button id="btnCloseLayers" class="close-btn">×</button>
+			</div>
+			<div class="layers-toolbar">
+				<button id="btnDuplicateLayer" class="btn" style="flex: 1; min-height: 32px; font-size: 12px;" title="Duplicar capa activa (Ctrl+D)" disabled>
+					📄 Duplicar capa activa
+				</button>
+			</div>
+			<ul id="layers-list"></ul>
+		</div>
         
         <!-- BARRAS FLOTANTES -->
-        
-        <!-- 1. Panel de COLOR MAESTRO -->
-        <div id="tool-color-bar" class="floating-bar" style="flex-direction: column; align-items: stretch; width: 250px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <div id="tool-color-bar" class="floating-bar panel-card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
                 <span id="color-status" style="font-size: 13px; font-weight: bold; color: #00bfff;">🎨 Panel de Color</span>
                 <button id="btn-close-color" class="close-btn" style="padding: 0;">×</button>
             </div>
-            
-            <div style="display: flex; gap: 10px; margin-bottom: 15px; align-items: center;">
-                <input type="color" id="global-color-picker" value="#00bfff" style="flex: 1; height: 35px; border: none; cursor: pointer; border-radius: 5px;">
-                <button id="btn-eyedropper" class="btn" style="padding: 8px; font-size: 12px; background: #444;" title="Capturar color">💧 Pipeta</button>
+            <div style="display: flex; gap: 10px; align-items: center;">
+                <input type="color" id="global-color-picker" value="#00bfff" style="flex: 1; height: 38px; border: none; cursor: pointer; border-radius: 5px; background: none;">
+                <button id="btn-eyedropper" class="btn" style="font-size: 12px; background: #444;" title="Capturar color">💧 Pipeta</button>
             </div>
-
-            <div style="margin-bottom: 15px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
                 <div class="color-swatch" style="background: #ffffff;" data-color="#ffffff"></div>
                 <div class="color-swatch" style="background: #000000;" data-color="#000000"></div>
                 <div class="color-swatch" style="background: #ff0000;" data-color="#ff0000"></div>
@@ -255,104 +398,176 @@
                 <div class="color-swatch" style="background: #ff00ff;" data-color="#ff00ff"></div>
                 <div class="color-swatch" style="background: transparent; border: 2px dashed #ff4444;" data-color="transparent" title="Transparente"></div>
             </div>
-
             <select id="color-apply-target" class="btn" style="background: #222; width: 100%;">
                 <option value="fill">Modificar: Relleno</option>
                 <option value="stroke">Modificar: Contorno</option>
             </select>
         </div>
 
-        <!-- Barras anteriores (Formas, Texto, Filtros, Clonar, Lazo, Recorte) -->
-        <div id="tool-shapes-bar" class="floating-bar" style="flex-direction: column; align-items: stretch; width: 250px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <div id="tool-shapes-bar" class="floating-bar panel-card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
                 <span style="font-size: 13px; font-weight: bold; color: #00bfff;">🔼 Añadir Forma</span>
                 <button id="btn-close-shapes" class="close-btn" style="padding: 0;">×</button>
             </div>
-            <select id="shape-type" class="btn" style="background: #222; margin-bottom: 10px; width: 100%;">
+            <select id="shape-type" class="btn" style="background: #222; width: 100%;">
                 <option value="square">Cuadrado</option>
                 <option value="rectangle">Rectángulo</option>
                 <option value="circle">Círculo</option>
                 <option value="triangle">Triángulo</option>
                 <option value="star">Estrella</option>
             </select>
-            <div style="display: flex; gap: 10px; margin-bottom: 10px; align-items: center;">
-                <select id="shape-fill-type" class="btn" style="background: #222; flex: 1; padding: 5px;">
-                    <option value="fill">Relleno</option>
-                    <option value="outline">Solo Contorno</option>
-                </select>
-            </div>
-            <label id="shape-stroke-container" style="font-size: 12px; display:none; justify-content:space-between; margin-bottom: 15px; align-items:center;">Grosor contorno: <input type="range" id="shape-stroke-width" min="1" max="30" value="5" style="width: 120px;"></label>
+            <select id="shape-fill-type" class="btn" style="background: #222; width: 100%;">
+                <option value="fill">Relleno</option>
+                <option value="outline">Solo Contorno</option>
+            </select>
+            <label id="shape-stroke-container" style="font-size: 12px; display:none; justify-content:space-between; align-items:center;">Grosor: <input type="range" id="shape-stroke-width" min="1" max="30" value="5" style="width: 130px;"></label>
             <button id="btn-add-shape" class="btn" style="background: #28a745; width: 100%;">+ Insertar</button>
-            <div style="text-align: center; margin-top: 10px; font-size: 11px; color: #aaa;">(Usa el panel de Color para pintarla)</div>
         </div>
 
-        <div id="tool-text-bar" class="floating-bar" style="flex-direction: column; align-items: stretch; width: 250px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <span style="font-size: 13px; font-weight: bold; color: #00bfff;">T Añadir Texto</span>
-                <button id="btn-close-text" class="close-btn" style="padding: 0;">×</button>
-            </div>
-            <div style="display: flex; gap: 10px; margin-bottom: 10px; align-items: center;">
-                <select id="text-fill-type" class="btn" style="background: #222; flex: 1; padding: 5px;">
-                    <option value="fill">Normal</option>
-                    <option value="outline">Solo Contorno</option>
-                </select>
-            </div>
-            <label id="text-stroke-container" style="font-size: 12px; display:none; justify-content:space-between; margin-bottom: 15px; align-items:center;">Grosor contorno: <input type="range" id="text-stroke-width" min="1" max="15" value="2" style="width: 120px;"></label>
-            <button id="btn-add-text" class="btn" style="background: #28a745; width: 100%;">+ Insertar Texto</button>
-            <div style="text-align: center; margin-top: 10px; font-size: 11px; color: #aaa;">(Usa el panel de Color para pintarlo)</div>
-        </div>
+        <div id="tool-text-bar" class="floating-bar panel-card">
+			<div style="display: flex; justify-content: space-between; align-items: center;">
+				<span style="font-size: 13px; font-weight: bold; color: #00bfff;">T Herramienta de Texto</span>
+				<button id="btn-close-text" class="close-btn" style="padding: 0;">×</button>
+			</div>
 
-        <div id="tool-filters-bar" class="floating-bar" style="flex-direction: column; align-items: stretch; width: 250px;">
-			<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;"><span style="font-size: 13px; font-weight: bold; color: #00bfff;">🌟 Ajustes Fotográficos</span><button id="btn-close-filters" class="close-btn" style="padding: 0;">×</button></div>
-			<div style="display: flex; gap: 5px; margin-bottom: 15px;"><button id="btn-filter-gray" class="btn" style="flex:1; font-size:11px; padding:6px;">B/N</button><button id="btn-filter-sepia" class="btn" style="flex:1; font-size:11px; padding:6px;">Sepia</button><button id="btn-filter-invert" class="btn" style="flex:1; font-size:11px; padding:6px;">Invertir</button></div>
-			<label style="font-size: 12px; display:flex; justify-content:space-between; margin-bottom: 8px;">Brillo: <input type="range" id="filter-brightness" min="-0.5" max="0.5" step="0.02" value="0" style="width: 140px;"></label>
-			<label style="font-size: 12px; display:flex; justify-content:space-between; margin-bottom: 8px;">Contraste: <input type="range" id="filter-contrast" min="-0.5" max="0.5" step="0.02" value="0" style="width: 140px;"></label>
-			<label style="font-size: 12px; display:flex; justify-content:space-between; margin-bottom: 8px;">Saturación: <input type="range" id="filter-saturation" min="-1" max="1" step="0.05" value="0" style="width: 140px;"></label>
-			<label style="font-size: 12px; display:flex; justify-content:space-between; margin-bottom: 8px;">Opacidad: <input type="range" id="filter-opacity" min="0" max="1" step="0.05" value="1" style="width: 140px;"></label>
+			<!-- Selector de Fuente -->
+			<select id="text-font-family" class="btn" style="background: #222; width: 100%;">
+				<option value="sans-serif" style="font-family: sans-serif;">Sans-Serif (Moderna)</option>
+				<option value="Georgia, serif" style="font-family: Georgia, serif;">Georgia (Elegante)</option>
+				<option value="'Times New Roman', serif" style="font-family: 'Times New Roman', serif;">Times New Roman</option>
+				<option value="'Courier New', monospace" style="font-family: 'Courier New', monospace;">Courier New (Máquina)</option>
+				<option value="Impact, sans-serif" style="font-family: Impact, sans-serif;">Impact (Titular)</option>
+				<option value="'Trebuchet MS', sans-serif" style="font-family: 'Trebuchet MS', sans-serif;">Trebuchet MS</option>
+				<option value="'Comic Sans MS', cursive" style="font-family: 'Comic Sans MS', cursive;">Manuscrita</option>
+			</select>
+
+			<!-- Tamaño de fuente -->
+			<label style="font-size: 12px; display: flex; justify-content: space-between; align-items: center;">
+				Tamaño: <span id="text-size-val" style="color: #00bfff; font-weight: bold;">60px</span>
+				<input type="range" id="text-font-size" min="12" max="200" value="60" style="width: 120px;">
+			</label>
+
+			<!-- Negrita, Cursiva y Sombra -->
+			<div style="display: flex; gap: 6px;">
+				<button id="btn-text-bold" class="btn btn-toggle active" style="flex: 1; font-weight: bold;" title="Negrita">B</button>
+				<button id="btn-text-italic" class="btn btn-toggle" style="flex: 1; font-style: italic;" title="Cursiva">I</button>
+				<button id="btn-text-shadow" class="btn btn-toggle" style="flex: 1;" title="Activar/Desactivar Sombra">🌑 Sombra</button>
+			</div>
 			
-			<label style="font-size: 12px; display:flex; justify-content:space-between; margin-bottom: 15px;">Difuminar: <input type="range" id="filter-blur" min="0" max="1" step="0.02" value="0" style="width: 140px;"></label>
-			
-			<button id="btn-reset-filters" class="btn" style="background: #a03030; width: 100%; font-size: 12px; margin-bottom: 15px;">Borrar Ajustes</button>
-			<div style="display: flex; gap: 5px; border-top: 1px solid #444; padding-top: 15px;"><button id="btn-flip-x" class="btn" style="flex:1; font-size:11px;">Voltear H</button><button id="btn-flip-y" class="btn" style="flex:1; font-size:11px;">Voltear V</button><button id="btn-rotate-90" class="btn" style="flex:1; font-size:11px;">Rotar 90°</button></div>
+			<!-- Alineación de texto -->
+			<div style="display: flex; gap: 6px;">
+				<button class="btn btn-toggle text-align-btn" data-align="left" style="flex: 1;" title="Alinear a la izquierda">⬅️</button>
+				<button class="btn btn-toggle text-align-btn active" data-align="center" style="flex: 1;" title="Centrar">↔️</button>
+				<button class="btn btn-toggle text-align-btn" data-align="right" style="flex: 1;" title="Alinear a la derecha">➡️</button>
+			</div>
+
+			<!-- Espaciado entre letras y líneas -->
+			<label style="font-size: 12px; display: flex; justify-content: space-between; align-items: center;">
+				Letras: <span id="text-char-spacing-val" style="color: #00bfff; font-weight: bold;">0</span>
+				<input type="range" id="text-char-spacing" min="-100" max="500" step="10" value="0" style="width: 120px;">
+			</label>
+			<label style="font-size: 12px; display: flex; justify-content: space-between; align-items: center;">
+				Líneas: <span id="text-line-height-val" style="color: #00bfff; font-weight: bold;">1.16</span>
+				<input type="range" id="text-line-height" min="0.7" max="2.5" step="0.05" value="1.16" style="width: 120px;">
+			</label>
+
+			<!-- Controles de Sombra (visibles solo si está activa) -->
+			<div id="text-shadow-controls" style="display: none; flex-direction: column; gap: 8px; padding: 8px; background: #222; border-radius: 6px; border: 1px solid #444;">
+				<div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px;">
+					<span>Color sombra:</span>
+					<input type="color" id="text-shadow-color" value="#000000" style="width: 44px; height: 26px; border: none; background: none; cursor: pointer;">
+				</div>
+				<label style="font-size: 11px; display: flex; justify-content: space-between; align-items: center;">
+					Difuminado: <input type="range" id="text-shadow-blur" min="0" max="30" value="8" style="width: 125px;">
+				</label>
+				<label style="font-size: 11px; display: flex; justify-content: space-between; align-items: center;">
+					Desplazamiento: <input type="range" id="text-shadow-offset" min="0" max="25" value="4" style="width: 115px;">
+				</label>
+			</div>
+
+			<!-- Estilo Relleno / Contorno -->
+			<select id="text-fill-type" class="btn" style="background: #222; width: 100%;">
+				<option value="fill">Normal (Relleno)</option>
+				<option value="outline">Solo Contorno</option>
+			</select>
+			<label id="text-stroke-container" style="font-size: 12px; display: none; justify-content: space-between; align-items: center;">
+				Grosor contorno: <input type="range" id="text-stroke-width" min="1" max="15" value="2" style="width: 115px;">
+			</label>
+
+			<button id="btn-add-text" class="btn" style="background: #28a745; width: 100%;">+ Insertar Nuevo Texto</button>
 		</div>
 
-        <!-- Barras previas truncadas por limpieza visual, mantienen su HTML original -->
-        <div id="tool-options-bar" class="floating-bar" style="border-radius: 50px;">
+        <div id="tool-filters-bar" class="floating-bar panel-card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 13px; font-weight: bold; color: #00bfff;">🌟 Ajustes Fotográficos</span>
+                <button id="btn-close-filters" class="close-btn" style="padding: 0;">×</button>
+            </div>
+            <div style="display: flex; gap: 5px;">
+                <button id="btn-filter-gray" class="btn" style="flex:1; font-size:11px; padding:6px;">B/N</button>
+                <button id="btn-filter-sepia" class="btn" style="flex:1; font-size:11px; padding:6px;">Sepia</button>
+                <button id="btn-filter-invert" class="btn" style="flex:1; font-size:11px; padding:6px;">Invertir</button>
+            </div>
+            <label style="font-size: 12px; display:flex; justify-content:space-between; align-items:center;">Brillo: <input type="range" id="filter-brightness" min="-0.5" max="0.5" step="0.02" value="0" style="width: 145px;"></label>
+            <label style="font-size: 12px; display:flex; justify-content:space-between; align-items:center;">Contraste: <input type="range" id="filter-contrast" min="-0.5" max="0.5" step="0.02" value="0" style="width: 145px;"></label>
+            <label style="font-size: 12px; display:flex; justify-content:space-between; align-items:center;">Saturación: <input type="range" id="filter-saturation" min="-1" max="1" step="0.05" value="0" style="width: 145px;"></label>
+            <label style="font-size: 12px; display:flex; justify-content:space-between; align-items:center;">Opacidad: <input type="range" id="filter-opacity" min="0" max="1" step="0.05" value="1" style="width: 145px;"></label>
+            <label style="font-size: 12px; display:flex; justify-content:space-between; align-items:center;">Difuminar: <input type="range" id="filter-blur" min="0" max="1" step="0.02" value="0" style="width: 145px;"></label>
+            <button id="btn-reset-filters" class="btn" style="background: #a03030; width: 100%; font-size: 12px;">Borrar Ajustes</button>
+            <div style="display: flex; gap: 5px; border-top: 1px solid #444; padding-top: 10px;">
+                <button id="btn-flip-x" class="btn" style="flex:1; font-size:11px;">Voltear H</button>
+                <button id="btn-flip-y" class="btn" style="flex:1; font-size:11px;">Voltear V</button>
+                <button id="btn-rotate-90" class="btn" style="flex:1; font-size:11px;">Rotar 90°</button>
+            </div>
+        </div>
+
+        <div id="tool-options-bar" class="floating-bar">
             <span id="clone-status" style="font-size: 13px; font-weight: bold; color: #00bfff;">🎯 Fija el Origen</span>
-            <div style="width: 1px; height: 20px; background: #555;"></div>
-            <label style="font-size: 12px; display:flex; align-items:center; gap:5px; margin: 0;">Grosor: <input type="range" id="clone-size" min="5" max="150" value="30" style="width: 70px;"></label>
-            <label style="font-size: 12px; display:flex; align-items:center; gap:5px; margin: 0;">Dureza: <input type="range" id="clone-hardness" min="0" max="100" value="50" style="width: 70px;"></label>
-            <button id="btn-reset-clone" class="btn" style="padding: 5px 10px; font-size: 12px; background: #444;">Resetear</button>
-            <button id="btn-close-tool" class="btn" style="padding: 5px 10px; font-size: 12px; background: #a03030;">Terminar</button>
+            <div class="bar-divider"></div>
+            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Grosor: <input type="range" id="clone-size" min="5" max="150" value="30" style="width: 75px;"></label>
+            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Dureza: <input type="range" id="clone-hardness" min="0" max="100" value="50" style="width: 75px;"></label>
+            <button id="btn-reset-clone" class="btn" style="padding: 6px 10px; font-size: 12px; background: #444;">Resetear</button>
+            <button id="btn-close-tool" class="btn" style="padding: 6px 10px; font-size: 12px; background: #a03030;">Terminar</button>
         </div>
-		<div id="tool-crop-bar" class="floating-bar" style="border-radius: 10px; gap: 10px;">
-			<span style="font-size: 13px; font-weight: bold; color: #00bfff;">✂️ Lienzo:</span>
-			<input type="number" id="crop-width" placeholder="Ancho" style="width: 65px; background: #222; color: white; border: 1px solid #555; padding: 5px; border-radius: 5px; font-size: 12px; text-align: center;">
-			<span style="font-size: 12px; color: #aaa;">x</span>
-			<input type="number" id="crop-height" placeholder="Alto" style="width: 65px; background: #222; color: white; border: 1px solid #555; padding: 5px; border-radius: 5px; font-size: 12px; text-align: center;">
-			<button id="btn-apply-crop" class="btn" style="padding: 5px 10px; font-size: 12px; background: #28a745;">Aplicar</button>
-			<button id="btn-cancel-crop" class="btn" style="padding: 5px 10px; font-size: 12px; background: #a03030;">Cancelar</button>
-		</div>
-        <div id="tool-lasso-bar" class="floating-bar" style="border-radius: 50px;"><span id="lasso-status" style="font-size: 13px; font-weight: bold; color: #00bfff;">🖍️ Dibuja el área</span><select id="lasso-mode" class="btn" style="background: #222; padding: 5px;"><option value="keep">Mantener selección</option><option value="invert">Eliminar selección</option></select><button id="btn-cancel-lasso" class="btn" style="padding: 5px 10px; font-size: 12px; background: #a03030;">Cancelar</button></div>
-        <div id="tool-eraser-bar" class="floating-bar" style="border-radius: 50px;">
-            <span style="font-size: 13px; font-weight: bold; color: #ff4444;">🧽 Pinta para borrar</span>
-            <div style="width: 1px; height: 20px; background: #555;"></div>
-            <label style="font-size: 12px; display:flex; align-items:center; gap:5px; margin: 0;">Grosor: <input type="range" id="eraser-size" min="5" max="150" value="30" style="width: 70px;"></label>
-            <label style="font-size: 12px; display:flex; align-items:center; gap:5px; margin: 0;">Dureza: <input type="range" id="eraser-hardness" min="0" max="100" value="50" style="width: 70px;"></label>
-            <button id="btn-cancel-eraser" class="btn" style="padding: 5px 10px; font-size: 12px; background: #a03030;">Terminar</button>
+
+        <div id="tool-crop-bar" class="floating-bar">
+            <span style="font-size: 13px; font-weight: bold; color: #00bfff;">✂️ Lienzo:</span>
+            <input type="number" id="crop-width" placeholder="Ancho" style="width: 70px; background: #222; color: white; border: 1px solid #555; padding: 6px; border-radius: 5px; font-size: 12px; text-align: center;">
+            <span style="font-size: 12px; color: #aaa;">x</span>
+            <input type="number" id="crop-height" placeholder="Alto" style="width: 70px; background: #222; color: white; border: 1px solid #555; padding: 6px; border-radius: 5px; font-size: 12px; text-align: center;">
+            <button id="btn-apply-crop" class="btn" style="padding: 6px 12px; font-size: 12px; background: #28a745;">Aplicar</button>
+            <button id="btn-cancel-crop" class="btn" style="padding: 6px 12px; font-size: 12px; background: #a03030;">Cancelar</button>
         </div>
-		<div id="tool-blur-brush-bar" class="floating-bar" style="border-radius: 50px;">
-			<span style="font-size: 13px; font-weight: bold; color: #00bfff;">💧 Pinta para suavizar</span>
-			<div style="width: 1px; height: 20px; background: #555;"></div>
-			<label style="font-size: 12px; display:flex; align-items:center; gap:5px; margin: 0;">Grosor: <input type="range" id="blur-brush-size" min="5" max="150" value="30" style="width: 70px;"></label>
-			<label style="font-size: 12px; display:flex; align-items:center; gap:5px; margin: 0;">Fuerza: <input type="range" id="blur-brush-intensity" min="1" max="20" value="5" style="width: 70px;"></label>
-			<button id="btn-cancel-blur-brush" class="btn" style="padding: 5px 10px; font-size: 12px; background: #a03030;">Terminar</button>
-		</div>
+
+        <div id="tool-lasso-bar" class="floating-bar">
+            <span id="lasso-status" style="font-size: 13px; font-weight: bold; color: #00bfff;">🖍️ Dibuja el área</span>
+            <select id="lasso-mode" class="btn" style="background: #222; padding: 6px;">
+                <option value="keep">Mantener selección</option>
+                <option value="invert">Eliminar selección</option>
+            </select>
+            <button id="btn-cancel-lasso" class="btn" style="padding: 6px 12px; font-size: 12px; background: #a03030;">Cancelar</button>
+        </div>
+
+        <div id="tool-eraser-bar" class="floating-bar">
+            <span style="font-size: 13px; font-weight: bold; color: #ff4444;">🧽 Borrador</span>
+            <div class="bar-divider"></div>
+            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Grosor: <input type="range" id="eraser-size" min="5" max="150" value="30" style="width: 75px;"></label>
+            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Dureza: <input type="range" id="eraser-hardness" min="0" max="100" value="50" style="width: 75px;"></label>
+            <button id="btn-cancel-eraser" class="btn" style="padding: 6px 12px; font-size: 12px; background: #a03030;">Terminar</button>
+        </div>
+
+        <div id="tool-blur-brush-bar" class="floating-bar">
+            <span style="font-size: 13px; font-weight: bold; color: #00bfff;">💧 Suavizar</span>
+            <div class="bar-divider"></div>
+            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Grosor: <input type="range" id="blur-brush-size" min="5" max="150" value="30" style="width: 75px;"></label>
+            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Fuerza: <input type="range" id="blur-brush-intensity" min="1" max="20" value="5" style="width: 75px;"></label>
+            <button id="btn-cancel-blur-brush" class="btn" style="padding: 6px 12px; font-size: 12px; background: #a03030;">Terminar</button>
+        </div>
     </div>
 
     <script type="module">
         import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.16.0';
-        env.allowLocalModels = false; window.transformers = { pipeline };
+        env.allowLocalModels = false;
+        window.transformers = { pipeline };
     </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
     <script src="app.js"></script>

@@ -5253,6 +5253,9 @@
         }
 
         function cerrarPanelesMovil() {
+			if (document.activeElement && document.activeElement.closest('#sidebar, #rightPanel')) {
+				document.activeElement.blur();
+			}
             if (!esPantallaMovil()) return;
             sidebarPlegado = true;
             rightPanelPlegado = true;
@@ -8274,7 +8277,11 @@
             inputCantidad.value = '1';
             inputAlergias.value = '';
             inputNombre.focus();
-			if (esPantallaMovil()) cerrarPanelesMovil();
+			if (esPantallaMovil()) {
+				cerrarPanelesMovil();
+			} else {
+				inputNombre.focus();
+			}
         }
 
         function eliminarInvitado() {
@@ -9213,7 +9220,7 @@
                     console.error(error);
                     mostrarToast("Error al procesar el archivo JSON.", true);
                 }
-				if (esPantallaMovil()) cerrarPanelesMovil();centrarDesdeHud(idx)
+				if (esPantallaMovil()) cerrarPanelesMovil();
             };
             lector.readAsText(archivo);
         });
