@@ -403,19 +403,6 @@
       "mesaId": "mesa_auto_6"
     },
     {
-      "nombre": "Prima Mari Virtudes 3",
-      "cantidad": 3,
-      "lado": "gemma",
-      "relacion": "Familia",
-      "origen": "Alicante",
-      "edad": "adultos",
-      "deParteDe": "gemma",
-      "alergias": "",
-      "left": 1278.5074051736801,
-      "top": 255.02998994077768,
-      "mesaId": "mesa_auto_8"
-    },
-    {
       "nombre": "Prima Lorena 3",
       "cantidad": 3,
       "lado": "gemma",
@@ -832,19 +819,6 @@
       "mesaId": "mesa_auto_17"
     },
     {
-      "nombre": "AlBaro 2",
-      "cantidad": 2,
-      "lado": "manuel",
-      "relacion": "Amigos",
-      "origen": "Orihuela",
-      "edad": "adultos",
-      "deParteDe": "manuel",
-      "alergias": "",
-      "left": -829.204209447825,
-      "top": -195.4927997042877,
-      "mesaId": "mesa_auto_17"
-    },
-    {
       "nombre": "Pablo e Irene",
       "cantidad": 2,
       "lado": "manuel",
@@ -988,19 +962,6 @@
       "mesaId": "mesa_auto_26"
     },
     {
-      "nombre": "Antonio, Mayte",
-      "cantidad": 2,
-      "lado": "manuel",
-      "relacion": "Amigos",
-      "origen": "Orihuela",
-      "edad": "adultos",
-      "deParteDe": "Padres",
-      "alergias": "",
-      "left": -520.1369362504728,
-      "top": 325.39044797909963,
-      "mesaId": "mesa_auto_26"
-    },
-    {
       "nombre": "Lita, Mariano",
       "cantidad": 2,
       "lado": "manuel",
@@ -1105,6 +1066,71 @@
       "mesaId": "mesa_auto_27"
     },
     {
+      "nombre": "Manuel",
+      "cantidad": 1,
+      "lado": "manuel",
+      "relacion": "novios",
+      "origen": "novios",
+      "edad": "novios",
+      "deParteDe": "novios",
+      "alergias": "",
+      "left": 462.623905328252,
+      "top": -390.00345793854456,
+      "mesaId": "mesa_auto_1"
+    },
+    {
+      "nombre": "Gemma",
+      "cantidad": 1,
+      "lado": "gemma",
+      "relacion": "novios",
+      "origen": "novios",
+      "edad": "novios",
+      "deParteDe": "novios",
+      "alergias": "",
+      "left": 586.623905328252,
+      "top": -390.00345793854456,
+      "mesaId": "mesa_auto_1"
+    },
+    {
+      "nombre": "AlBaro 2",
+      "cantidad": 2,
+      "lado": "manuel",
+      "relacion": "Amigos",
+      "origen": "Orihuela",
+      "edad": "adultos",
+      "deParteDe": "manuel",
+      "alergias": "",
+      "left": -829.204209447825,
+      "top": -195.4927997042877,
+      "mesaId": "mesa_auto_17"
+    },
+    {
+      "nombre": "Antonio, Mayte",
+      "cantidad": 2,
+      "lado": "manuel",
+      "relacion": "Amigos",
+      "origen": "Orihuela",
+      "edad": "adultos",
+      "deParteDe": "Padres",
+      "alergias": "",
+      "left": -520.1369362504728,
+      "top": 325.39044797909963,
+      "mesaId": "mesa_auto_26"
+    },
+    {
+      "nombre": "Prima Mari Virtudes 3",
+      "cantidad": 3,
+      "lado": "gemma",
+      "relacion": "Familia",
+      "origen": "Alicante",
+      "edad": "adultos",
+      "deParteDe": "gemma",
+      "alergias": "",
+      "left": 1278.5074051736801,
+      "top": 255.02998994077768,
+      "mesaId": "mesa_auto_8"
+    },
+    {
       "nombre": "Espe",
       "cantidad": 2,
       "lado": "gemma",
@@ -1140,19 +1166,6 @@
       "deParteDe": "gemma",
       "alergias": "",
       "left": 1340.5074051736801,
-      "top": -291.00345793854456,
-      "mesaId": "mesa_auto_2"
-    },
-    {
-      "nombre": "Saray",
-      "cantidad": 2,
-      "lado": "gemma",
-      "relacion": "Amigos",
-      "origen": "Torrevieja",
-      "edad": "adultos",
-      "deParteDe": "gemma",
-      "alergias": "",
-      "left": 1464.5074051736801,
       "top": -291.00345793854456,
       "mesaId": "mesa_auto_2"
     },
@@ -1209,30 +1222,17 @@
       "mesaId": "mesa_auto_2"
     },
     {
-      "nombre": "Manuel",
-      "cantidad": 1,
-      "lado": "manuel",
-      "relacion": "novios",
-      "origen": "novios",
-      "edad": "novios",
-      "deParteDe": "novios",
-      "alergias": "",
-      "left": 462.623905328252,
-      "top": -390.00345793854456,
-      "mesaId": "mesa_auto_1"
-    },
-    {
-      "nombre": "Gemma",
-      "cantidad": 1,
+      "nombre": "Saray",
+      "cantidad": 2,
       "lado": "gemma",
-      "relacion": "novios",
-      "origen": "novios",
-      "edad": "novios",
-      "deParteDe": "novios",
-      "alergias": "",
-      "left": 586.623905328252,
-      "top": -390.00345793854456,
-      "mesaId": "mesa_auto_1"
+      "relacion": "Amigos",
+      "origen": "Torrevieja",
+      "edad": "adultos",
+      "deParteDe": "gemma",
+      "alergias": "Vegano",
+      "left": 1464.5074051736801,
+      "top": -291.00345793854456,
+      "mesaId": "mesa_auto_2"
     }
   ],
   "elementosSalon": [
@@ -1247,6 +1247,7 @@
       "angle": 0,
       "zIndex": 0,
       "tipoBorde": "discontinuo",
+      "grosorBorde": "medio",
       "fondoTransparente": true
     },
     {
@@ -1260,6 +1261,7 @@
       "angle": 270.0164197712305,
       "zIndex": 0,
       "tipoBorde": "discontinuo",
+      "grosorBorde": "medio",
       "fondoTransparente": false
     },
     {
@@ -1273,6 +1275,7 @@
       "angle": 0,
       "zIndex": 0,
       "tipoBorde": "discontinuo",
+      "grosorBorde": "medio",
       "fondoTransparente": true
     },
     {
@@ -1286,6 +1289,7 @@
       "angle": 0,
       "zIndex": 0,
       "tipoBorde": "discontinuo",
+      "grosorBorde": "medio",
       "fondoTransparente": true
     },
     {
@@ -1299,6 +1303,7 @@
       "angle": 90,
       "zIndex": 1,
       "tipoBorde": "discontinuo",
+      "grosorBorde": "medio",
       "fondoTransparente": false
     },
     {
@@ -1312,6 +1317,7 @@
       "angle": 0,
       "zIndex": 2,
       "tipoBorde": "discontinuo",
+      "grosorBorde": "medio",
       "fondoTransparente": false
     },
     {
@@ -1325,6 +1331,7 @@
       "angle": 0,
       "zIndex": 3,
       "tipoBorde": "discontinuo",
+      "grosorBorde": "medio",
       "fondoTransparente": false
     },
     {
@@ -1338,6 +1345,7 @@
       "angle": 0,
       "zIndex": 4,
       "tipoBorde": "discontinuo",
+      "grosorBorde": "medio",
       "fondoTransparente": false
     },
     {
@@ -1351,6 +1359,7 @@
       "angle": 0,
       "zIndex": 5,
       "tipoBorde": "discontinuo",
+      "grosorBorde": "medio",
       "fondoTransparente": false
     },
     {
@@ -1364,6 +1373,7 @@
       "angle": 0,
       "zIndex": 6,
       "tipoBorde": "discontinuo",
+      "grosorBorde": "medio",
       "fondoTransparente": true
     },
     {
@@ -1377,6 +1387,7 @@
       "angle": 0,
       "zIndex": 7,
       "tipoBorde": "discontinuo",
+      "grosorBorde": "medio",
       "fondoTransparente": false
     }
   ],

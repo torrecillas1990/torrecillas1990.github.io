@@ -425,25 +425,35 @@
             color: var(--text-muted);
             margin-bottom: 5px;
         }
+		
         /* 16px evita el auto-zoom en Safari iOS */
-        input[type="text"], textarea {
-            width: 100%;
-            padding: 13px 14px;
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            font-family: inherit;
-            font-size: 16px;
-            color: var(--text);
-            background: #faf9f6;
-            transition: border-color 0.2s, background 0.2s;
-            appearance: none;
-            -webkit-appearance: none;
-        }
-        input[type="text"]:focus, textarea:focus {
-            outline: none;
-            border-color: var(--accent);
-            background: #fff;
-        }
+		input[type="text"], input[type="email"], input[type="password"], textarea {
+			width: 100%;
+			padding: 13px 14px;
+			border: 1px solid var(--border);
+			border-radius: 12px;
+			font-family: inherit;
+			font-size: 16px;
+			color: var(--text);
+			background: #faf9f6;
+			transition: border-color 0.2s, background 0.2s;
+			appearance: none;
+			-webkit-appearance: none;
+		}
+		input[type="text"]:focus, input[type="email"]:focus, input[type="password"]:focus, textarea:focus {
+			outline: none;
+			border-color: var(--accent);
+			background: #fff;
+		}
+
+		.form-error {
+			color: var(--danger);
+			font-size: 0.82rem;
+			margin: 6px 0 4px;
+			min-height: 1.1em;
+			text-align: left;
+		}
+		
         textarea {
             resize: none;
             line-height: 1.4;
@@ -919,6 +929,31 @@
             <button type="button" class="btn-send" id="btnUpload">Subir fotos</button>
         </div>
     </div>
+	
+	<!-- Modal de acceso Moderador -->
+    <div class="modal" id="adminModal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="adminModalTitle">Acceso Moderador</h2>
+                <button type="button" class="btn-icon-close" id="btnCloseAdminModal" aria-label="Cerrar">&times;</button>
+            </div>
+
+            <form id="adminLoginForm" novalidate>
+                <div class="field-group">
+                    <label class="field-label" for="adminEmail"><span>Correo electrónico</span></label>
+                    <input type="email" id="adminEmail" autocomplete="username" required placeholder="tu@correo.com">
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="adminPass"><span>Contraseña</span></label>
+                    <input type="password" id="adminPass" autocomplete="current-password" required placeholder="••••••••">
+                </div>
+
+                <p class="form-error" id="adminError" role="alert"></p>
+                <button type="submit" class="btn-send" id="btnAdminSubmit">Entrar como moderador</button>
+            </form>
+        </div>
+    </div>
 
     <!-- Lightbox -->
     <div id="lightbox" role="dialog" aria-modal="true" aria-label="Visor de foto">
@@ -959,7 +994,7 @@
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js";
-        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
+		import { getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
         import { getFirestore, collection, addDoc, query, orderBy, limit, getDocs, startAfter, serverTimestamp, doc, updateDoc, where } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-firestore.js";
         import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-storage.js";
 
@@ -1053,33 +1088,129 @@
             isScrollLocked = false;
         }
 
-        // --- MODO ADMIN ---
-        function initAdminMode() {
-            const urlParams = new URLSearchParams(window.location.search);
-            const savedAdmin = sessionStorage.getItem('boda_admin') === '1';
+        // --- MODO ADMIN (Firebase Auth real) ---
+        const ADMIN_UID = "TU_UID_DE_ADMIN_AQUI";
 
-            if (savedAdmin) {
-                isAdmin = true;
-            } else if (urlParams.get('modo') === 'admin') {
-                const pass = prompt("Clave de moderador:");
-                if (pass === "240427") {
-                    isAdmin = true;
-                    sessionStorage.setItem('boda_admin', '1');
-                    showToast("Modo Moderador activado");
-                }
-            }
+        const adminBar = document.getElementById('admin-bar');
+        const adminModal = document.getElementById('adminModal');
+        const adminLoginForm = document.getElementById('adminLoginForm');
+        const adminEmailInput = document.getElementById('adminEmail');
+        const adminPassInput = document.getElementById('adminPass');
+        const adminErrorEl = document.getElementById('adminError');
+        const btnAdminSubmit = document.getElementById('btnAdminSubmit');
 
-            if (isAdmin) {
-                document.getElementById('admin-bar').style.display = 'flex';
+        let requestedAdminViaUrl = new URLSearchParams(window.location.search).get('modo') === 'admin';
+        let adminModalPrompted = false;
+
+        function openAdminModal() {
+            if (isAdmin) return;
+            activeOverlay = 'admin';
+            lockScroll();
+            adminErrorEl.textContent = '';
+            adminModal.classList.add('open');
+            setTimeout(() => adminEmailInput.focus(), 60);
+
+            try {
+                history.pushState({ overlay: 'admin' }, '');
+            } catch {}
+        }
+
+        function closeAdminModal(fromPopstate = false) {
+            if (activeOverlay !== 'admin') return;
+            adminModal.classList.remove('open');
+            adminPassInput.value = '';
+            adminErrorEl.textContent = '';
+            activeOverlay = null;
+            unlockScroll();
+
+            if (!fromPopstate && history.state?.overlay === 'admin') {
+                history.back();
             }
         }
 
-        document.getElementById('btnExitAdmin').addEventListener('click', () => {
-            sessionStorage.removeItem('boda_admin');
-            isAdmin = false;
-            document.getElementById('admin-bar').style.display = 'none';
-            renderFullGallery();
-            showToast("Modo Moderador desactivado");
+        function applyAdminState(user) {
+            const nextIsAdmin = Boolean(user && !user.isAnonymous && user.uid === ADMIN_UID);
+            const changed = nextIsAdmin !== isAdmin;
+            isAdmin = nextIsAdmin;
+
+            adminBar.style.display = isAdmin ? 'flex' : 'none';
+            if (activeOverlay === 'lightbox') {
+                lbDeleteBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+            }
+
+            // Re-renderiza tarjetas para mostrar u ocultar los botones de borrado al instante
+            if (changed && photos.length > 0) {
+                renderFullGallery();
+            }
+        }
+
+        document.getElementById('btnCloseAdminModal').addEventListener('click', () => closeAdminModal());
+        adminModal.addEventListener('click', (e) => {
+            if (e.target === adminModal) closeAdminModal();
+        });
+
+        adminLoginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = adminEmailInput.value.trim();
+            const password = adminPassInput.value;
+
+            if (!email || !password) {
+                adminErrorEl.textContent = 'Introduce correo y contraseña.';
+                return;
+            }
+
+            adminErrorEl.textContent = '';
+            btnAdminSubmit.disabled = true;
+            btnAdminSubmit.textContent = 'Verificando...';
+
+            try {
+                const cred = await signInWithEmailAndPassword(auth, email, password);
+
+                if (cred.user.uid !== ADMIN_UID) {
+                    await signOut(auth);
+                    adminErrorEl.textContent = 'Esta cuenta no tiene permisos de moderador.';
+                    return;
+                }
+
+                // Limpia ?modo=admin de la URL para evitar reabrir el acceso al recargar
+                if (requestedAdminViaUrl) {
+                    const cleanUrl = new URL(window.location.href);
+                    cleanUrl.searchParams.delete('modo');
+                    history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search);
+                    requestedAdminViaUrl = false;
+                }
+
+                closeAdminModal();
+                showToast('Modo Moderador activado');
+            } catch (err) {
+                console.error('Error login admin:', err);
+                if (err.code === 'auth/too-many-requests') {
+                    adminErrorEl.textContent = 'Demasiados intentos. Espera unos minutos.';
+                } else if (
+                    err.code === 'auth/invalid-credential' ||
+                    err.code === 'auth/wrong-password' ||
+                    err.code === 'auth/user-not-found' ||
+                    err.code === 'auth/invalid-email'
+                ) {
+                    adminErrorEl.textContent = 'Correo o contraseña incorrectos.';
+                } else {
+                    adminErrorEl.textContent = 'Error de conexión al iniciar sesión.';
+                }
+            } finally {
+                btnAdminSubmit.disabled = false;
+                btnAdminSubmit.textContent = 'Entrar como moderador';
+            }
+        });
+
+        document.getElementById('btnExitAdmin').addEventListener('click', async () => {
+            try {
+                // Al cerrar sesión, onAuthStateChanged volverá a iniciar sesión anónima automáticamente
+                await signOut(auth);
+                showToast('Modo Moderador desactivado');
+            } catch (err) {
+                console.error(err);
+                showToast('No se pudo cerrar la sesión');
+            }
         });
 
         // --- UTILIDADES ---
@@ -1601,6 +1732,19 @@
                 else if (e.key === 'ArrowRight') navigateLightbox(1);
             } else if (activeOverlay === 'modal' && e.key === 'Escape') {
                 closeModal();
+            } else if (activeOverlay === 'admin' && e.key === 'Escape') {
+                closeAdminModal();
+            }
+        });
+
+        // Botón atrás del navegador / Android / iOS
+        window.addEventListener('popstate', () => {
+            if (activeOverlay === 'lightbox') {
+                closeLightbox(true);
+            } else if (activeOverlay === 'modal') {
+                closeModal(true);
+            } else if (activeOverlay === 'admin') {
+                closeAdminModal(true);
             }
         });
 
@@ -1934,26 +2078,41 @@
 
         btnUpload.addEventListener('click', startUpload);
 
-        // --- INICIALIZACIÓN (sin depender de window.onload) ---
+        // --- INICIALIZACIÓN ---
         function bootstrap() {
-            initAdminMode();
-
             const savedAuthor = localStorage.getItem('boda_author');
             if (savedAuthor) authorInput.value = savedAuthor;
 
             loaderEl.style.display = 'block';
 
-            onAuthStateChanged(auth, (user) => {
-                if (user && !hasBootstrapped) {
+            onAuthStateChanged(auth, async (user) => {
+                if (!user) {
+                    applyAdminState(null);
+                    try {
+                        await signInAnonymously(auth);
+                    } catch (error) {
+                        console.error("Error Auth:", error);
+                        loaderEl.style.display = 'none';
+                        renderEmptyState('No se pudo iniciar sesión en la galería. Revisa tu conexión.', true);
+                    }
+                    return;
+                }
+
+                applyAdminState(user);
+
+                if (!hasBootstrapped) {
                     hasBootstrapped = true;
                     loadGallery(false);
                 }
-            });
 
-            signInAnonymously(auth).catch((error) => {
-                console.error("Error Auth:", error);
-                loaderEl.style.display = 'none';
-                renderEmptyState('No se pudo iniciar sesión en la galería. Revisa tu conexión.', true);
+                // Si accediste con ?modo=admin y todavía estás como anónimo, abre el login
+                if (requestedAdminViaUrl && !isAdmin && !adminModalPrompted) {
+                    adminModalPrompted = true;
+                    openAdminModal();
+                } else if (requestedAdminViaUrl && isAdmin && !adminModalPrompted) {
+                    adminModalPrompted = true;
+                    showToast('Sesión de moderador ya activa');
+                }
             });
         }
 
