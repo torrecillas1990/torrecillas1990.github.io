@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#fcfbf8">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-	<link rel="apple-touch-icon" sizes="180x180" href="../recursos/icon-180.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="../recursos/icon-180.png">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -80,7 +80,7 @@
             z-index: 120;
         }
         #admin-bar button {
-            background: rgba(255,255,255,0.16);
+            background: rgba(255, 255, 255, 0.16);
             color: #fff;
             border: none;
             border-radius: 999px;
@@ -239,7 +239,7 @@
             object-fit: cover;
             display: block;
             opacity: 0;
-            transition: opacity 0.45s ease;
+            transition: opacity 0.4s ease;
         }
         .photo-card.loaded .photo-media img {
             opacity: 1;
@@ -300,7 +300,7 @@
             font-size: 15px;
             cursor: pointer;
             z-index: 5;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
         }
 
         /* Estado vacío / error */
@@ -354,7 +354,7 @@
             .fab { bottom: 30px; right: 30px; height: 58px; padding: 0 26px; }
         }
 
-        /* Modal de subida */
+        /* Modales */
         .modal {
             display: none;
             position: fixed;
@@ -425,38 +425,35 @@
             color: var(--text-muted);
             margin-bottom: 5px;
         }
-		
         /* 16px evita el auto-zoom en Safari iOS */
-		input[type="text"], input[type="email"], input[type="password"], textarea {
-			width: 100%;
-			padding: 13px 14px;
-			border: 1px solid var(--border);
-			border-radius: 12px;
-			font-family: inherit;
-			font-size: 16px;
-			color: var(--text);
-			background: #faf9f6;
-			transition: border-color 0.2s, background 0.2s;
-			appearance: none;
-			-webkit-appearance: none;
-		}
-		input[type="text"]:focus, input[type="email"]:focus, input[type="password"]:focus, textarea:focus {
-			outline: none;
-			border-color: var(--accent);
-			background: #fff;
-		}
-
-		.form-error {
-			color: var(--danger);
-			font-size: 0.82rem;
-			margin: 6px 0 4px;
-			min-height: 1.1em;
-			text-align: left;
-		}
-		
+        input[type="text"], input[type="email"], input[type="password"], textarea {
+            width: 100%;
+            padding: 13px 14px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            font-family: inherit;
+            font-size: 16px;
+            color: var(--text);
+            background: #faf9f6;
+            transition: border-color 0.2s, background 0.2s;
+            appearance: none;
+            -webkit-appearance: none;
+        }
+        input[type="text"]:focus, input[type="email"]:focus, input[type="password"]:focus, textarea:focus {
+            outline: none;
+            border-color: var(--accent);
+            background: #fff;
+        }
         textarea {
             resize: none;
             line-height: 1.4;
+        }
+        .form-error {
+            color: var(--danger);
+            font-size: 0.82rem;
+            margin: 6px 0 4px;
+            min-height: 1.1em;
+            text-align: left;
         }
 
         /* Selector de fotos táctil + Drag & Drop */
@@ -585,7 +582,7 @@
         .mini-spinner {
             width: 20px;
             height: 20px;
-            border: 2.5px solid rgba(255,255,255,0.35);
+            border: 2.5px solid rgba(255, 255, 255, 0.35);
             border-top-color: #fff;
             border-radius: 50%;
             animation: spin 0.8s linear infinite;
@@ -734,7 +731,7 @@
         .lb-bottom {
             padding: 12px 20px calc(18px + var(--safe-bottom));
             text-align: center;
-            background: linear-gradient(to top, rgba(0,0,0,0.85), transparent);
+            background: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent);
             z-index: 5;
         }
         #lightbox-caption {
@@ -857,7 +854,7 @@
         </div>
         <div class="toolbar-right">
             <span class="photo-count" id="photo-count"></span>
-            <button type="button" class="btn-refresh" id="btnRefresh" title="Actualizar galería" aria-label="Actualizar galería">
+            <button type="button" class="btn-refresh" id="btnRefresh" title="Buscar fotos nuevas" aria-label="Buscar fotos nuevas">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"></path>
                     <path d="M21 3v5h-5"></path>
@@ -929,8 +926,8 @@
             <button type="button" class="btn-send" id="btnUpload">Subir fotos</button>
         </div>
     </div>
-	
-	<!-- Modal de acceso Moderador -->
+
+    <!-- Modal de acceso Moderador -->
     <div class="modal" id="adminModal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
         <div class="modal-content">
             <div class="modal-header">
@@ -994,9 +991,33 @@
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-app.js";
-		import { getAuth, signInAnonymously, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
-        import { getFirestore, collection, addDoc, query, orderBy, limit, getDocs, startAfter, serverTimestamp, doc, updateDoc, where } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-firestore.js";
-        import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-storage.js";
+        import {
+            getAuth,
+            signInAnonymously,
+            signInWithEmailAndPassword,
+            signOut,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-auth.js";
+        import {
+            getFirestore,
+            collection,
+            addDoc,
+            query,
+            orderBy,
+            limit,
+            getDocs,
+            startAfter,
+            serverTimestamp,
+            doc,
+            updateDoc,
+            where
+        } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-firestore.js";
+        import {
+            getStorage,
+            ref,
+            uploadBytesResumable,
+            getDownloadURL
+        } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-storage.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCRiBrkGxFFv9XwhjXp8hcpSMhA4F7jpy4",
@@ -1008,27 +1029,46 @@
             measurementId: "G-NQN6E14WY8"
         };
 
+        // Pega aquí el mismo UID de tu cuenta de moderador que pusiste en firestore.rules
+        const ADMIN_UID = "TU_UID_DE_ADMIN_AQUI";
+
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
         const db = getFirestore(app);
         const storage = getStorage(app);
 
-        // --- ESTADO GLOBAL ---
+        // --- CONFIGURACIÓN DE IMÁGENES Y CACHÉ ---
         const MAX_FILES_PER_BATCH = 20;
         const PAGE_SIZE = 16;
+        const INCREMENTAL_LIMIT = 50;
+        const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
-        let photos = [];           // Lista completa cargada en memoria
+        // Comprueba soporte real de codificación WebP en canvas (evita PNGs pesados en Safari antiguo)
+        const SUPPORTS_WEBP_ENCODE = (() => {
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = 1;
+                canvas.height = 1;
+                return canvas.toDataURL('image/webp').startsWith('data:image/webp');
+            } catch {
+                return false;
+            }
+        })();
+
+        // --- ESTADO GLOBAL ---
+        let photos = [];           // Ordenadas descendentemente por timestamp
         const loadedIds = new Set();
         let currentFilter = 'all'; // 'all' | 'messages'
         let lastVisibleDoc = null;
         let isLoading = false;
+        let isRefreshing = false;
         let allPhotosLoaded = false;
         let hasBootstrapped = false;
 
         let selectedItems = [];    // { id, file, previewUrl, status: 'pending'|'uploading'|'done'|'error' }
         let isUploading = false;
 
-        let activeOverlay = null;  // null | 'modal' | 'lightbox'
+        let activeOverlay = null;  // null | 'modal' | 'lightbox' | 'admin'
         let currentLightboxIndex = -1;
         let scrollPos = 0;
         let isScrollLocked = false;
@@ -1089,8 +1129,6 @@
         }
 
         // --- MODO ADMIN (Firebase Auth real) ---
-        const ADMIN_UID = "TU_UID_DE_ADMIN_AQUI";
-
         const adminBar = document.getElementById('admin-bar');
         const adminModal = document.getElementById('adminModal');
         const adminLoginForm = document.getElementById('adminLoginForm');
@@ -1110,9 +1148,7 @@
             adminModal.classList.add('open');
             setTimeout(() => adminEmailInput.focus(), 60);
 
-            try {
-                history.pushState({ overlay: 'admin' }, '');
-            } catch {}
+            try { history.pushState({ overlay: 'admin' }, ''); } catch {}
         }
 
         function closeAdminModal(fromPopstate = false) {
@@ -1138,7 +1174,6 @@
                 lbDeleteBtn.style.display = isAdmin ? 'inline-flex' : 'none';
             }
 
-            // Re-renderiza tarjetas para mostrar u ocultar los botones de borrado al instante
             if (changed && photos.length > 0) {
                 renderFullGallery();
             }
@@ -1172,7 +1207,6 @@
                     return;
                 }
 
-                // Limpia ?modo=admin de la URL para evitar reabrir el acceso al recargar
                 if (requestedAdminViaUrl) {
                     const cleanUrl = new URL(window.location.href);
                     cleanUrl.searchParams.delete('modo');
@@ -1204,7 +1238,6 @@
 
         document.getElementById('btnExitAdmin').addEventListener('click', async () => {
             try {
-                // Al cerrar sesión, onAuthStateChanged volverá a iniciar sesión anónima automáticamente
                 await signOut(auth);
                 showToast('Modo Moderador desactivado');
             } catch (err) {
@@ -1214,6 +1247,18 @@
         });
 
         // --- UTILIDADES ---
+        function mapDocToPhoto(docSnap) {
+            const data = docSnap.data();
+            return {
+                id: docSnap.id,
+                url: data.url,
+                thumbUrl: data.thumbUrl || data.url, // Compatible con fotos antiguas sin miniatura
+                author: data.author || 'Invitado',
+                message: data.message || '',
+                timestamp: data.timestamp || null
+            };
+        }
+
         function getVisiblePhotos() {
             if (currentFilter === 'messages') {
                 return photos.filter(p => p.message && p.message.trim() !== '');
@@ -1224,13 +1269,12 @@
         function formatTimestamp(ts) {
             if (!ts || typeof ts.toDate !== 'function') return '';
             try {
-                const date = ts.toDate();
                 return new Intl.DateTimeFormat('es-ES', {
                     day: '2-digit',
                     month: 'short',
                     hour: '2-digit',
                     minute: '2-digit'
-                }).format(date);
+                }).format(ts.toDate());
             } catch {
                 return '';
             }
@@ -1243,6 +1287,13 @@
             } else {
                 countEl.textContent = `${visible}${allPhotosLoaded ? '' : '+'} ${visible === 1 ? 'foto' : 'fotos'}`;
             }
+        }
+
+        function getExtFromMime(mime) {
+            if (!mime) return 'jpg';
+            if (mime.includes('webp')) return 'webp';
+            if (mime.includes('png')) return 'png';
+            return 'jpg';
         }
 
         // --- GALERÍA Y FIRESTORE ---
@@ -1260,8 +1311,15 @@
             img.decoding = 'async';
             img.alt = `Foto compartida por ${photo.author}`;
             img.addEventListener('load', () => card.classList.add('loaded'));
-            img.addEventListener('error', () => card.classList.add('loaded'));
-            img.src = photo.url;
+            img.addEventListener('error', () => {
+                // Si la miniatura fallara por cualquier motivo, intentamos con la foto completa
+                if (img.src !== photo.url) {
+                    img.src = photo.url;
+                } else {
+                    card.classList.add('loaded');
+                }
+            });
+            img.src = photo.thumbUrl;
             if (img.complete) card.classList.add('loaded');
 
             media.appendChild(img);
@@ -1348,7 +1406,6 @@
                 return;
             }
 
-            // Si había un estado vacío previo, limpiarlo
             if (galleryEl.querySelector('.empty-state')) {
                 galleryEl.innerHTML = '';
             }
@@ -1356,6 +1413,26 @@
             const frag = document.createDocumentFragment();
             filtered.forEach(photo => frag.appendChild(createPhotoCard(photo)));
             galleryEl.appendChild(frag);
+            updatePhotoCount();
+        }
+
+        function prependPhotosToDOM(newPhotos) {
+            const filtered = currentFilter === 'messages'
+                ? newPhotos.filter(p => p.message && p.message.trim() !== '')
+                : newPhotos;
+
+            if (filtered.length === 0) {
+                updatePhotoCount();
+                return;
+            }
+
+            if (galleryEl.querySelector('.empty-state')) {
+                galleryEl.innerHTML = '';
+            }
+
+            const frag = document.createDocumentFragment();
+            filtered.forEach(photo => frag.appendChild(createPhotoCard(photo)));
+            galleryEl.prepend(frag);
             updatePhotoCount();
         }
 
@@ -1406,14 +1483,7 @@
                 const batch = [];
                 querySnapshot.docs.forEach(docSnap => {
                     if (loadedIds.has(docSnap.id)) return;
-                    const data = docSnap.data();
-                    const item = {
-                        id: docSnap.id,
-                        url: data.url,
-                        author: data.author || 'Invitado',
-                        message: data.message || '',
-                        timestamp: data.timestamp || null
-                    };
+                    const item = mapDocToPhoto(docSnap);
                     loadedIds.add(item.id);
                     photos.push(item);
                     batch.push(item);
@@ -1421,18 +1491,15 @@
 
                 appendPhotosToDOM(batch);
 
-                // Si el filtro "Con dedicatoria" dejó la pantalla casi vacía y hay más páginas, seguir cargando
                 if (currentFilter === 'messages' && getVisiblePhotos().length < 6 && !allPhotosLoaded) {
                     isLoading = false;
                     await loadGallery(false);
                     return;
                 }
 
-                // Actualizar contador si el lightbox está abierto
                 if (activeOverlay === 'lightbox') {
                     updateLightboxControls();
                 }
-
             } catch (error) {
                 console.error("Error Firestore:", error);
                 if (photos.length === 0) {
@@ -1447,13 +1514,66 @@
             }
         }
 
-        async function refreshGallery() {
-            if (isLoading) return;
+        // Actualización incremental: solo lee de Firestore las fotos más nuevas que photos[0]
+        async function refreshGallery({ silent = false } = {}) {
+            if (isLoading || isRefreshing) return;
+
+            const newestTs = photos.find(p => p.timestamp)?.timestamp || null;
+
+            // Si todavía no hay fotos cargadas, hacemos una carga inicial normal
+            if (!newestTs) {
+                btnRefresh.classList.add('spinning');
+                lastVisibleDoc = null;
+                allPhotosLoaded = false;
+                await loadGallery(true);
+                if (!silent && photos.length > 0) showToast('Galería actualizada');
+                return;
+            }
+
+            isRefreshing = true;
             btnRefresh.classList.add('spinning');
-            lastVisibleDoc = null;
-            allPhotosLoaded = false;
-            await loadGallery(true);
-            showToast('Galería actualizada');
+
+            try {
+                const q = query(
+                    collection(db, "fotos_boda"),
+                    where("status", "==", "active"),
+                    where("timestamp", ">", newestTs),
+                    orderBy("timestamp", "desc"),
+                    limit(INCREMENTAL_LIMIT)
+                );
+
+                const snapshot = await getDocs(q);
+
+                const incoming = [];
+                snapshot.docs.forEach(docSnap => {
+                    if (loadedIds.has(docSnap.id)) return;
+                    const item = mapDocToPhoto(docSnap);
+                    loadedIds.add(item.id);
+                    incoming.push(item);
+                });
+
+                if (incoming.length > 0) {
+                    // Mantener orden descendente al principio de la lista
+                    photos = [...incoming, ...photos];
+                    prependPhotosToDOM(incoming);
+
+                    if (!silent) {
+                        showToast(
+                            incoming.length === 1
+                                ? '1 foto nueva añadida'
+                                : `${incoming.length} fotos nuevas añadidas`
+                        );
+                    }
+                } else if (!silent) {
+                    showToast('Estás al día · No hay fotos nuevas');
+                }
+            } catch (error) {
+                console.error("Error en actualización incremental:", error);
+                if (!silent) showToast('Error de conexión al actualizar');
+            } finally {
+                isRefreshing = false;
+                btnRefresh.classList.remove('spinning');
+            }
         }
 
         // Scroll infinito
@@ -1478,7 +1598,7 @@
             });
         });
 
-        btnRefresh.addEventListener('click', refreshGallery);
+        btnRefresh.addEventListener('click', () => refreshGallery());
 
         // --- BORRADO LÓGICO (ADMIN) ---
         async function softDelete(docId) {
@@ -1508,11 +1628,11 @@
             } catch (error) {
                 console.error(error);
                 if (cardEl) cardEl.style.opacity = '1';
-                showToast('No se pudo ocultar. Revisa tu conexión.');
+                showToast('No se pudo ocultar. Revisa tus permisos o conexión.');
             }
         }
 
-        // --- LIGHTBOX (TÁCTIL + TECLADO) ---
+        // --- LIGHTBOX (TÁCTIL + TECLADO + FOTO HD) ---
         function openLightboxById(photoId) {
             const visible = getVisiblePhotos();
             const idx = visible.findIndex(p => p.id === photoId);
@@ -1524,9 +1644,7 @@
             lightboxEl.classList.add('open');
             renderLightboxSlide();
 
-            try {
-                history.pushState({ overlay: 'lightbox' }, '');
-            } catch {}
+            try { history.pushState({ overlay: 'lightbox' }, ''); } catch {}
         }
 
         function closeLightbox(fromPopstate = false) {
@@ -1542,14 +1660,36 @@
             }
         }
 
+        function preloadLightboxImage(url) {
+            if (!url) return;
+            const img = new Image();
+            img.src = url;
+        }
+
         function renderLightboxSlide() {
             const visible = getVisiblePhotos();
             const photo = visible[currentLightboxIndex];
             if (!photo) return;
 
-            lbImg.style.opacity = '0.3';
-            lbImg.onload = () => { lbImg.style.opacity = '1'; };
-            lbImg.src = photo.url;
+            // Muestra la miniatura ya cacheada al instante mientras carga la foto HD
+            const hasSeparateThumb = photo.thumbUrl && photo.thumbUrl !== photo.url;
+            if (hasSeparateThumb) {
+                lbImg.style.opacity = '0.88';
+                lbImg.src = photo.thumbUrl;
+                const fullLoader = new Image();
+                const targetIndex = currentLightboxIndex;
+                fullLoader.onload = () => {
+                    if (activeOverlay === 'lightbox' && currentLightboxIndex === targetIndex) {
+                        lbImg.src = photo.url;
+                        lbImg.style.opacity = '1';
+                    }
+                };
+                fullLoader.src = photo.url;
+            } else {
+                lbImg.style.opacity = '0.35';
+                lbImg.onload = () => { lbImg.style.opacity = '1'; };
+                lbImg.src = photo.url;
+            }
 
             lbCaption.textContent = '';
             lbCaption.append('Foto de ');
@@ -1573,7 +1713,11 @@
 
             updateLightboxControls();
 
-            // Precargar siguiente tanda si estamos cerca del final
+            // Precarga la foto siguiente para navegación fluida
+            if (visible[currentLightboxIndex + 1]) {
+                preloadLightboxImage(visible[currentLightboxIndex + 1].url);
+            }
+
             if (currentLightboxIndex >= visible.length - 3 && !allPhotosLoaded && !isLoading) {
                 loadGallery(false);
             }
@@ -1606,7 +1750,7 @@
             if (e.target === lbStage) closeLightbox();
         });
 
-        // Gestos táctiles en Lightbox (swipe horizontal para cambiar, swipe abajo para cerrar)
+        // Gestos táctiles en Lightbox
         let touchStartX = 0;
         let touchStartY = 0;
         let touchDeltaX = 0;
@@ -1657,7 +1801,7 @@
             swipeAxis = null;
         });
 
-        // Descarga inteligente (Blob con fallback seguro)
+        // Descarga inteligente de la foto completa
         lbDownloadBtn.addEventListener('click', async () => {
             const photo = getVisiblePhotos()[currentLightboxIndex];
             if (!photo) return;
@@ -1670,19 +1814,19 @@
                 const res = await fetch(photo.url, { mode: 'cors' });
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 const blob = await res.blob();
+                const ext = getExtFromMime(blob.type);
                 const blobUrl = URL.createObjectURL(blob);
                 const safeAuthor = photo.author.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20) || 'invitado';
 
                 const a = document.createElement('a');
                 a.href = blobUrl;
-                a.download = `boda-gemma-manuel-${safeAuthor}.jpg`;
+                a.download = `boda-gemma-manuel-${safeAuthor}.${ext}`;
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
                 setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
                 showToast('Foto guardada');
             } catch {
-                // Si el bucket aún no tiene CORS configurado para fetch, abrimos en pestaña nueva
                 window.open(photo.url, '_blank', 'noopener');
                 showToast('Mantén pulsada la imagen para guardarla en tu carrete', 3800);
             } finally {
@@ -1699,7 +1843,8 @@
             try {
                 const res = await fetch(photo.url, { mode: 'cors' });
                 const blob = await res.blob();
-                const file = new File([blob], 'recuerdo-boda.jpg', { type: blob.type || 'image/jpeg' });
+                const ext = getExtFromMime(blob.type);
+                const file = new File([blob], `recuerdo-boda.${ext}`, { type: blob.type || 'image/jpeg' });
 
                 if (navigator.canShare && navigator.canShare({ files: [file] })) {
                     await navigator.share({
@@ -1709,9 +1854,7 @@
                     });
                     return;
                 }
-            } catch {
-                // Fallback a compartir URL si no permite archivos o falla CORS
-            }
+            } catch {}
 
             try {
                 await navigator.share({
@@ -1719,9 +1862,7 @@
                     text: `Recuerdo compartido por ${photo.author}`,
                     url: photo.url
                 });
-            } catch {
-                // Usuario canceló compartir
-            }
+            } catch {}
         });
 
         // Atajos de teclado (escritorio)
@@ -1737,17 +1878,6 @@
             }
         });
 
-        // Botón atrás del navegador / Android / iOS
-        window.addEventListener('popstate', () => {
-            if (activeOverlay === 'lightbox') {
-                closeLightbox(true);
-            } else if (activeOverlay === 'modal') {
-                closeModal(true);
-            } else if (activeOverlay === 'admin') {
-                closeAdminModal(true);
-            }
-        });
-
         // --- MODAL DE SUBIDA ---
         function openModal() {
             activeOverlay = 'modal';
@@ -1755,9 +1885,7 @@
             uploadModal.classList.add('open');
             updateUploadButtonLabel();
 
-            try {
-                history.pushState({ overlay: 'modal' }, '');
-            } catch {}
+            try { history.pushState({ overlay: 'modal' }, ''); } catch {}
         }
 
         function clearSelectedItems() {
@@ -1799,24 +1927,22 @@
             if (e.target === uploadModal) closeModal();
         });
 
-        // Botón atrás del navegador / Android / iOS
+        // Botón atrás del dispositivo
         window.addEventListener('popstate', () => {
-            if (activeOverlay === 'lightbox') {
-                closeLightbox(true);
-            } else if (activeOverlay === 'modal') {
-                closeModal(true);
-            }
+            if (activeOverlay === 'lightbox') closeLightbox(true);
+            else if (activeOverlay === 'modal') closeModal(true);
+            else if (activeOverlay === 'admin') closeAdminModal(true);
         });
 
-        // Contador de caracteres
         messageInput.addEventListener('input', () => {
             charCountEl.textContent = `${messageInput.value.length}/240`;
         });
 
-        // Gestión de archivos seleccionados
         function addFiles(fileList) {
             if (isUploading) return;
-            const incoming = Array.from(fileList).filter(f => f.type.startsWith('image/') || /\.(heic|heif|jpg|jpeg|png|webp)$/i.test(f.name));
+            const incoming = Array.from(fileList).filter(
+                f => f.type.startsWith('image/') || /\.(heic|heif|jpg|jpeg|png|webp)$/i.test(f.name)
+            );
 
             if (incoming.length === 0) {
                 showToast('Selecciona archivos de imagen válidos');
@@ -1891,21 +2017,16 @@
 
         function updateUploadButtonLabel() {
             const pendingCount = selectedItems.filter(i => i.status === 'pending' || i.status === 'error').length;
-            if (isUploading) {
-                btnUpload.textContent = 'Subiendo...';
-            } else if (pendingCount === 0) {
-                btnUpload.textContent = 'Subir fotos';
-            } else if (pendingCount === 1) {
-                btnUpload.textContent = 'Subir 1 foto';
-            } else {
-                btnUpload.textContent = `Subir ${pendingCount} fotos`;
-            }
+            if (isUploading) btnUpload.textContent = 'Subiendo...';
+            else if (pendingCount === 0) btnUpload.textContent = 'Subir fotos';
+            else if (pendingCount === 1) btnUpload.textContent = 'Subir 1 foto';
+            else btnUpload.textContent = `Subir ${pendingCount} fotos`;
         }
 
         document.getElementById('fileInputGallery').addEventListener('change', (e) => addFiles(e.target.files));
         document.getElementById('fileInputCamera').addEventListener('change', (e) => addFiles(e.target.files));
 
-        // Drag & Drop para escritorio
+        // Drag & Drop escritorio
         const dropzone = document.getElementById('dropzone');
         ['dragenter', 'dragover'].forEach(evt => {
             dropzone.addEventListener(evt, (e) => {
@@ -1923,27 +2044,63 @@
             if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
         });
 
-        // Compresión segura con fallback
-        async function safeCompress(file) {
-            if (file.size <= 350 * 1024) return file; // Ya es ligera
-            const options = {
-                maxSizeMB: 0.9,
-                maxWidthOrHeight: 1600,
-                initialQuality: 0.82,
-                useWebWorker: true
-            };
+        // Compresión robusta con fallback sin Web Worker
+        async function compressWithFallback(file, options) {
             try {
-                return await imageCompression(file, options);
+                return await imageCompression(file, { ...options, useWebWorker: true });
             } catch {
                 try {
                     return await imageCompression(file, { ...options, useWebWorker: false });
                 } catch {
-                    return file; // Último recurso: subir original
+                    return file;
                 }
             }
         }
 
-        // Subida con progreso real y reintento parcial
+        // Genera la versión HD (lightbox) y la miniatura WebP ligera (cuadrícula)
+        async function prepareDualImages(originalFile) {
+            const targetMime = SUPPORTS_WEBP_ENCODE ? 'image/webp' : 'image/jpeg';
+
+            // 1. Foto completa para Lightbox y descarga (máx 1600px)
+            const fullFile = await compressWithFallback(originalFile, {
+                maxSizeMB: 0.9,
+                maxWidthOrHeight: 1600,
+                initialQuality: 0.84,
+                fileType: targetMime
+            });
+
+            // 2. Miniatura WebP para cuadrícula (máx 480px), generada a partir de fullFile para ahorrar RAM
+            const thumbFile = await compressWithFallback(fullFile, {
+                maxSizeMB: 0.12,
+                maxWidthOrHeight: 480,
+                initialQuality: 0.78,
+                fileType: targetMime
+            });
+
+            return { fullFile, thumbFile };
+        }
+
+        // Subida a Storage con cacheControl inmutable
+        function uploadFileToStorage(storageRef, file, onProgress) {
+            return new Promise((resolve, reject) => {
+                const task = uploadBytesResumable(storageRef, file, {
+                    contentType: file.type || 'image/jpeg',
+                    cacheControl: IMMUTABLE_CACHE_CONTROL
+                });
+                task.on(
+                    'state_changed',
+                    (snap) => {
+                        if (onProgress && snap.totalBytes > 0) {
+                            onProgress(snap.bytesTransferred / snap.totalBytes);
+                        }
+                    },
+                    reject,
+                    resolve
+                );
+            });
+        }
+
+        // Subida dual con progreso combinado y reintento parcial
         async function startUpload() {
             const queue = selectedItems.filter(i => i.status === 'pending' || i.status === 'error');
             if (isUploading) return;
@@ -1978,7 +2135,6 @@
 
             updateOverallProgress();
 
-            // 2 workers en móvil (protege RAM), 3 en escritorio
             const concurrency = window.innerWidth < 768 ? 2 : 3;
 
             async function worker() {
@@ -1986,40 +2142,47 @@
                     const idx = pointer++;
                     const item = queue[idx];
                     item.status = 'uploading';
-                    fileProgress.set(item.id, 0.05);
+                    fileProgress.set(item.id, 0.04);
                     updateThumbState(item);
                     updateOverallProgress();
 
                     try {
-                        const fileToUpload = await safeCompress(item.file);
-                        fileProgress.set(item.id, 0.2);
+                        const { fullFile, thumbFile } = await prepareDualImages(item.file);
+                        fileProgress.set(item.id, 0.22);
                         updateOverallProgress();
 
-                        const cleanName = (item.file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
-                        const uniquePath = `fotos_boda/${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}_${cleanName}`;
-                        const storageRef = ref(storage, uniquePath);
+                        const baseId = `${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`;
+                        const fullExt = getExtFromMime(fullFile.type);
+                        const thumbExt = getExtFromMime(thumbFile.type);
 
-                        await new Promise((resolve, reject) => {
-                            const task = uploadBytesResumable(storageRef, fileToUpload, {
-                                contentType: fileToUpload.type || 'image/jpeg'
-                            });
-                            task.on(
-                                'state_changed',
-                                (snap) => {
-                                    const ratio = snap.totalBytes > 0 ? snap.bytesTransferred / snap.totalBytes : 0;
-                                    fileProgress.set(item.id, 0.2 + ratio * 0.72);
-                                    updateOverallProgress();
-                                },
-                                reject,
-                                resolve
-                            );
-                        });
+                        // Ambas viven en fotos_boda/ para mantener intacta la regla storage.rules
+                        const fullRef = ref(storage, `fotos_boda/${baseId}.${fullExt}`);
+                        const thumbRef = ref(storage, `fotos_boda/thumb_${baseId}.${thumbExt}`);
 
-                        const downloadURL = await getDownloadURL(storageRef);
+                        let fullRatio = 0;
+                        let thumbRatio = 0;
+                        const reportDualProgress = () => {
+                            // Peso 85 % foto completa, 15 % miniatura
+                            const combined = fullRatio * 0.85 + thumbRatio * 0.15;
+                            fileProgress.set(item.id, 0.22 + combined * 0.72);
+                            updateOverallProgress();
+                        };
+
+                        await Promise.all([
+                            uploadFileToStorage(fullRef, fullFile, (r) => { fullRatio = r; reportDualProgress(); }),
+                            uploadFileToStorage(thumbRef, thumbFile, (r) => { thumbRatio = r; reportDualProgress(); })
+                        ]);
+
+                        const [fullURL, thumbURL] = await Promise.all([
+                            getDownloadURL(fullRef),
+                            getDownloadURL(thumbRef)
+                        ]);
 
                         await addDoc(collection(db, "fotos_boda"), {
-                            url: downloadURL,
-                            storagePath: storageRef.fullPath,
+                            url: fullURL,
+                            thumbUrl: thumbURL,
+                            storagePath: fullRef.fullPath,
+                            thumbStoragePath: thumbRef.fullPath,
                             author,
                             message: messageText,
                             uploaderUid: uid,
@@ -2051,12 +2214,10 @@
                 showToast(total === 1 ? '¡Foto subida con éxito!' : `¡${total} fotos subidas con éxito!`);
                 setTimeout(async () => {
                     closeModal();
-                    lastVisibleDoc = null;
-                    allPhotosLoaded = false;
-                    await loadGallery(true);
-                }, 700);
+                    // Carga incremental: solo trae las fotos nuevas en vez de releer toda la galería
+                    await refreshGallery({ silent: true });
+                }, 650);
             } else {
-                // Dejamos en la lista solo las que fallaron para reintentar fácilmente
                 selectedItems.filter(i => i.status === 'done').forEach(i => URL.revokeObjectURL(i.previewUrl));
                 selectedItems = selectedItems.filter(i => i.status !== 'done');
                 renderPreviews();
@@ -2105,7 +2266,6 @@
                     loadGallery(false);
                 }
 
-                // Si accediste con ?modo=admin y todavía estás como anónimo, abre el login
                 if (requestedAdminViaUrl && !isAdmin && !adminModalPrompted) {
                     adminModalPrompted = true;
                     openAdminModal();
