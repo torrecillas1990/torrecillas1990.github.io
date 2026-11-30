@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /boda/recursos/preview-whatsapp.jpg
+Disallow: /boda/recursos/

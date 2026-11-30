@@ -9,13 +9,17 @@
     <meta property="og:description" content="24 de Abril de 2027. ¡Acompáñanos en nuestro gran día!">
     <meta property="og:image" content="https://torrecillas1990.github.io/boda/recursos/preview-whatsapp.jpg">
     <!-- Actualiza og:url con tu dominio definitivo si usas dominio propio -->
-    <meta property="og:url" content="https://torrecillas1990.github.io/boda/">
+    <meta property="og:url" content="https://torrecillas1990.github.io/boda/invitacion-v4/">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
 
     <!-- Color de la barra de estado del navegador en móviles -->
     <meta name="theme-color" content="#990033">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+	
+	<!-- Evita la indexación en buscadores, caché y Google Imágenes -->
+	<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+	<meta name="googlebot" content="noindex, nofollow, noarchive, noimageindex">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -557,18 +561,10 @@
 		
 		.calendar-actions {
             display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 12px;
-            margin-top: 20px;
-        }
-
-        .calendar-actions {
-            display: flex;
             flex-direction: row;
             justify-content: center;
             align-items: stretch;
-            gap: 8px;
+            gap: 6px;
             margin-top: 18px;
         }
 
@@ -578,10 +574,10 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 6px;
-            padding: 9px 10px;
-            font-size: 0.72rem;
-            letter-spacing: 0.5px;
+            gap: 5px;
+            padding: 9px 6px;
+            font-size: 0.68rem;
+            letter-spacing: 0.2px;
             white-space: nowrap;
             margin-top: 0;
             box-sizing: border-box;
@@ -596,6 +592,12 @@
         .btn-calendar-ics:hover {
             background: rgba(212, 175, 55, 0.15);
             transform: translateY(-2px);
+        }
+
+        @media (max-width: 350px) {
+            .calendar-actions {
+                flex-wrap: wrap;
+            }
         }
     </style>
 </head>
