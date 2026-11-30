@@ -3011,6 +3011,17 @@
             font-weight: 600;
             color: #0f172a;
         }
+		
+		.protocol-band-dot {
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            margin-right: 6px;
+            vertical-align: middle;
+            transform: translateY(-1px);
+            flex-shrink: 0;
+        }
 
         .protocol-qty {
             font-weight: 500;
@@ -3122,6 +3133,7 @@
             .print-card,
             .print-unassigned,
             .protocol-letter-badge,
+            .protocol-band-dot,
             .protocol-table {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
@@ -4143,6 +4155,10 @@
                         <input type="checkbox" id="chkMostrarSinMesa" checked onchange="renderizarVistaImprimible()">
                         Incluir sin asignar
                     </label>
+                    <label class="print-toggle">
+                        <input type="checkbox" id="chkRestauranteBando" checked onchange="cambiarMostrarColorBandoImprimible(this.checked)">
+                        Mostrar color de bando
+                    </label>
                 </div>
 
                 <!-- Opciones pestaña Protocolo A-Z -->
@@ -4158,6 +4174,10 @@
                     <label class="print-toggle">
                         <input type="checkbox" id="chkProtocoloSinMesa" onchange="renderizarVistaImprimible()">
                         Incluir sin mesa
+                    </label>
+                    <label class="print-toggle">
+                        <input type="checkbox" id="chkProtocoloBando" checked onchange="cambiarMostrarColorBandoImprimible(this.checked)">
+                        Mostrar color de bando
                     </label>
                 </div>
             </div>
@@ -4260,6 +4280,8 @@
 		let estadoPrevioPaneles = null;
 		const SCALE_STORAGE_KEY = 'seating_plan_boda_scale_px_m_v1';
         let escalaPxPorMetro = 75; // 75 px = 1 m (mesa redonda de 134 px ≈ 1,79 m)
+		const PRINT_BAND_COLOR_STORAGE_KEY = 'seating_plan_boda_print_band_color_v1';
+        let mostrarColorBandoImprimible = true;
 
         const CHIPS_ALERGIAS = [
             'Celíaco',
@@ -9466,6 +9488,25 @@
             sincronizarUITabsImprimible();
             renderizarVistaImprimible();
         }
+		
+		function sincronizarUIColorBandoImprimible() {
+            const chkRest = document.getElementById('chkRestauranteBando');
+            const chkProt = document.getElementById('chkProtocoloBando');
+            if (chkRest) chkRest.checked = mostrarColorBandoImprimible;
+            if (chkProt) chkProt.checked = mostrarColorBandoImprimible;
+        }
+
+        function cambiarMostrarColorBandoImprimible(activo) {
+            mostrarColorBandoImprimible = Boolean(activo);
+            try {
+                localStorage.setItem(
+                    PRINT_BAND_COLOR_STORAGE_KEY,
+                    mostrarColorBandoImprimible ? '1' : '0'
+                );
+            } catch (e) {}
+            sincronizarUIColorBandoImprimible();
+            renderizarVistaImprimible();
+        }
 
         function renderizarVistaImprimible() {
             if (modoVistaImprimible === 'protocolo') {
@@ -9594,6 +9635,7 @@
         function renderizarTarjetasRestaurante() {
             const mostrarCocina = document.getElementById('chkMostrarCocina').checked;
             const mostrarSinMesa = document.getElementById('chkMostrarSinMesa').checked;
+			const mostrarColorBando = mostrarColorBandoImprimible;
 
             const mesas = obtenerMesasOrdenadasParaInforme();
             const todosInvitados = canvas.getObjects().filter(o => o.tipoObjeto === 'invitado' && !o.esTemporal);
@@ -9704,6 +9746,16 @@
                     else adultosMesa += cant;
                     if (inv.alergias) alergiasMesa++;
 
+                    const colorBando = obtenerColorLadoInvitado(inv.lado, inv.edad) || '#64748b';
+                    const etiquetaBando = child
+                        ? 'Infantil'
+                        : (invitadoCoincideConFiltro(inv, 'novio')
+                            ? obtenerNombreNovio()
+                            : (invitadoCoincideConFiltro(inv, 'novia') ? obtenerNombreNovia() : 'General'));
+                    const dotHTML = mostrarColorBando
+                        ? `<span class="protocol-band-dot" style="background-color:${colorBando};" title="${escaparHTML(etiquetaBando)}" aria-hidden="true"></span>`
+                        : '';
+
                     const tags = [];
                     if (child) tags.push(`<span class="print-tag-child">Infantil</span>`);
                     if (inv.alergias) tags.push(`<span class="print-tag-allergy">${escaparHTML(inv.alergias)}</span>`);
@@ -9711,7 +9763,7 @@
                     return `
                         <li class="print-guest-row">
                             <div class="print-guest-main">
-                                <span class="print-guest-name">${escaparHTML(inv.nombreAsignado)}</span>
+                                <span class="print-guest-name">${dotHTML}${escaparHTML(inv.nombreAsignado)}</span>
                                 ${tags.length > 0 ? `<div class="print-guest-tags">${tags.join('')}</div>` : ''}
                             </div>
                             <span class="print-guest-qty">${cant} pers.</span>
@@ -9751,8 +9803,12 @@
             if (mostrarSinMesa && sinAsignar.length > 0) {
                 const totalSin = sinAsignar.reduce((s, inv) => s + (inv.cantidad || 1), 0);
                 const pills = sinAsignar.map(inv => {
+                    const colorBando = obtenerColorLadoInvitado(inv.lado, inv.edad) || '#64748b';
+                    const dotHTML = mostrarColorBando
+                        ? `<span class="protocol-band-dot" style="background-color:${colorBando};" aria-hidden="true"></span>`
+                        : '';
                     const extra = inv.alergias ? ` — ${inv.alergias}` : '';
-                    return `<span class="print-unassigned-pill">${escaparHTML(inv.nombreAsignado)} (${inv.cantidad || 1})${escaparHTML(extra)}</span>`;
+                    return `<span class="print-unassigned-pill">${dotHTML}${escaparHTML(inv.nombreAsignado)} (${inv.cantidad || 1})${escaparHTML(extra)}</span>`;
                 }).join('');
 
                 html += `
@@ -9770,6 +9826,7 @@
             const agruparPorLetra = document.getElementById('chkProtocoloAgrupar').checked;
             const mostrarCantidad = document.getElementById('chkProtocoloCantidad').checked;
             const incluirSinMesa = document.getElementById('chkProtocoloSinMesa').checked;
+			const mostrarColorBando = mostrarColorBandoImprimible;
 
             const mesas = obtenerMesasOrdenadasParaInforme();
             const todosInvitados = canvas.getObjects().filter(o => o.tipoObjeto === 'invitado' && !o.esTemporal);
@@ -9786,12 +9843,21 @@
                     ? (mesa.forma === 'presidencial' || normalizarTexto(mesa.linea1).includes('presidencial'))
                     : false;
 
+                const colorBando = obtenerColorLadoInvitado(inv.lado, inv.edad) || '#64748b';
+                const etiquetaBando = esNino(inv.edad)
+                    ? 'Infantil'
+                    : (invitadoCoincideConFiltro(inv, 'novio')
+                        ? obtenerNombreNovio()
+                        : (invitadoCoincideConFiltro(inv, 'novia') ? obtenerNombreNovia() : 'General'));
+
                 registros.push({
                     nombre: inv.nombreAsignado,
                     cantidad: inv.cantidad || 1,
                     nombreMesa: mesa ? mesa.linea1 : 'Sin asignar',
                     asignado: Boolean(mesa),
-                    esPresidencial
+                    esPresidencial,
+                    colorBando,
+                    etiquetaBando
                 });
             });
 
@@ -9839,6 +9905,9 @@
             }
 
             const renderFilaProtocolo = (r) => {
+                const dotHTML = mostrarColorBando
+                    ? `<span class="protocol-band-dot" style="background-color:${r.colorBando};" title="${escaparHTML(r.etiquetaBando)}" aria-hidden="true"></span>`
+                    : '';
                 const qtyHTML = mostrarCantidad && r.cantidad > 1
                     ? ` <span class="protocol-qty">(${r.cantidad})</span>`
                     : '';
@@ -9848,7 +9917,7 @@
 
                 return `
                     <li class="protocol-row">
-                        <span class="protocol-guest">${escaparHTML(r.nombre)}${qtyHTML}</span>
+                        <span class="protocol-guest">${dotHTML}${escaparHTML(r.nombre)}${qtyHTML}</span>
                         <span class="protocol-dots"></span>
                         <span class="${mesaClass}">${escaparHTML(r.nombreMesa)}</span>
                     </li>
@@ -11359,6 +11428,12 @@
             } catch (err) {
                 console.warn("Error al restaurar autoguardado:", err);
             }
+			
+			try {
+                const colorBandoGuardado = localStorage.getItem(PRINT_BAND_COLOR_STORAGE_KEY);
+                mostrarColorBandoImprimible = colorBandoGuardado === null ? true : colorBandoGuardado === '1';
+                sincronizarUIColorBandoImprimible();
+            } catch (e) {}
 
             actualizarContadorTotal();
 			sincronizarUIEvento();

@@ -2,118 +2,956 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Galería de Recuerdos Boda Gemma & Manuel</title>
-    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Galería de Recuerdos · Boda Gemma & Manuel</title>
+
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#d4af37">
-    
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <meta name="theme-color" content="#fcfbf8">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital@1&display=swap" rel="stylesheet">
     <link rel="icon" type="image/x-icon" href="../recursos/favicon_2.ico">
-    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
 
     <style>
-        :root { --accent: #d4af37; --bg: #fcfcfc; }
-        body { font-family: 'Inter', sans-serif; background: var(--bg); margin: 0; color: #333; }
-        body.no-scroll { overflow: hidden; position: fixed; width: 100%; }
-        
-        header { padding: 40px 20px; text-align: center; }
-        h1 { font-weight: 300; letter-spacing: 4px; margin: 0; text-transform: uppercase; }
-        .header-img { width: 95%; max-width: 200px; filter: drop-shadow(0 0 10px rgba(0,0,0,0.1)); user-select: none; -webkit-user-drag: none; }
-        
-        .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding: 15px; max-width: 1200px; margin: 0 auto; transition: opacity 0.3s ease; }
-        @media (min-width: 600px) { .gallery { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); } }
-        
-        .photo-card { position: relative; background: #f0f0f0; display: flex; flex-direction: column; overflow: hidden; cursor: pointer; transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
-        .photo-card:active { transform: scale(0.95); }
-        .photo-card img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; opacity: 0; transition: opacity 0.6s ease-in-out; }
-        .photo-card.loaded img { opacity: 1; }
-        .photo-card p { font-size: 0.85rem; margin: 0; color: #666; text-align: center; padding: 10px; background: white; z-index: 2; flex-grow: 1; display: flex; align-items: center; justify-content: center; }
-        .photo-card b { color: var(--accent); font-weight: 600; margin-left: 4px; }
-        
-        /* Botón oculto de administrador */
-        .btn-delete { position: absolute; top: 10px; right: 10px; background: rgba(255,0,0,0.8); color: white; border: none; border-radius: 50%; width: 35px; height: 35px; font-size: 16px; cursor: pointer; z-index: 10; display: none; }
-        
-        #lightbox { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 300; justify-content: center; align-items: center; flex-direction: column; cursor: pointer; }
-        #lightbox img { max-width: 95%; max-height: 70%; border-radius: 5px; box-shadow: 0 0 20px rgba(0,0,0,0.5); cursor: default; }
-        #lightbox-caption { color: white; margin-top: 15px; font-size: 1.1rem; text-align: center; cursor: default; }
-        #lightbox-message { color: #ccc; margin-top: 8px; font-size: 0.95rem; font-style: italic; text-align: center; max-width: 80%; cursor: default; }
-        .close-lightbox { position: absolute; top: 20px; right: 20px; color: white; font-size: 40px; cursor: pointer; padding: 20px; line-height: 1; }
-        
-        .fab { position: fixed; bottom: 30px; right: 30px; width: 65px; height: 65px; background: #000; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 35px; cursor: pointer; box-shadow: 0 10px 25px rgba(0,0,0,0.3); z-index: 100; line-height: 0; }
-        
-        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.98); z-index: 200; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-        .modal-content { max-width: 450px; margin: 40px auto; padding: 30px; text-align: center; }
-        
-        /* Nuevo estilo para el textarea */
-        input[type="text"], input[type="file"], textarea { width: 100%; padding: 15px; margin: 10px 0; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; font-family: inherit; }
-        textarea { resize: none; }
-        
-        .btn-send { width: 100%; padding: 18px; background: #000; color: white; border: none; border-radius: 10px; cursor: pointer; font-size: 1rem; font-weight: 600; transition: opacity 0.2s; }
-        .btn-send:disabled { background: #666; cursor: not-allowed; }
-        .close-modal { margin-top: 25px; display: inline-block; color: #999; cursor: pointer; font-size: 0.9rem; text-decoration: underline; }
-        
-        #progress-container { margin: 20px 0; text-align: left; }
-        #preview-area { display: flex; gap: 8px; flex-wrap: wrap; margin: 15px 0; justify-content: center; }
-        .thumb-wrapper { position: relative; width: 80px; height: 80px; border-radius: 8px; overflow: hidden; background: #000; }
-        .thumb-wrapper img { width: 100%; height: 100%; object-fit: cover; transition: opacity 0.4s ease; }
-        .thumb-wrapper.uploading img { opacity: 0.5; }
-        .thumb-wrapper.done img { filter: brightness(0.3) grayscale(100%); opacity: 0.8; }
-        
-        #infinite-loader { grid-column: 1 / -1; display: none; text-align: center; padding: 20px; }
-        .dots-spinner { display: inline-block; width: 40px; height: 40px; border: 3px solid rgba(212, 175, 55, 0.3); border-radius: 50%; border-top-color: var(--accent); animation: spin 1s ease-in-out infinite; }
+        :root {
+            --accent: #c8a232;
+            --accent-soft: rgba(200, 162, 50, 0.14);
+            --bg: #fcfbf8;
+            --surface: #ffffff;
+            --text: #222222;
+            --text-muted: #767676;
+            --border: #eae6dc;
+            --danger: #d93025;
+            --success: #1e8e3e;
+            --radius: 14px;
+            --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.05);
+            --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.22);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+            --safe-top: env(safe-area-inset-top, 0px);
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg);
+            margin: 0;
+            color: var(--text);
+            min-height: 100dvh;
+            padding-bottom: calc(96px + var(--safe-bottom));
+            overflow-x: hidden;
+        }
+
+        body.no-scroll {
+            overflow: hidden;
+            position: fixed;
+            left: 0;
+            right: 0;
+            width: 100%;
+        }
+
+        button, a, .photo-card {
+            touch-action: manipulation;
+        }
+
+        /* Banner Admin */
+        #admin-bar {
+            display: none;
+            background: #1a1a1a;
+            color: #fff;
+            font-size: 0.8rem;
+            padding: calc(8px + var(--safe-top)) 16px 8px;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 120;
+        }
+        #admin-bar button {
+            background: rgba(255,255,255,0.16);
+            color: #fff;
+            border: none;
+            border-radius: 999px;
+            padding: 5px 12px;
+            font-size: 0.75rem;
+            cursor: pointer;
+        }
+
+        /* Header */
+        header {
+            padding: calc(28px + var(--safe-top)) 20px 16px;
+            text-align: center;
+        }
+        .header-img {
+            width: 85%;
+            max-width: 210px;
+            height: auto;
+            filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.08));
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+        .subtitle {
+            color: var(--text-muted);
+            font-weight: 300;
+            font-size: 0.92rem;
+            letter-spacing: 0.5px;
+            margin: 8px 0 0;
+        }
+
+        /* Barra de herramientas */
+        .toolbar {
+            max-width: 1200px;
+            margin: 8px auto 4px;
+            padding: 0 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .filter-pills {
+            display: flex;
+            gap: 8px;
+        }
+        .pill-btn {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-family: inherit;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .pill-btn.active {
+            background: #111;
+            color: #fff;
+            border-color: #111;
+        }
+        .pill-btn:active {
+            transform: scale(0.96);
+        }
+        .toolbar-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-left: auto;
+        }
+        .photo-count {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+        .btn-refresh {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.2s ease, background 0.2s;
+        }
+        .btn-refresh:hover { background: #f3f1eb; }
+        .btn-refresh.spinning svg { animation: spin 0.8s linear infinite; }
+
+        /* Galería */
+        .gallery {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            padding: 12px 14px 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+            transition: opacity 0.25s ease;
+        }
+        @media (min-width: 600px) {
+            .gallery {
+                grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+                gap: 16px;
+                padding: 16px 20px 24px;
+            }
+        }
+        @media (min-width: 1024px) {
+            .gallery {
+                grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+                gap: 20px;
+            }
+        }
+
+        .photo-card {
+            position: relative;
+            background: var(--surface);
+            border-radius: var(--radius);
+            overflow: hidden;
+            box-shadow: var(--shadow-sm);
+            border: 1px solid rgba(0, 0, 0, 0.04);
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.22s ease, box-shadow 0.22s ease;
+        }
+        @media (hover: hover) {
+            .photo-card:hover {
+                transform: translateY(-3px);
+                box-shadow: 0 10px 24px rgba(0, 0, 0, 0.09);
+            }
+        }
+        .photo-card:active {
+            transform: scale(0.97);
+        }
+
+        .photo-media {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 4 / 5;
+            background: linear-gradient(110deg, #efede7 8%, #f7f5f0 18%, #efede7 33%);
+            background-size: 200% 100%;
+            animation: shimmer 1.3s linear infinite;
+            overflow: hidden;
+        }
+        .photo-card.loaded .photo-media {
+            animation: none;
+            background: #f0eee8;
+        }
+        .photo-media img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            opacity: 0;
+            transition: opacity 0.45s ease;
+        }
+        .photo-card.loaded .photo-media img {
+            opacity: 1;
+        }
+
+        .msg-badge {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            background: rgba(17, 17, 17, 0.72);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            color: #fff;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            pointer-events: none;
+        }
+
+        .photo-meta {
+            padding: 9px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            background: var(--surface);
+            min-height: 38px;
+        }
+        .photo-meta .author-name {
+            color: var(--accent);
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
+        }
+
+        /* Botón borrar admin */
+        .btn-delete {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: rgba(217, 48, 37, 0.9);
+            color: #fff;
+            border: none;
+            border-radius: 50%;
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            cursor: pointer;
+            z-index: 5;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+        }
+
+        /* Estado vacío / error */
+        .empty-state {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 48px 20px;
+            color: var(--text-muted);
+        }
+        .empty-state p {
+            margin: 0 0 16px;
+            font-size: 0.95rem;
+        }
+        .btn-outline {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            padding: 10px 18px;
+            border-radius: 999px;
+            font-family: inherit;
+            font-size: 0.88rem;
+            font-weight: 500;
+            color: var(--text);
+            cursor: pointer;
+        }
+
+        /* FAB (Botón flotante subir) */
+        .fab {
+            position: fixed;
+            bottom: calc(22px + var(--safe-bottom));
+            right: 20px;
+            height: 56px;
+            padding: 0 22px;
+            background: #111;
+            color: #fff;
+            border: none;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-family: inherit;
+            font-size: 0.95rem;
+            font-weight: 500;
+            cursor: pointer;
+            box-shadow: var(--shadow-lg);
+            z-index: 100;
+            transition: transform 0.2s ease, background 0.2s ease;
+        }
+        .fab:hover { background: #262626; }
+        .fab:active { transform: scale(0.94); }
+        @media (min-width: 600px) {
+            .fab { bottom: 30px; right: 30px; height: 58px; padding: 0 26px; }
+        }
+
+        /* Modal de subida */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100dvh;
+            background: rgba(17, 17, 17, 0.55);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            z-index: 200;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: calc(16px + var(--safe-top)) 14px calc(24px + var(--safe-bottom));
+        }
+        .modal.open {
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+        }
+        @media (min-width: 600px) {
+            .modal.open { align-items: center; }
+        }
+        .modal-content {
+            width: 100%;
+            max-width: 460px;
+            background: var(--surface);
+            border-radius: 20px;
+            padding: 24px 20px 22px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+            position: relative;
+            margin: auto 0;
+        }
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+        .modal-header h2 {
+            font-weight: 500;
+            font-size: 1.2rem;
+            margin: 0;
+        }
+        .btn-icon-close {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: none;
+            background: #f2f1ec;
+            color: #333;
+            font-size: 22px;
+            line-height: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .field-group {
+            margin-bottom: 12px;
+            text-align: left;
+        }
+        .field-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.78rem;
+            font-weight: 500;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+        }
+        /* 16px evita el auto-zoom en Safari iOS */
+        input[type="text"], textarea {
+            width: 100%;
+            padding: 13px 14px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            font-family: inherit;
+            font-size: 16px;
+            color: var(--text);
+            background: #faf9f6;
+            transition: border-color 0.2s, background 0.2s;
+            appearance: none;
+            -webkit-appearance: none;
+        }
+        input[type="text"]:focus, textarea:focus {
+            outline: none;
+            border-color: var(--accent);
+            background: #fff;
+        }
+        textarea {
+            resize: none;
+            line-height: 1.4;
+        }
+
+        /* Selector de fotos táctil + Drag & Drop */
+        .upload-actions {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 8px;
+            margin: 14px 0 8px;
+        }
+        .dropzone-btn {
+            border: 1.5px dashed #cfc8b8;
+            background: #faf8f2;
+            border-radius: 14px;
+            padding: 16px 12px;
+            text-align: center;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            transition: border-color 0.2s, background 0.2s;
+            color: var(--text);
+            font-size: 0.88rem;
+            font-weight: 500;
+        }
+        .dropzone-btn.dragover {
+            border-color: var(--accent);
+            background: var(--accent-soft);
+        }
+        .dropzone-sub {
+            font-size: 0.74rem;
+            color: var(--text-muted);
+            font-weight: 400;
+        }
+        .camera-btn {
+            border: 1px solid var(--border);
+            background: var(--surface);
+            border-radius: 14px;
+            padding: 12px 14px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            color: var(--text);
+            font-size: 0.76rem;
+            font-weight: 500;
+            min-width: 82px;
+        }
+        .camera-btn:active, .dropzone-btn:active {
+            transform: scale(0.98);
+        }
+        .hidden-file-input {
+            display: none;
+        }
+
+        /* Previsualizaciones */
+        #preview-area {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin: 12px 0;
+            max-height: 210px;
+            overflow-y: auto;
+            padding: 2px;
+        }
+        #preview-area:empty { display: none; }
+
+        .thumb-wrapper {
+            position: relative;
+            aspect-ratio: 1 / 1;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #111;
+            border: 2px solid transparent;
+        }
+        .thumb-wrapper img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            transition: opacity 0.3s, filter 0.3s;
+        }
+        .thumb-remove {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(0, 0, 0, 0.72);
+            color: #fff;
+            font-size: 14px;
+            line-height: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 3;
+        }
+        .thumb-status {
+            position: absolute;
+            inset: 0;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.45);
+            color: #fff;
+            font-size: 1.2rem;
+            font-weight: 600;
+            z-index: 2;
+        }
+        .thumb-wrapper.uploading .thumb-status,
+        .thumb-wrapper.done .thumb-status,
+        .thumb-wrapper.error .thumb-status {
+            display: flex;
+        }
+        .thumb-wrapper.done { border-color: var(--success); }
+        .thumb-wrapper.done .thumb-status { background: rgba(30, 142, 62, 0.55); }
+        .thumb-wrapper.error { border-color: var(--danger); }
+        .thumb-wrapper.error .thumb-status { background: rgba(217, 48, 37, 0.65); }
+
+        .mini-spinner {
+            width: 20px;
+            height: 20px;
+            border: 2.5px solid rgba(255,255,255,0.35);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        #progress-container {
+            display: none;
+            margin: 14px 0;
+            text-align: left;
+        }
+        .progress-track {
+            background: #eceae3;
+            height: 8px;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        #progress-bar {
+            background: var(--accent);
+            width: 0%;
+            height: 100%;
+            transition: width 0.2s ease;
+        }
+        #progress-text {
+            font-size: 0.8rem;
+            margin: 6px 0 0;
+            color: var(--text-muted);
+            text-align: center;
+        }
+
+        .btn-send {
+            width: 100%;
+            padding: 15px;
+            margin-top: 8px;
+            background: #111;
+            color: #fff;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 0.98rem;
+            font-weight: 600;
+            transition: opacity 0.2s, transform 0.15s;
+        }
+        .btn-send:active:not(:disabled) { transform: scale(0.98); }
+        .btn-send:disabled {
+            background: #9a9a9a;
+            cursor: not-allowed;
+            opacity: 0.75;
+        }
+
+        /* Lightbox */
+        #lightbox {
+            display: none;
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100dvh;
+            background: rgba(10, 10, 10, 0.96);
+            z-index: 300;
+            flex-direction: column;
+            justify-content: space-between;
+            user-select: none;
+            touch-action: none;
+        }
+        #lightbox.open { display: flex; }
+
+        .lb-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: calc(12px + var(--safe-top)) 16px 10px;
+            color: rgba(255, 255, 255, 0.85);
+            z-index: 5;
+        }
+        .lb-counter {
+            font-size: 0.85rem;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+        }
+        .lb-top-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .lb-icon-btn {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(255, 255, 255, 0.12);
+            color: #fff;
+            font-size: 20px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+        .lb-icon-btn:hover { background: rgba(255, 255, 255, 0.22); }
+        .lb-icon-btn.danger { background: rgba(217, 48, 37, 0.85); }
+
+        .lb-stage {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            padding: 4px 12px;
+        }
+        #lightbox-img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            border-radius: 6px;
+            transition: transform 0.2s ease, opacity 0.2s ease;
+            will-change: transform, opacity;
+        }
+        .lb-nav {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(255, 255, 255, 0.14);
+            color: #fff;
+            font-size: 22px;
+            cursor: pointer;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 4;
+            transition: background 0.2s, opacity 0.2s;
+        }
+        .lb-nav:hover { background: rgba(255, 255, 255, 0.28); }
+        .lb-nav:disabled { opacity: 0.2; pointer-events: none; }
+        .lb-prev { left: 18px; }
+        .lb-next { right: 18px; }
+        @media (min-width: 768px) {
+            .lb-nav { display: flex; }
+            .lb-stage { padding: 8px 80px; }
+        }
+
+        .lb-bottom {
+            padding: 12px 20px calc(18px + var(--safe-bottom));
+            text-align: center;
+            background: linear-gradient(to top, rgba(0,0,0,0.85), transparent);
+            z-index: 5;
+        }
+        #lightbox-caption {
+            color: #fff;
+            font-size: 0.98rem;
+            font-weight: 400;
+        }
+        #lightbox-caption b {
+            color: var(--accent);
+            font-weight: 600;
+        }
+        #lightbox-time {
+            color: rgba(255, 255, 255, 0.55);
+            font-size: 0.76rem;
+            margin-top: 2px;
+        }
+        #lightbox-message {
+            font-family: 'Playfair Display', Georgia, serif;
+            font-style: italic;
+            color: #ececec;
+            margin: 8px auto 0;
+            font-size: 1rem;
+            line-height: 1.4;
+            max-width: 560px;
+            word-break: break-word;
+        }
+        .lb-actions {
+            margin-top: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .lb-action-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 9px 18px;
+            border-radius: 999px;
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            border: 1px solid rgba(200, 162, 50, 0.7);
+            background: rgba(200, 162, 50, 0.12);
+            color: #f4d87c;
+            text-decoration: none;
+            transition: background 0.2s;
+        }
+        .lb-action-pill:hover { background: rgba(200, 162, 50, 0.25); }
+        .lb-action-pill.secondary {
+            border-color: rgba(255, 255, 255, 0.28);
+            background: rgba(255, 255, 255, 0.08);
+            color: #fff;
+        }
+
+        /* Loader & Sentinel */
+        #infinite-loader {
+            display: none;
+            text-align: center;
+            padding: 24px 0;
+        }
+        .dots-spinner {
+            display: inline-block;
+            width: 34px;
+            height: 34px;
+            border: 3px solid rgba(200, 162, 50, 0.25);
+            border-radius: 50%;
+            border-top-color: var(--accent);
+            animation: spin 0.9s linear infinite;
+        }
+
+        /* Toast */
+        #toast {
+            position: fixed;
+            left: 50%;
+            bottom: calc(90px + var(--safe-bottom));
+            transform: translateX(-50%) translateY(20px);
+            background: rgba(22, 22, 22, 0.94);
+            color: #fff;
+            padding: 11px 18px;
+            border-radius: 999px;
+            font-size: 0.86rem;
+            font-weight: 500;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+            z-index: 500;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            max-width: 90vw;
+            text-align: center;
+        }
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
         @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes shimmer {
+            to { background-position-x: -200%; }
+        }
     </style>
 </head>
 <body>
+    <div id="admin-bar">
+        <span>Modo Moderador activo</span>
+        <button id="btnExitAdmin" type="button">Salir</button>
+    </div>
+
     <header>
         <img src="../recursos/texto.png" class="header-img" alt="Gemma & Manuel">
-        <p style="color: #999; font-weight: 300;">Recuerdos de un día especial</p>
+        <p class="subtitle">Recuerdos de un día especial</p>
     </header>
 
-    <main class="gallery" id="gallery"></main>
-    
-    <div id="infinite-loader"><div class="dots-spinner"></div></div>
-    
-    <div class="fab" onclick="toggleModal(true)">+</div>
+    <section class="toolbar" aria-label="Controles de galería">
+        <div class="filter-pills">
+            <button type="button" class="pill-btn active" data-filter="all">Todas</button>
+            <button type="button" class="pill-btn" data-filter="messages">Con dedicatoria</button>
+        </div>
+        <div class="toolbar-right">
+            <span class="photo-count" id="photo-count"></span>
+            <button type="button" class="btn-refresh" id="btnRefresh" title="Actualizar galería" aria-label="Actualizar galería">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"></path>
+                    <path d="M21 3v5h-5"></path>
+                </svg>
+            </button>
+        </div>
+    </section>
 
-    <div class="modal" id="uploadModal">
+    <main class="gallery" id="gallery"></main>
+    <div id="infinite-loader"><div class="dots-spinner"></div></div>
+    <div id="sentinel" style="height: 20px;"></div>
+
+    <button type="button" class="fab" id="fabUpload" aria-label="Subir fotos">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 5v14M5 12h14"></path>
+        </svg>
+        <span>Subir fotos</span>
+    </button>
+
+    <!-- Modal de subida -->
+    <div class="modal" id="uploadModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
         <div class="modal-content">
-            <h2 style="font-weight: 400; margin-top:0;">Subir Fotos</h2>
-            <input type="text" id="author" placeholder="Tu nombre">
-            
-            <textarea id="message" rows="3" placeholder="Déjales un mensaje a los novios (opcional)..."></textarea>
-            
-            <input type="file" id="fileInput" accept="image/*" multiple onchange="handlePreview(event)">
-            
-            <div id="preview-area"></div>
-            
-            <div id="progress-container" style="display:none;">
-                <div style="background:#eee; height:8px; border-radius:10px; overflow:hidden;">
-                    <div id="progress-bar" style="background:var(--accent); width:0%; height:100%; transition: width 0.3s;"></div>
-                </div>
-                <p id="progress-text" style="font-size: 0.75rem; margin-top: 8px; color: #666;"></p>
+            <div class="modal-header">
+                <h2 id="modalTitle">Compartir recuerdos</h2>
+                <button type="button" class="btn-icon-close" id="btnCloseModal" aria-label="Cerrar">&times;</button>
             </div>
 
-            <button class="btn-send" id="btnUpload" onclick="upload()">Enviar a la nube</button>
-            <br>
-            <span class="close-modal" onclick="toggleModal(false)">Volver a la galería</span>
-            <p id="msg" style="margin-top: 15px; font-size: 0.9rem; color: #333; font-weight: bold;"></p>
+            <div class="field-group">
+                <label class="field-label" for="author">
+                    <span>Tu nombre</span>
+                </label>
+                <input type="text" id="author" maxlength="40" autocomplete="name" placeholder="Ej. Laura y Carlos">
+            </div>
+
+            <div class="field-group">
+                <label class="field-label" for="message">
+                    <span>Dedicatoria para los novios (opcional)</span>
+                    <span id="char-count">0/240</span>
+                </label>
+                <textarea id="message" rows="3" maxlength="240" placeholder="¡Que vivan los novios!"></textarea>
+            </div>
+
+            <div class="upload-actions">
+                <label class="dropzone-btn" id="dropzone" for="fileInputGallery">
+                    <span>Elegir fotos de la galería</span>
+                    <span class="dropzone-sub">Puedes seleccionar varias (máx. 20)</span>
+                </label>
+                <label class="camera-btn" for="fileInputCamera" title="Hacer foto con la cámara">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                        <circle cx="12" cy="13" r="4"></circle>
+                    </svg>
+                    <span>Cámara</span>
+                </label>
+            </div>
+
+            <input type="file" id="fileInputGallery" class="hidden-file-input" accept="image/*" multiple>
+            <input type="file" id="fileInputCamera" class="hidden-file-input" accept="image/*" capture="environment">
+
+            <div id="preview-area"></div>
+
+            <div id="progress-container">
+                <div class="progress-track">
+                    <div id="progress-bar"></div>
+                </div>
+                <p id="progress-text">Preparando fotos...</p>
+            </div>
+
+            <button type="button" class="btn-send" id="btnUpload">Subir fotos</button>
         </div>
     </div>
-    
-    <div id="lightbox">
-        <span class="close-lightbox" onclick="document.getElementById('lightbox').style.display='none'">&times;</span>
-        <img id="lightbox-img" src="">
-        <div id="lightbox-caption"></div>
-        <div id="lightbox-message"></div>
-        <a id="download-btn" href="" download="boda-recuerdo.jpg" style="color: var(--accent); text-decoration: none; margin-top: 15px; font-size: 0.9rem; border: 1px solid var(--accent); padding: 5px 15px; border-radius: 20px; cursor: pointer; pointer-events: auto;">Descargar Foto</a>
+
+    <!-- Lightbox -->
+    <div id="lightbox" role="dialog" aria-modal="true" aria-label="Visor de foto">
+        <div class="lb-top">
+            <span class="lb-counter" id="lb-counter"></span>
+            <div class="lb-top-actions">
+                <button type="button" class="lb-icon-btn danger" id="lb-delete-btn" style="display:none;" title="Ocultar foto" aria-label="Ocultar foto">🗑️</button>
+                <button type="button" class="lb-icon-btn" id="lb-close-btn" aria-label="Cerrar visor">&times;</button>
+            </div>
+        </div>
+
+        <div class="lb-stage" id="lb-stage">
+            <button type="button" class="lb-nav lb-prev" id="lb-prev" aria-label="Foto anterior">&#8249;</button>
+            <img id="lightbox-img" src="" alt="Recuerdo de boda">
+            <button type="button" class="lb-nav lb-next" id="lb-next" aria-label="Foto siguiente">&#8250;</button>
+        </div>
+
+        <div class="lb-bottom">
+            <div id="lightbox-caption"></div>
+            <div id="lightbox-time"></div>
+            <div id="lightbox-message"></div>
+            <div class="lb-actions">
+                <button type="button" class="lb-action-pill" id="lb-download-btn">Guardar foto</button>
+                <button type="button" class="lb-action-pill secondary" id="lb-share-btn" style="display:none;">Compartir</button>
+            </div>
+        </div>
     </div>
 
+    <div id="toast" role="status" aria-live="polite"></div>
+
     <script>
-        if ('serviceWorker' in navigator) {
+        if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js').catch(err => console.log('SW Falló:', err));
+                navigator.serviceWorker.register('sw.js').catch(err => console.log('SW:', err));
             });
         }
     </script>
@@ -124,281 +962,1001 @@
         import { getFirestore, collection, addDoc, query, orderBy, limit, getDocs, startAfter, serverTimestamp, doc, updateDoc, where } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-firestore.js";
         import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.10.0/firebase-storage.js";
 
-        // CONFIGURACIÓN FIREBASE
-		const firebaseConfig = {
-			apiKey: "AIzaSyCRiBrkGxFFv9XwhjXp8hcpSMhA4F7jpy4",
-			authDomain: "boda-gemma-manuel.firebaseapp.com",
-			projectId: "boda-gemma-manuel",
-			storageBucket: "boda-gemma-manuel.firebasestorage.app",
-			messagingSenderId: "697901596318",
-			appId: "1:697901596318:web:1c1189dc61d7017a0a058f",
-			measurementId: "G-NQN6E14WY8"
-		  };
+        const firebaseConfig = {
+            apiKey: "AIzaSyCRiBrkGxFFv9XwhjXp8hcpSMhA4F7jpy4",
+            authDomain: "boda-gemma-manuel.firebaseapp.com",
+            projectId: "boda-gemma-manuel",
+            storageBucket: "boda-gemma-manuel.firebasestorage.app",
+            messagingSenderId: "697901596318",
+            appId: "1:697901596318:web:1c1189dc61d7017a0a058f",
+            measurementId: "G-NQN6E14WY8"
+        };
 
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
         const db = getFirestore(app);
         const storage = getStorage(app);
 
-        // Variables Globales
-        let selectedFiles = [];
+        // --- ESTADO GLOBAL ---
+        const MAX_FILES_PER_BATCH = 20;
+        const PAGE_SIZE = 16;
+
+        let photos = [];           // Lista completa cargada en memoria
+        const loadedIds = new Set();
+        let currentFilter = 'all'; // 'all' | 'messages'
+        let lastVisibleDoc = null;
         let isLoading = false;
         let allPhotosLoaded = false;
-        let lastVisibleDoc = null; 
+        let hasBootstrapped = false;
+
+        let selectedItems = [];    // { id, file, previewUrl, status: 'pending'|'uploading'|'done'|'error' }
+        let isUploading = false;
+
+        let activeOverlay = null;  // null | 'modal' | 'lightbox'
+        let currentLightboxIndex = -1;
         let scrollPos = 0;
-        
-        // --- LÓGICA DE ADMINISTRADOR ---
-        window.isAdmin = false;
-        const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.get('modo') === 'admin') {
-            const pass = prompt("Clave de moderador:");
-            if (pass === "240427") {
-                window.isAdmin = true;
-                alert("Modo Administrador Activado. Podrás borrar fotos.");
+        let isScrollLocked = false;
+        let isAdmin = false;
+
+        // Referencias DOM
+        const galleryEl = document.getElementById('gallery');
+        const loaderEl = document.getElementById('infinite-loader');
+        const countEl = document.getElementById('photo-count');
+        const btnRefresh = document.getElementById('btnRefresh');
+        const uploadModal = document.getElementById('uploadModal');
+        const authorInput = document.getElementById('author');
+        const messageInput = document.getElementById('message');
+        const charCountEl = document.getElementById('char-count');
+        const previewArea = document.getElementById('preview-area');
+        const progressContainer = document.getElementById('progress-container');
+        const progressBar = document.getElementById('progress-bar');
+        const progressText = document.getElementById('progress-text');
+        const btnUpload = document.getElementById('btnUpload');
+        const lightboxEl = document.getElementById('lightbox');
+        const lbImg = document.getElementById('lightbox-img');
+        const lbStage = document.getElementById('lb-stage');
+        const lbCaption = document.getElementById('lightbox-caption');
+        const lbTime = document.getElementById('lightbox-time');
+        const lbMessage = document.getElementById('lightbox-message');
+        const lbCounter = document.getElementById('lb-counter');
+        const lbPrev = document.getElementById('lb-prev');
+        const lbNext = document.getElementById('lb-next');
+        const lbDeleteBtn = document.getElementById('lb-delete-btn');
+        const lbDownloadBtn = document.getElementById('lb-download-btn');
+        const lbShareBtn = document.getElementById('lb-share-btn');
+        const toastEl = document.getElementById('toast');
+
+        // --- TOAST ---
+        let toastTimer = null;
+        function showToast(text, duration = 2800) {
+            toastEl.textContent = text;
+            toastEl.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toastEl.classList.remove('show'), duration);
+        }
+
+        // --- BLOQUEO DE SCROLL ---
+        function lockScroll() {
+            if (isScrollLocked) return;
+            scrollPos = window.scrollY || window.pageYOffset;
+            document.body.classList.add('no-scroll');
+            document.body.style.top = `-${scrollPos}px`;
+            isScrollLocked = true;
+        }
+
+        function unlockScroll() {
+            if (!isScrollLocked || activeOverlay !== null) return;
+            document.body.classList.remove('no-scroll');
+            document.body.style.top = '';
+            window.scrollTo(0, scrollPos);
+            isScrollLocked = false;
+        }
+
+        // --- MODO ADMIN ---
+        function initAdminMode() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const savedAdmin = sessionStorage.getItem('boda_admin') === '1';
+
+            if (savedAdmin) {
+                isAdmin = true;
+            } else if (urlParams.get('modo') === 'admin') {
+                const pass = prompt("Clave de moderador:");
+                if (pass === "240427") {
+                    isAdmin = true;
+                    sessionStorage.setItem('boda_admin', '1');
+                    showToast("Modo Moderador activado");
+                }
+            }
+
+            if (isAdmin) {
+                document.getElementById('admin-bar').style.display = 'flex';
             }
         }
 
-        signInAnonymously(auth).catch((error) => console.error(error));
+        document.getElementById('btnExitAdmin').addEventListener('click', () => {
+            sessionStorage.removeItem('boda_admin');
+            isAdmin = false;
+            document.getElementById('admin-bar').style.display = 'none';
+            renderFullGallery();
+            showToast("Modo Moderador desactivado");
+        });
 
-        window.onload = () => {
-            const savedAuthor = localStorage.getItem('boda_author');
-            if(savedAuthor) document.getElementById('author').value = savedAuthor;
-            
-            onAuthStateChanged(auth, (user) => {
-                if (user && !lastVisibleDoc && !isLoading) loadGallery();
-            });
-        };
+        // --- UTILIDADES ---
+        function getVisiblePhotos() {
+            if (currentFilter === 'messages') {
+                return photos.filter(p => p.message && p.message.trim() !== '');
+            }
+            return photos;
+        }
 
-        async function loadGallery() {
-            if (isLoading || allPhotosLoaded) return;
+        function formatTimestamp(ts) {
+            if (!ts || typeof ts.toDate !== 'function') return '';
+            try {
+                const date = ts.toDate();
+                return new Intl.DateTimeFormat('es-ES', {
+                    day: '2-digit',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                }).format(date);
+            } catch {
+                return '';
+            }
+        }
+
+        function updatePhotoCount() {
+            const visible = getVisiblePhotos().length;
+            if (visible === 0) {
+                countEl.textContent = '';
+            } else {
+                countEl.textContent = `${visible}${allPhotosLoaded ? '' : '+'} ${visible === 1 ? 'foto' : 'fotos'}`;
+            }
+        }
+
+        // --- GALERÍA Y FIRESTORE ---
+        function createPhotoCard(photo) {
+            const card = document.createElement('article');
+            card.className = 'photo-card';
+            card.dataset.id = photo.id;
+            card.addEventListener('click', () => openLightboxById(photo.id));
+
+            const media = document.createElement('div');
+            media.className = 'photo-media';
+
+            const img = document.createElement('img');
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.alt = `Foto compartida por ${photo.author}`;
+            img.addEventListener('load', () => card.classList.add('loaded'));
+            img.addEventListener('error', () => card.classList.add('loaded'));
+            img.src = photo.url;
+            if (img.complete) card.classList.add('loaded');
+
+            media.appendChild(img);
+
+            if (photo.message && photo.message.trim() !== '') {
+                const badge = document.createElement('span');
+                badge.className = 'msg-badge';
+                badge.title = 'Incluye dedicatoria';
+                badge.textContent = '💬';
+                media.appendChild(badge);
+            }
+
+            if (isAdmin) {
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'btn-delete';
+                delBtn.textContent = '🗑️';
+                delBtn.setAttribute('aria-label', 'Ocultar foto');
+                delBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    softDelete(photo.id);
+                });
+                card.appendChild(delBtn);
+            }
+
+            const meta = document.createElement('div');
+            meta.className = 'photo-meta';
+            const prefix = document.createTextNode('Por ');
+            const authorSpan = document.createElement('span');
+            authorSpan.className = 'author-name';
+            authorSpan.textContent = photo.author;
+            meta.append(prefix, authorSpan);
+
+            card.append(media, meta);
+            return card;
+        }
+
+        function renderEmptyState(message, showRetry = false) {
+            galleryEl.innerHTML = '';
+            const box = document.createElement('div');
+            box.className = 'empty-state';
+            const p = document.createElement('p');
+            p.textContent = message;
+            box.appendChild(p);
+
+            if (showRetry) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn-outline';
+                btn.textContent = 'Reintentar';
+                btn.addEventListener('click', () => refreshGallery());
+                box.appendChild(btn);
+            }
+            galleryEl.appendChild(box);
+        }
+
+        function renderFullGallery() {
+            const visible = getVisiblePhotos();
+            galleryEl.innerHTML = '';
+
+            if (visible.length === 0) {
+                if (currentFilter === 'messages') {
+                    renderEmptyState('Todavía no hay fotos con dedicatoria cargadas.');
+                } else {
+                    renderEmptyState('Aún no hay recuerdos. ¡Sé el primero en subir una foto!');
+                }
+                updatePhotoCount();
+                return;
+            }
+
+            const frag = document.createDocumentFragment();
+            visible.forEach(photo => frag.appendChild(createPhotoCard(photo)));
+            galleryEl.appendChild(frag);
+            updatePhotoCount();
+        }
+
+        function appendPhotosToDOM(newPhotos) {
+            const filtered = currentFilter === 'messages'
+                ? newPhotos.filter(p => p.message && p.message.trim() !== '')
+                : newPhotos;
+
+            if (filtered.length === 0) {
+                if (galleryEl.children.length === 0 && allPhotosLoaded) renderFullGallery();
+                return;
+            }
+
+            // Si había un estado vacío previo, limpiarlo
+            if (galleryEl.querySelector('.empty-state')) {
+                galleryEl.innerHTML = '';
+            }
+
+            const frag = document.createDocumentFragment();
+            filtered.forEach(photo => frag.appendChild(createPhotoCard(photo)));
+            galleryEl.appendChild(frag);
+            updatePhotoCount();
+        }
+
+        async function loadGallery(isReset = false) {
+            if (isLoading || (allPhotosLoaded && !isReset)) return;
             isLoading = true;
-            
-            const footerLoader = document.getElementById('infinite-loader');
-            if (lastVisibleDoc && footerLoader) footerLoader.style.display = 'block';
+            loaderEl.style.display = 'block';
 
             try {
-                // Filtramos por estado "active" para ignorar las borradas
                 const fotosRef = collection(db, "fotos_boda");
-                let q = query(fotosRef, where("status", "==", "active"), orderBy("timestamp", "desc"), limit(12));
-                
-                if (lastVisibleDoc) {
-                    q = query(fotosRef, where("status", "==", "active"), orderBy("timestamp", "desc"), startAfter(lastVisibleDoc), limit(12));
+                let q = query(
+                    fotosRef,
+                    where("status", "==", "active"),
+                    orderBy("timestamp", "desc"),
+                    limit(PAGE_SIZE)
+                );
+
+                if (lastVisibleDoc && !isReset) {
+                    q = query(
+                        fotosRef,
+                        where("status", "==", "active"),
+                        orderBy("timestamp", "desc"),
+                        startAfter(lastVisibleDoc),
+                        limit(PAGE_SIZE)
+                    );
                 }
 
                 const querySnapshot = await getDocs(q);
-                
+
+                if (isReset) {
+                    photos = [];
+                    loadedIds.clear();
+                    galleryEl.innerHTML = '';
+                }
+
                 if (querySnapshot.empty) {
                     allPhotosLoaded = true;
-                    if (!lastVisibleDoc) document.getElementById('gallery').innerHTML = '<p style="grid-column:1/-1; text-align:center; color:#999;">Aún no hay fotos.</p>';
-                    if (footerLoader) footerLoader.style.display = 'none';
+                    if (photos.length === 0) renderFullGallery();
                     return;
+                }
+
+                if (querySnapshot.docs.length < PAGE_SIZE) {
+                    allPhotosLoaded = true;
                 }
 
                 lastVisibleDoc = querySnapshot.docs[querySnapshot.docs.length - 1];
 
-                const imagesData = querySnapshot.docs.map(doc => {
-                    const data = doc.data();
-                    return { id: doc.id, url: data.url, author: data.author, message: data.message };
+                const batch = [];
+                querySnapshot.docs.forEach(docSnap => {
+                    if (loadedIds.has(docSnap.id)) return;
+                    const data = docSnap.data();
+                    const item = {
+                        id: docSnap.id,
+                        url: data.url,
+                        author: data.author || 'Invitado',
+                        message: data.message || '',
+                        timestamp: data.timestamp || null
+                    };
+                    loadedIds.add(item.id);
+                    photos.push(item);
+                    batch.push(item);
                 });
 
-                await renderBatch(imagesData);
+                appendPhotosToDOM(batch);
+
+                // Si el filtro "Con dedicatoria" dejó la pantalla casi vacía y hay más páginas, seguir cargando
+                if (currentFilter === 'messages' && getVisiblePhotos().length < 6 && !allPhotosLoaded) {
+                    isLoading = false;
+                    await loadGallery(false);
+                    return;
+                }
+
+                // Actualizar contador si el lightbox está abierto
+                if (activeOverlay === 'lightbox') {
+                    updateLightboxControls();
+                }
 
             } catch (error) {
                 console.error("Error Firestore:", error);
+                if (photos.length === 0) {
+                    renderEmptyState('No se pudo conectar con la galería. Comprueba tu conexión.', true);
+                } else {
+                    showToast('Error de conexión al cargar más fotos');
+                }
             } finally {
                 isLoading = false;
-                if (footerLoader) footerLoader.style.display = 'none';
+                loaderEl.style.display = 'none';
+                btnRefresh.classList.remove('spinning');
             }
         }
 
-        async function renderBatch(images) {
-            const gallery = document.getElementById('gallery');
-            for (const img of images) {
-                if (document.querySelector(`img[src="${img.url}"]`)) continue;
-
-                await new Promise((resolve) => {
-                    const card = document.createElement('div');
-                    card.className = 'photo-card loaded';
-                    // Pasamos también el mensaje
-                    card.onclick = () => window.openLightbox(img.url, img.author, img.message);
-                    
-                    const imageElement = document.createElement('img');
-                    imageElement.setAttribute('loading', 'lazy'); 
-                    imageElement.onload = () => setTimeout(resolve, 50); 
-                    imageElement.onerror = resolve;
-                    imageElement.src = img.url;
-
-                    const info = document.createElement('p');
-                    info.innerHTML = `Por: <b>${img.author}</b>`;
-
-                    // Si es admin, inyectamos el botón de borrado
-                    if (window.isAdmin) {
-                        const delBtn = document.createElement('button');
-                        delBtn.className = 'btn-delete';
-                        delBtn.innerHTML = '🗑️';
-                        delBtn.style.display = 'block';
-                        delBtn.onclick = (e) => {
-                            e.stopPropagation(); // Evita que se abra el lightbox
-                            window.softDelete(img.id, card);
-                        };
-                        card.appendChild(delBtn);
-                    }
-
-                    card.appendChild(imageElement);
-                    card.appendChild(info);
-                    gallery.appendChild(card);
-                });
-            }
+        async function refreshGallery() {
+            if (isLoading) return;
+            btnRefresh.classList.add('spinning');
+            lastVisibleDoc = null;
+            allPhotosLoaded = false;
+            await loadGallery(true);
+            showToast('Galería actualizada');
         }
 
-        // Observer (Scroll infinito)
-        const sentinel = document.createElement('div');
-        sentinel.style.height = '50px'; 
-        document.getElementById('gallery').after(sentinel);
+        // Scroll infinito
+        const sentinel = document.getElementById('sentinel');
         new IntersectionObserver((entries) => {
-            if (entries[0].isIntersecting && !isLoading && !allPhotosLoaded) loadGallery();
-        }, { rootMargin: '300px' }).observe(sentinel);
-
-        // --- FUNCIONES GLOBALES ---
-
-        window.openLightbox = function(url, author, message) {
-            const lb = document.getElementById('lightbox');
-            document.getElementById('lightbox-img').src = url;
-            document.getElementById('download-btn').href = url; 
-            document.getElementById('lightbox-caption').innerHTML = `Foto de <b>${author}</b>`;
-            
-            const msgBox = document.getElementById('lightbox-message');
-            if (message && message.trim() !== "") {
-                msgBox.innerText = `"${message}"`;
-                msgBox.style.display = "block";
-            } else {
-                msgBox.style.display = "none";
+            if (entries[0].isIntersecting && hasBootstrapped && !isLoading && !allPhotosLoaded) {
+                loadGallery(false);
             }
-            
-            lb.style.display = 'flex';
-        };
+        }, { rootMargin: '400px' }).observe(sentinel);
 
-        document.getElementById('lightbox').addEventListener('click', function(e) {
-            if (e.target === this) this.style.display = 'none';
+        // Filtros y refresh
+        document.querySelectorAll('.pill-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const nextFilter = btn.dataset.filter;
+                if (nextFilter === currentFilter) return;
+                currentFilter = nextFilter;
+                document.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b === btn));
+                renderFullGallery();
+                if (currentFilter === 'messages' && getVisiblePhotos().length < 6 && !allPhotosLoaded) {
+                    loadGallery(false);
+                }
+            });
         });
 
-        window.toggleModal = function(show) {
-            const modal = document.getElementById('uploadModal');
-            if (show) {
-                scrollPos = window.pageYOffset;
-                modal.style.display = 'block';
-                document.body.classList.add('no-scroll');
-                document.body.style.top = `-${scrollPos}px`;
-            } else {
-                modal.style.display = 'none';
-                document.body.classList.remove('no-scroll');
-                document.body.style.top = '';
-                window.scrollTo(0, scrollPos);
-                
-                document.getElementById('preview-area').innerHTML = '';
-                document.getElementById('msg').innerText = '';
-                document.getElementById('progress-container').style.display = 'none';
-                document.getElementById('fileInput').value = '';
-                document.getElementById('message').value = ''; // Limpiar textarea
-                selectedFiles = [];
+        btnRefresh.addEventListener('click', refreshGallery);
+
+        // --- BORRADO LÓGICO (ADMIN) ---
+        async function softDelete(docId) {
+            if (!confirm("¿Ocultar esta foto de la galería?")) return;
+
+            const cardEl = galleryEl.querySelector(`.photo-card[data-id="${docId}"]`);
+            if (cardEl) cardEl.style.opacity = '0.35';
+
+            try {
+                await updateDoc(doc(db, "fotos_boda", docId), { status: "hidden" });
+                photos = photos.filter(p => p.id !== docId);
+                loadedIds.delete(docId);
+                if (cardEl) cardEl.remove();
+                updatePhotoCount();
+                showToast('Foto ocultada');
+
+                if (activeOverlay === 'lightbox') {
+                    const visible = getVisiblePhotos();
+                    if (visible.length === 0) {
+                        closeLightbox();
+                    } else {
+                        currentLightboxIndex = Math.min(currentLightboxIndex, visible.length - 1);
+                        renderLightboxSlide();
+                    }
+                }
+                if (getVisiblePhotos().length === 0) renderFullGallery();
+            } catch (error) {
+                console.error(error);
+                if (cardEl) cardEl.style.opacity = '1';
+                showToast('No se pudo ocultar. Revisa tu conexión.');
             }
-        };
+        }
 
-        window.handlePreview = function(e) {
-            selectedFiles = Array.from(e.target.files);
-            const area = document.getElementById('preview-area');
-            area.innerHTML = '';
-            selectedFiles.forEach((file, index) => {
-                const wrapper = document.createElement('div');
-                wrapper.className = 'thumb-wrapper';
-                wrapper.id = `thumb-${index}`;
-                wrapper.innerHTML = `<img src="${URL.createObjectURL(file)}">`;
-                area.appendChild(wrapper);
+        // --- LIGHTBOX (TÁCTIL + TECLADO) ---
+        function openLightboxById(photoId) {
+            const visible = getVisiblePhotos();
+            const idx = visible.findIndex(p => p.id === photoId);
+            if (idx === -1) return;
+
+            currentLightboxIndex = idx;
+            activeOverlay = 'lightbox';
+            lockScroll();
+            lightboxEl.classList.add('open');
+            renderLightboxSlide();
+
+            try {
+                history.pushState({ overlay: 'lightbox' }, '');
+            } catch {}
+        }
+
+        function closeLightbox(fromPopstate = false) {
+            if (activeOverlay !== 'lightbox') return;
+            lightboxEl.classList.remove('open');
+            lbImg.style.transform = '';
+            lbImg.style.opacity = '';
+            activeOverlay = null;
+            unlockScroll();
+
+            if (!fromPopstate && history.state?.overlay === 'lightbox') {
+                history.back();
+            }
+        }
+
+        function renderLightboxSlide() {
+            const visible = getVisiblePhotos();
+            const photo = visible[currentLightboxIndex];
+            if (!photo) return;
+
+            lbImg.style.opacity = '0.3';
+            lbImg.onload = () => { lbImg.style.opacity = '1'; };
+            lbImg.src = photo.url;
+
+            lbCaption.textContent = '';
+            lbCaption.append('Foto de ');
+            const b = document.createElement('b');
+            b.textContent = photo.author;
+            lbCaption.appendChild(b);
+
+            const formattedTime = formatTimestamp(photo.timestamp);
+            lbTime.textContent = formattedTime;
+            lbTime.style.display = formattedTime ? 'block' : 'none';
+
+            if (photo.message && photo.message.trim() !== '') {
+                lbMessage.textContent = `"${photo.message}"`;
+                lbMessage.style.display = 'block';
+            } else {
+                lbMessage.style.display = 'none';
+            }
+
+            lbDeleteBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+            lbShareBtn.style.display = typeof navigator.share === 'function' ? 'inline-flex' : 'none';
+
+            updateLightboxControls();
+
+            // Precargar siguiente tanda si estamos cerca del final
+            if (currentLightboxIndex >= visible.length - 3 && !allPhotosLoaded && !isLoading) {
+                loadGallery(false);
+            }
+        }
+
+        function updateLightboxControls() {
+            const visible = getVisiblePhotos();
+            lbCounter.textContent = `${currentLightboxIndex + 1} / ${visible.length}${allPhotosLoaded ? '' : '+'}`;
+            lbPrev.disabled = currentLightboxIndex <= 0;
+            lbNext.disabled = currentLightboxIndex >= visible.length - 1;
+        }
+
+        function navigateLightbox(delta) {
+            const visible = getVisiblePhotos();
+            const nextIdx = currentLightboxIndex + delta;
+            if (nextIdx < 0 || nextIdx >= visible.length) return;
+            currentLightboxIndex = nextIdx;
+            renderLightboxSlide();
+        }
+
+        lbPrev.addEventListener('click', (e) => { e.stopPropagation(); navigateLightbox(-1); });
+        lbNext.addEventListener('click', (e) => { e.stopPropagation(); navigateLightbox(1); });
+        document.getElementById('lb-close-btn').addEventListener('click', () => closeLightbox());
+        lbDeleteBtn.addEventListener('click', () => {
+            const photo = getVisiblePhotos()[currentLightboxIndex];
+            if (photo) softDelete(photo.id);
+        });
+
+        lbStage.addEventListener('click', (e) => {
+            if (e.target === lbStage) closeLightbox();
+        });
+
+        // Gestos táctiles en Lightbox (swipe horizontal para cambiar, swipe abajo para cerrar)
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchDeltaX = 0;
+        let touchDeltaY = 0;
+        let swipeAxis = null;
+
+        lbStage.addEventListener('touchstart', (e) => {
+            if (e.touches.length !== 1) return;
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+            touchDeltaX = 0;
+            touchDeltaY = 0;
+            swipeAxis = null;
+            lbImg.style.transition = 'none';
+        }, { passive: true });
+
+        lbStage.addEventListener('touchmove', (e) => {
+            if (e.touches.length !== 1) return;
+            touchDeltaX = e.touches[0].clientX - touchStartX;
+            touchDeltaY = e.touches[0].clientY - touchStartY;
+
+            if (!swipeAxis && (Math.abs(touchDeltaX) > 10 || Math.abs(touchDeltaY) > 10)) {
+                swipeAxis = Math.abs(touchDeltaX) > Math.abs(touchDeltaY) ? 'x' : 'y';
+            }
+
+            if (swipeAxis === 'x') {
+                lbImg.style.transform = `translateX(${touchDeltaX * 0.65}px)`;
+            } else if (swipeAxis === 'y' && touchDeltaY > 0) {
+                const scale = Math.max(0.85, 1 - touchDeltaY / 800);
+                lbImg.style.transform = `translateY(${touchDeltaY}px) scale(${scale})`;
+                lbImg.style.opacity = String(Math.max(0.35, 1 - touchDeltaY / 400));
+            }
+        }, { passive: true });
+
+        lbStage.addEventListener('touchend', () => {
+            lbImg.style.transition = 'transform 0.2s ease, opacity 0.2s ease';
+
+            if (swipeAxis === 'x' && Math.abs(touchDeltaX) > 55) {
+                const dir = touchDeltaX < 0 ? 1 : -1;
+                lbImg.style.transform = '';
+                navigateLightbox(dir);
+            } else if (swipeAxis === 'y' && touchDeltaY > 95) {
+                closeLightbox();
+            } else {
+                lbImg.style.transform = '';
+                lbImg.style.opacity = '1';
+            }
+            swipeAxis = null;
+        });
+
+        // Descarga inteligente (Blob con fallback seguro)
+        lbDownloadBtn.addEventListener('click', async () => {
+            const photo = getVisiblePhotos()[currentLightboxIndex];
+            if (!photo) return;
+
+            const originalText = lbDownloadBtn.textContent;
+            lbDownloadBtn.textContent = 'Descargando...';
+            lbDownloadBtn.disabled = true;
+
+            try {
+                const res = await fetch(photo.url, { mode: 'cors' });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const blob = await res.blob();
+                const blobUrl = URL.createObjectURL(blob);
+                const safeAuthor = photo.author.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20) || 'invitado';
+
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = `boda-gemma-manuel-${safeAuthor}.jpg`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+                showToast('Foto guardada');
+            } catch {
+                // Si el bucket aún no tiene CORS configurado para fetch, abrimos en pestaña nueva
+                window.open(photo.url, '_blank', 'noopener');
+                showToast('Mantén pulsada la imagen para guardarla en tu carrete', 3800);
+            } finally {
+                lbDownloadBtn.textContent = originalText;
+                lbDownloadBtn.disabled = false;
+            }
+        });
+
+        // Compartir nativo (móvil)
+        lbShareBtn.addEventListener('click', async () => {
+            const photo = getVisiblePhotos()[currentLightboxIndex];
+            if (!photo || !navigator.share) return;
+
+            try {
+                const res = await fetch(photo.url, { mode: 'cors' });
+                const blob = await res.blob();
+                const file = new File([blob], 'recuerdo-boda.jpg', { type: blob.type || 'image/jpeg' });
+
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({
+                        files: [file],
+                        title: 'Boda Gemma & Manuel',
+                        text: `Recuerdo compartido por ${photo.author}`
+                    });
+                    return;
+                }
+            } catch {
+                // Fallback a compartir URL si no permite archivos o falla CORS
+            }
+
+            try {
+                await navigator.share({
+                    title: 'Boda Gemma & Manuel',
+                    text: `Recuerdo compartido por ${photo.author}`,
+                    url: photo.url
+                });
+            } catch {
+                // Usuario canceló compartir
+            }
+        });
+
+        // Atajos de teclado (escritorio)
+        document.addEventListener('keydown', (e) => {
+            if (activeOverlay === 'lightbox') {
+                if (e.key === 'Escape') closeLightbox();
+                else if (e.key === 'ArrowLeft') navigateLightbox(-1);
+                else if (e.key === 'ArrowRight') navigateLightbox(1);
+            } else if (activeOverlay === 'modal' && e.key === 'Escape') {
+                closeModal();
+            }
+        });
+
+        // --- MODAL DE SUBIDA ---
+        function openModal() {
+            activeOverlay = 'modal';
+            lockScroll();
+            uploadModal.classList.add('open');
+            updateUploadButtonLabel();
+
+            try {
+                history.pushState({ overlay: 'modal' }, '');
+            } catch {}
+        }
+
+        function clearSelectedItems() {
+            selectedItems.forEach(item => URL.revokeObjectURL(item.previewUrl));
+            selectedItems = [];
+            previewArea.innerHTML = '';
+            document.getElementById('fileInputGallery').value = '';
+            document.getElementById('fileInputCamera').value = '';
+        }
+
+        function closeModal(fromPopstate = false) {
+            if (activeOverlay !== 'modal') return;
+            if (isUploading) {
+                showToast('Espera a que termine la subida');
+                if (fromPopstate) {
+                    try { history.pushState({ overlay: 'modal' }, ''); } catch {}
+                }
+                return;
+            }
+
+            uploadModal.classList.remove('open');
+            activeOverlay = null;
+            unlockScroll();
+
+            clearSelectedItems();
+            progressContainer.style.display = 'none';
+            progressBar.style.width = '0%';
+            messageInput.value = '';
+            charCountEl.textContent = '0/240';
+
+            if (!fromPopstate && history.state?.overlay === 'modal') {
+                history.back();
+            }
+        }
+
+        document.getElementById('fabUpload').addEventListener('click', openModal);
+        document.getElementById('btnCloseModal').addEventListener('click', () => closeModal());
+        uploadModal.addEventListener('click', (e) => {
+            if (e.target === uploadModal) closeModal();
+        });
+
+        // Botón atrás del navegador / Android / iOS
+        window.addEventListener('popstate', () => {
+            if (activeOverlay === 'lightbox') {
+                closeLightbox(true);
+            } else if (activeOverlay === 'modal') {
+                closeModal(true);
+            }
+        });
+
+        // Contador de caracteres
+        messageInput.addEventListener('input', () => {
+            charCountEl.textContent = `${messageInput.value.length}/240`;
+        });
+
+        // Gestión de archivos seleccionados
+        function addFiles(fileList) {
+            if (isUploading) return;
+            const incoming = Array.from(fileList).filter(f => f.type.startsWith('image/') || /\.(heic|heif|jpg|jpeg|png|webp)$/i.test(f.name));
+
+            if (incoming.length === 0) {
+                showToast('Selecciona archivos de imagen válidos');
+                return;
+            }
+
+            let added = 0;
+            for (const file of incoming) {
+                if (selectedItems.length >= MAX_FILES_PER_BATCH) {
+                    showToast(`Máximo ${MAX_FILES_PER_BATCH} fotos por envío`);
+                    break;
+                }
+                const duplicate = selectedItems.some(it =>
+                    it.file.name === file.name &&
+                    it.file.size === file.size &&
+                    it.file.lastModified === file.lastModified
+                );
+                if (duplicate) continue;
+
+                selectedItems.push({
+                    id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                    file,
+                    previewUrl: URL.createObjectURL(file),
+                    status: 'pending'
+                });
+                added++;
+            }
+
+            if (added > 0) renderPreviews();
+            document.getElementById('fileInputGallery').value = '';
+            document.getElementById('fileInputCamera').value = '';
+        }
+
+        function renderPreviews() {
+            previewArea.innerHTML = '';
+            selectedItems.forEach((item) => {
+                const wrap = document.createElement('div');
+                wrap.className = `thumb-wrapper ${item.status !== 'pending' ? item.status : ''}`;
+                wrap.id = `thumb-${item.id}`;
+
+                const img = document.createElement('img');
+                img.src = item.previewUrl;
+                img.alt = 'Vista previa';
+
+                const statusEl = document.createElement('div');
+                statusEl.className = 'thumb-status';
+                if (item.status === 'uploading') statusEl.innerHTML = '<div class="mini-spinner"></div>';
+                else if (item.status === 'done') statusEl.textContent = '✓';
+                else if (item.status === 'error') statusEl.textContent = '!';
+
+                wrap.append(img, statusEl);
+
+                if (!isUploading && item.status !== 'done') {
+                    const rmBtn = document.createElement('button');
+                    rmBtn.type = 'button';
+                    rmBtn.className = 'thumb-remove';
+                    rmBtn.textContent = '×';
+                    rmBtn.setAttribute('aria-label', 'Quitar foto');
+                    rmBtn.addEventListener('click', () => {
+                        URL.revokeObjectURL(item.previewUrl);
+                        selectedItems = selectedItems.filter(i => i.id !== item.id);
+                        renderPreviews();
+                    });
+                    wrap.appendChild(rmBtn);
+                }
+
+                previewArea.appendChild(wrap);
             });
-        };
 
-        // Función de borrado lógico (Solo Admin)
-        window.softDelete = async function(docId, cardElement) {
-            if (confirm("¿Ocultar esta foto de la galería?")) {
-                cardElement.style.opacity = '0.3';
+            updateUploadButtonLabel();
+        }
+
+        function updateUploadButtonLabel() {
+            const pendingCount = selectedItems.filter(i => i.status === 'pending' || i.status === 'error').length;
+            if (isUploading) {
+                btnUpload.textContent = 'Subiendo...';
+            } else if (pendingCount === 0) {
+                btnUpload.textContent = 'Subir fotos';
+            } else if (pendingCount === 1) {
+                btnUpload.textContent = 'Subir 1 foto';
+            } else {
+                btnUpload.textContent = `Subir ${pendingCount} fotos`;
+            }
+        }
+
+        document.getElementById('fileInputGallery').addEventListener('change', (e) => addFiles(e.target.files));
+        document.getElementById('fileInputCamera').addEventListener('change', (e) => addFiles(e.target.files));
+
+        // Drag & Drop para escritorio
+        const dropzone = document.getElementById('dropzone');
+        ['dragenter', 'dragover'].forEach(evt => {
+            dropzone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                dropzone.classList.add('dragover');
+            });
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+            dropzone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                dropzone.classList.remove('dragover');
+            });
+        });
+        dropzone.addEventListener('drop', (e) => {
+            if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
+        });
+
+        // Compresión segura con fallback
+        async function safeCompress(file) {
+            if (file.size <= 350 * 1024) return file; // Ya es ligera
+            const options = {
+                maxSizeMB: 0.9,
+                maxWidthOrHeight: 1600,
+                initialQuality: 0.82,
+                useWebWorker: true
+            };
+            try {
+                return await imageCompression(file, options);
+            } catch {
                 try {
-                    await updateDoc(doc(db, "fotos_boda", docId), { status: "hidden" });
-                    cardElement.remove();
-                } catch (error) {
-                    alert("Error al borrar. Verifica conexión.");
-                    cardElement.style.opacity = '1';
+                    return await imageCompression(file, { ...options, useWebWorker: false });
+                } catch {
+                    return file; // Último recurso: subir original
                 }
             }
-        };
+        }
 
-        window.upload = async function() {
-            const btn = document.getElementById('btnUpload');
-            if (btn.disabled || selectedFiles.length === 0) return; 
+        // Subida con progreso real y reintento parcial
+        async function startUpload() {
+            const queue = selectedItems.filter(i => i.status === 'pending' || i.status === 'error');
+            if (isUploading) return;
+            if (queue.length === 0) {
+                showToast('Elige al menos una foto primero');
+                return;
+            }
 
-            const author = document.getElementById('author').value.trim() || "Invitado";
-            const messageText = document.getElementById('message').value.trim();
-            const progBar = document.getElementById('progress-bar');
-            
-            btn.disabled = true;
-            btn.style.opacity = '0.5';
-            document.getElementById('progress-container').style.display = "block";
+            const author = authorInput.value.trim() || "Invitado";
+            const messageText = messageInput.value.trim();
             localStorage.setItem('boda_author', author);
 
+            isUploading = true;
+            btnUpload.disabled = true;
+            progressContainer.style.display = 'block';
+            renderPreviews();
+
             const uid = auth.currentUser ? auth.currentUser.uid : "anon";
-            let activeUploads = 0;
-            let currentIndex = 0;
-            let errores = 0;
+            const total = queue.length;
+            const fileProgress = new Map();
+            let completed = 0;
+            let failed = 0;
+            let pointer = 0;
 
-            async function processPool() {
-                if (currentIndex >= selectedFiles.length) return;
-                
-                const i = currentIndex++;
-                const originalFile = selectedFiles[i];
-                activeUploads++;
-                
-                try {
-                    const compressedFile = await imageCompression(originalFile, { maxSizeMB: 1, maxWidthOrHeight: 1200, useWebWorker: true });
-                    const storageRef = ref(storage, `fotos_boda/${Date.now()}_${compressedFile.name}`);
-                    await uploadBytesResumable(storageRef, compressedFile);
-                    const downloadURL = await getDownloadURL(storageRef);
+            function updateOverallProgress() {
+                let sum = 0;
+                queue.forEach(it => sum += (fileProgress.get(it.id) || 0));
+                const pct = Math.min(100, Math.round((sum / total) * 100));
+                progressBar.style.width = `${pct}%`;
+                progressText.textContent = `Subiendo ${Math.min(completed + 1, total)} de ${total} (${pct}%)...`;
+            }
 
-                    // Payload final con dedicatoria y control de estado
-                    await addDoc(collection(db, "fotos_boda"), {
-                        url: downloadURL,
-                        storagePath: storageRef.fullPath,
-                        author: author,
-                        message: messageText,
-                        uploaderUid: uid,
-                        status: "active",
-                        timestamp: serverTimestamp()
-                    });
+            updateOverallProgress();
 
-                    document.getElementById(`thumb-${i}`).classList.add('done');
-                } catch (error) {
-                    errores++;
-                    document.getElementById(`thumb-${i}`).style.border = "2px solid red"; 
-                } finally {
-                    activeUploads--;
-                    progBar.style.width = Math.round(((currentIndex - activeUploads) / selectedFiles.length) * 100) + "%";
-                    await processPool(); 
+            // 2 workers en móvil (protege RAM), 3 en escritorio
+            const concurrency = window.innerWidth < 768 ? 2 : 3;
+
+            async function worker() {
+                while (pointer < queue.length) {
+                    const idx = pointer++;
+                    const item = queue[idx];
+                    item.status = 'uploading';
+                    fileProgress.set(item.id, 0.05);
+                    updateThumbState(item);
+                    updateOverallProgress();
+
+                    try {
+                        const fileToUpload = await safeCompress(item.file);
+                        fileProgress.set(item.id, 0.2);
+                        updateOverallProgress();
+
+                        const cleanName = (item.file.name || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
+                        const uniquePath = `fotos_boda/${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}_${cleanName}`;
+                        const storageRef = ref(storage, uniquePath);
+
+                        await new Promise((resolve, reject) => {
+                            const task = uploadBytesResumable(storageRef, fileToUpload, {
+                                contentType: fileToUpload.type || 'image/jpeg'
+                            });
+                            task.on(
+                                'state_changed',
+                                (snap) => {
+                                    const ratio = snap.totalBytes > 0 ? snap.bytesTransferred / snap.totalBytes : 0;
+                                    fileProgress.set(item.id, 0.2 + ratio * 0.72);
+                                    updateOverallProgress();
+                                },
+                                reject,
+                                resolve
+                            );
+                        });
+
+                        const downloadURL = await getDownloadURL(storageRef);
+
+                        await addDoc(collection(db, "fotos_boda"), {
+                            url: downloadURL,
+                            storagePath: storageRef.fullPath,
+                            author,
+                            message: messageText,
+                            uploaderUid: uid,
+                            status: "active",
+                            timestamp: serverTimestamp()
+                        });
+
+                        item.status = 'done';
+                        fileProgress.set(item.id, 1);
+                        completed++;
+                    } catch (err) {
+                        console.error('Error subiendo foto:', err);
+                        item.status = 'error';
+                        failed++;
+                    }
+
+                    updateThumbState(item);
+                    updateOverallProgress();
                 }
             }
 
-            const workers = Array(3).fill(null).map(() => processPool());
-            await Promise.all(workers);
+            await Promise.all(Array.from({ length: Math.min(concurrency, total) }, () => worker()));
 
-            setTimeout(() => {
-                if (errores === 0) {
-                    window.toggleModal(false);
-                    document.getElementById('gallery').innerHTML = '';
-                    lastVisibleDoc = null; 
+            isUploading = false;
+            btnUpload.disabled = false;
+
+            if (failed === 0) {
+                progressText.textContent = '¡Recuerdos guardados!';
+                showToast(total === 1 ? '¡Foto subida con éxito!' : `¡${total} fotos subidas con éxito!`);
+                setTimeout(async () => {
+                    closeModal();
+                    lastVisibleDoc = null;
                     allPhotosLoaded = false;
-                    loadGallery();
+                    await loadGallery(true);
+                }, 700);
+            } else {
+                // Dejamos en la lista solo las que fallaron para reintentar fácilmente
+                selectedItems.filter(i => i.status === 'done').forEach(i => URL.revokeObjectURL(i.previewUrl));
+                selectedItems = selectedItems.filter(i => i.status !== 'done');
+                renderPreviews();
+                progressText.textContent = `${failed} foto(s) fallaron. Pulsa de nuevo para reintentar.`;
+                showToast(`Fallaron ${failed} foto(s). Puedes reintentar.`);
+            }
+        }
+
+        function updateThumbState(item) {
+            const el = document.getElementById(`thumb-${item.id}`);
+            if (!el) return;
+            el.className = `thumb-wrapper ${item.status}`;
+            const statusEl = el.querySelector('.thumb-status');
+            if (!statusEl) return;
+            if (item.status === 'uploading') statusEl.innerHTML = '<div class="mini-spinner"></div>';
+            else if (item.status === 'done') statusEl.textContent = '✓';
+            else if (item.status === 'error') statusEl.textContent = '!';
+        }
+
+        btnUpload.addEventListener('click', startUpload);
+
+        // --- INICIALIZACIÓN (sin depender de window.onload) ---
+        function bootstrap() {
+            initAdminMode();
+
+            const savedAuthor = localStorage.getItem('boda_author');
+            if (savedAuthor) authorInput.value = savedAuthor;
+
+            loaderEl.style.display = 'block';
+
+            onAuthStateChanged(auth, (user) => {
+                if (user && !hasBootstrapped) {
+                    hasBootstrapped = true;
+                    loadGallery(false);
                 }
-                btn.disabled = false;
-                btn.style.opacity = '1';
-            }, 2000);
-        };
+            });
+
+            signInAnonymously(auth).catch((error) => {
+                console.error("Error Auth:", error);
+                loaderEl.style.display = 'none';
+                renderEmptyState('No se pudo iniciar sesión en la galería. Revisa tu conexión.', true);
+            });
+        }
+
+        bootstrap();
     </script>
 </body>
 </html>
