@@ -683,6 +683,64 @@
         }
         .lb-icon-btn:hover { background: rgba(255, 255, 255, 0.22); }
         .lb-icon-btn.danger { background: rgba(217, 48, 37, 0.85); }
+		
+		.filter-pills {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .pill-btn.pill-admin {
+            border-color: rgba(217, 48, 37, 0.35);
+            color: var(--danger);
+        }
+        .pill-btn.pill-admin.active {
+            background: var(--danger);
+            border-color: var(--danger);
+            color: #fff;
+        }
+
+        .photo-card.is-hidden {
+            border: 1.5px dashed rgba(217, 48, 37, 0.45);
+        }
+        .photo-card.is-hidden .photo-media img {
+            filter: grayscale(40%);
+            opacity: 0.85;
+        }
+        .hidden-badge {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            background: rgba(217, 48, 37, 0.9);
+            color: #fff;
+            font-size: 0.68rem;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+            padding: 3px 8px;
+            border-radius: 999px;
+            z-index: 4;
+            pointer-events: none;
+        }
+        .btn-restore {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: rgba(30, 142, 62, 0.92);
+            color: #fff;
+            border: none;
+            border-radius: 50%;
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            cursor: pointer;
+            z-index: 5;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        }
+        .lb-icon-btn.success {
+            background: rgba(30, 142, 62, 0.9);
+        }
 
         .lb-stage {
             flex: 1;
@@ -851,6 +909,7 @@
         <div class="filter-pills">
             <button type="button" class="pill-btn active" data-filter="all">Todas</button>
             <button type="button" class="pill-btn" data-filter="messages">Con dedicatoria</button>
+            <button type="button" class="pill-btn pill-admin" id="pillHidden" data-filter="hidden" style="display:none;">Ocultas</button>
         </div>
         <div class="toolbar-right">
             <span class="photo-count" id="photo-count"></span>
@@ -957,6 +1016,7 @@
         <div class="lb-top">
             <span class="lb-counter" id="lb-counter"></span>
             <div class="lb-top-actions">
+                <button type="button" class="lb-icon-btn success" id="lb-restore-btn" style="display:none;" title="Restaurar foto" aria-label="Restaurar foto">↩</button>
                 <button type="button" class="lb-icon-btn danger" id="lb-delete-btn" style="display:none;" title="Ocultar foto" aria-label="Ocultar foto">🗑️</button>
                 <button type="button" class="lb-icon-btn" id="lb-close-btn" aria-label="Cerrar visor">&times;</button>
             </div>
@@ -1030,7 +1090,7 @@
         };
 
         // Pega aquí el mismo UID de tu cuenta de moderador que pusiste en firestore.rules
-        const ADMIN_UID = "torrecillas1990@gmail.com";
+        const ADMIN_UID = "PFx07GdLVnPrzAau0TMwybatOHM2";
 
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
@@ -1058,6 +1118,17 @@
         // --- ESTADO GLOBAL ---
         let photos = [];           // Ordenadas descendentemente por timestamp
         const loadedIds = new Set();
+		
+		let hiddenPhotos = [];
+        const loadedHiddenIds = new Set();
+        let lastHiddenDoc = null;
+        let isLoadingHidden = false;
+        let allHiddenLoaded = false;
+        let hiddenInitialized = false;
+
+        const pillHidden = document.getElementById('pillHidden');
+        const lbRestoreBtn = document.getElementById('lb-restore-btn');
+		
         let currentFilter = 'all'; // 'all' | 'messages'
         let lastVisibleDoc = null;
         let isLoading = false;
@@ -1170,12 +1241,71 @@
             isAdmin = nextIsAdmin;
 
             adminBar.style.display = isAdmin ? 'flex' : 'none';
+            pillHidden.style.display = isAdmin ? 'inline-flex' : 'none';
+
+            if (!isAdmin) {
+                hiddenPhotos = [];
+                loadedHiddenIds.clear();
+                lastHiddenDoc = null;
+                allHiddenLoaded = false;
+                hiddenInitialized = false;
+
+                if (currentFilter === 'hidden') {
+                    currentFilter = 'all';
+                    document.querySelectorAll('.pill-btn').forEach(b =>
+                        b.classList.toggle('active', b.dataset.filter === 'all')
+                    );
+                    if (activeOverlay === 'lightbox') closeLightbox();
+                    renderFullGallery();
+                    return;
+                }
+            }
+
             if (activeOverlay === 'lightbox') {
-                lbDeleteBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+                const currentPhoto = getVisiblePhotos()[currentLightboxIndex];
+                const isHiddenPhoto = currentPhoto?.status === 'hidden';
+                lbDeleteBtn.style.display = isAdmin && !isHiddenPhoto ? 'inline-flex' : 'none';
+                lbRestoreBtn.style.display = isAdmin && isHiddenPhoto ? 'inline-flex' : 'none';
             }
 
             if (changed && photos.length > 0) {
                 renderFullGallery();
+            }
+        }
+
+        function mapDocToPhoto(docSnap) {
+            const data = docSnap.data();
+            return {
+                id: docSnap.id,
+                url: data.url,
+                thumbUrl: data.thumbUrl || data.url,
+                author: data.author || 'Invitado',
+                message: data.message || '',
+                status: data.status || 'active',
+                timestamp: data.timestamp || null
+            };
+        }
+
+        function getVisiblePhotos() {
+            if (currentFilter === 'hidden') {
+                return isAdmin ? hiddenPhotos : [];
+            }
+            if (currentFilter === 'messages') {
+                return photos.filter(p => p.message && p.message.trim() !== '');
+            }
+            return photos;
+        }
+
+        function updatePhotoCount() {
+            const visible = getVisiblePhotos().length;
+            if (visible === 0) {
+                countEl.textContent = '';
+                return;
+            }
+            if (currentFilter === 'hidden') {
+                countEl.textContent = `${visible}${allHiddenLoaded ? '' : '+'} ${visible === 1 ? 'oculta' : 'ocultas'}`;
+            } else {
+                countEl.textContent = `${visible}${allPhotosLoaded ? '' : '+'} ${visible === 1 ? 'foto' : 'fotos'}`;
             }
         }
 
@@ -1200,7 +1330,7 @@
 
             try {
                 const cred = await signInWithEmailAndPassword(auth, email, password);
-
+console.log("UID logueado:", cred.user.uid, "| ADMIN_UID:", ADMIN_UID);
                 if (cred.user.uid !== ADMIN_UID) {
                     await signOut(auth);
                     adminErrorEl.textContent = 'Esta cuenta no tiene permisos de moderador.';
@@ -1245,27 +1375,7 @@
                 showToast('No se pudo cerrar la sesión');
             }
         });
-
-        // --- UTILIDADES ---
-        function mapDocToPhoto(docSnap) {
-            const data = docSnap.data();
-            return {
-                id: docSnap.id,
-                url: data.url,
-                thumbUrl: data.thumbUrl || data.url, // Compatible con fotos antiguas sin miniatura
-                author: data.author || 'Invitado',
-                message: data.message || '',
-                timestamp: data.timestamp || null
-            };
-        }
-
-        function getVisiblePhotos() {
-            if (currentFilter === 'messages') {
-                return photos.filter(p => p.message && p.message.trim() !== '');
-            }
-            return photos;
-        }
-
+		
         function formatTimestamp(ts) {
             if (!ts || typeof ts.toDate !== 'function') return '';
             try {
@@ -1277,15 +1387,6 @@
                 }).format(ts.toDate());
             } catch {
                 return '';
-            }
-        }
-
-        function updatePhotoCount() {
-            const visible = getVisiblePhotos().length;
-            if (visible === 0) {
-                countEl.textContent = '';
-            } else {
-                countEl.textContent = `${visible}${allPhotosLoaded ? '' : '+'} ${visible === 1 ? 'foto' : 'fotos'}`;
             }
         }
 
@@ -1332,17 +1433,40 @@
                 media.appendChild(badge);
             }
 
+            if (photo.status === 'hidden') {
+                card.classList.add('is-hidden');
+                const hiddenBadge = document.createElement('span');
+                hiddenBadge.className = 'hidden-badge';
+                hiddenBadge.textContent = 'Oculta';
+                media.appendChild(hiddenBadge);
+            }
+
             if (isAdmin) {
-                const delBtn = document.createElement('button');
-                delBtn.type = 'button';
-                delBtn.className = 'btn-delete';
-                delBtn.textContent = '🗑️';
-                delBtn.setAttribute('aria-label', 'Ocultar foto');
-                delBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    softDelete(photo.id);
-                });
-                card.appendChild(delBtn);
+                if (photo.status === 'hidden') {
+                    const restoreBtn = document.createElement('button');
+                    restoreBtn.type = 'button';
+                    restoreBtn.className = 'btn-restore';
+                    restoreBtn.textContent = '↩';
+                    restoreBtn.title = 'Restaurar a la galería';
+                    restoreBtn.setAttribute('aria-label', 'Restaurar foto');
+                    restoreBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        restorePhoto(photo.id);
+                    });
+                    card.appendChild(restoreBtn);
+                } else {
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'btn-delete';
+                    delBtn.textContent = '🗑️';
+                    delBtn.title = 'Ocultar foto';
+                    delBtn.setAttribute('aria-label', 'Ocultar foto');
+                    delBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        softDelete(photo.id);
+                    });
+                    card.appendChild(delBtn);
+                }
             }
 
             const meta = document.createElement('div');
@@ -1381,7 +1505,9 @@
             galleryEl.innerHTML = '';
 
             if (visible.length === 0) {
-                if (currentFilter === 'messages') {
+                if (currentFilter === 'hidden') {
+                    renderEmptyState('No hay ninguna foto oculta.');
+                } else if (currentFilter === 'messages') {
                     renderEmptyState('Todavía no hay fotos con dedicatoria cargadas.');
                 } else {
                     renderEmptyState('Aún no hay recuerdos. ¡Sé el primero en subir una foto!');
@@ -1516,6 +1642,17 @@
 
         // Actualización incremental: solo lee de Firestore las fotos más nuevas que photos[0]
         async function refreshGallery({ silent = false } = {}) {
+			// Al principio de refreshGallery(), añade este bloque para refrescar ocultas cuando estés en esa pestaña:
+			if (currentFilter === 'hidden') {
+				if (isLoadingHidden) return;
+				btnRefresh.classList.add('spinning');
+				lastHiddenDoc = null;
+				allHiddenLoaded = false;
+				await loadHiddenPhotos(true);
+				if (!silent) showToast('Lista de ocultas actualizada');
+				return;
+			}
+			
             if (isLoading || isRefreshing) return;
 
             const newestTs = photos.find(p => p.timestamp)?.timestamp || null;
@@ -1576,21 +1713,37 @@
             }
         }
 
-        // Scroll infinito
-        const sentinel = document.getElementById('sentinel');
+        // Scroll infinito compatible con pestaña activa y ocultas
         new IntersectionObserver((entries) => {
-            if (entries[0].isIntersecting && hasBootstrapped && !isLoading && !allPhotosLoaded) {
+            if (!entries[0].isIntersecting || !hasBootstrapped) return;
+            if (currentFilter === 'hidden') {
+                if (isAdmin && !isLoadingHidden && !allHiddenLoaded) loadHiddenPhotos(false);
+            } else if (!isLoading && !allPhotosLoaded) {
                 loadGallery(false);
             }
         }, { rootMargin: '400px' }).observe(sentinel);
 
-        // Filtros y refresh
+        // Cambio de pestañas
         document.querySelectorAll('.pill-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 const nextFilter = btn.dataset.filter;
                 if (nextFilter === currentFilter) return;
+                if (nextFilter === 'hidden' && !isAdmin) return;
+
                 currentFilter = nextFilter;
                 document.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b === btn));
+
+                if (currentFilter === 'hidden') {
+                    if (!hiddenInitialized) {
+                        galleryEl.innerHTML = '';
+                        updatePhotoCount();
+                        loadHiddenPhotos(true);
+                    } else {
+                        renderFullGallery();
+                    }
+                    return;
+                }
+
                 renderFullGallery();
                 if (currentFilter === 'messages' && getVisiblePhotos().length < 6 && !allPhotosLoaded) {
                     loadGallery(false);
@@ -1601,6 +1754,91 @@
         btnRefresh.addEventListener('click', () => refreshGallery());
 
         // --- BORRADO LÓGICO (ADMIN) ---
+		function sortPhotosDesc(list) {
+            return list.sort((a, b) => {
+                const ta = a.timestamp?.toMillis ? a.timestamp.toMillis() : 0;
+                const tb = b.timestamp?.toMillis ? b.timestamp.toMillis() : 0;
+                return tb - ta;
+            });
+        }
+
+        async function loadHiddenPhotos(isReset = false) {
+            if (!isAdmin || isLoadingHidden || (allHiddenLoaded && !isReset)) return;
+            isLoadingHidden = true;
+            loaderEl.style.display = 'block';
+
+            try {
+                const fotosRef = collection(db, "fotos_boda");
+                let q = query(
+                    fotosRef,
+                    where("status", "==", "hidden"),
+                    orderBy("timestamp", "desc"),
+                    limit(PAGE_SIZE)
+                );
+
+                if (lastHiddenDoc && !isReset) {
+                    q = query(
+                        fotosRef,
+                        where("status", "==", "hidden"),
+                        orderBy("timestamp", "desc"),
+                        startAfter(lastHiddenDoc),
+                        limit(PAGE_SIZE)
+                    );
+                }
+
+                const snapshot = await getDocs(q);
+
+                if (isReset) {
+                    hiddenPhotos = [];
+                    loadedHiddenIds.clear();
+                    if (currentFilter === 'hidden') galleryEl.innerHTML = '';
+                }
+
+                hiddenInitialized = true;
+
+                if (snapshot.empty) {
+                    allHiddenLoaded = true;
+                    if (currentFilter === 'hidden' && hiddenPhotos.length === 0) renderFullGallery();
+                    return;
+                }
+
+                if (snapshot.docs.length < PAGE_SIZE) {
+                    allHiddenLoaded = true;
+                }
+
+                lastHiddenDoc = snapshot.docs[snapshot.docs.length - 1];
+
+                const batch = [];
+                snapshot.docs.forEach(docSnap => {
+                    if (loadedHiddenIds.has(docSnap.id)) return;
+                    const item = mapDocToPhoto(docSnap);
+                    loadedHiddenIds.add(item.id);
+                    hiddenPhotos.push(item);
+                    batch.push(item);
+                });
+
+                if (currentFilter === 'hidden') {
+                    if (galleryEl.querySelector('.empty-state')) galleryEl.innerHTML = '';
+                    const frag = document.createDocumentFragment();
+                    batch.forEach(p => frag.appendChild(createPhotoCard(p)));
+                    galleryEl.appendChild(frag);
+                    updatePhotoCount();
+                }
+
+                if (activeOverlay === 'lightbox') {
+                    updateLightboxControls();
+                }
+            } catch (error) {
+                console.error("Error cargando fotos ocultas:", error);
+                showToast('No se pudieron cargar las fotos ocultas');
+            } finally {
+                isLoadingHidden = false;
+                loaderEl.style.display = 'none';
+                btnRefresh.classList.remove('spinning');
+            }
+        }
+
+        // Ocultar foto (active -> hidden) y moverla en memoria a la pestaña de ocultas
         async function softDelete(docId) {
             if (!confirm("¿Ocultar esta foto de la galería?")) return;
 
@@ -1609,11 +1847,20 @@
 
             try {
                 await updateDoc(doc(db, "fotos_boda", docId), { status: "hidden" });
+                const movedPhoto = photos.find(p => p.id === docId);
                 photos = photos.filter(p => p.id !== docId);
                 loadedIds.delete(docId);
+
+                if (movedPhoto && hiddenInitialized && !loadedHiddenIds.has(docId)) {
+                    movedPhoto.status = 'hidden';
+                    loadedHiddenIds.add(docId);
+                    hiddenPhotos.unshift(movedPhoto);
+                    sortPhotosDesc(hiddenPhotos);
+                }
+
                 if (cardEl) cardEl.remove();
                 updatePhotoCount();
-                showToast('Foto ocultada');
+                showToast('Foto movida a Ocultas');
 
                 if (activeOverlay === 'lightbox') {
                     const visible = getVisiblePhotos();
@@ -1629,6 +1876,47 @@
                 console.error(error);
                 if (cardEl) cardEl.style.opacity = '1';
                 showToast('No se pudo ocultar. Revisa tus permisos o conexión.');
+            }
+        }
+
+        // Restaurar foto (hidden -> active) y devolverla en memoria a la galería pública
+        async function restorePhoto(docId) {
+            if (!confirm("¿Restaurar esta foto para que vuelva a verse en la galería?")) return;
+
+            const cardEl = galleryEl.querySelector(`.photo-card[data-id="${docId}"]`);
+            if (cardEl) cardEl.style.opacity = '0.35';
+
+            try {
+                await updateDoc(doc(db, "fotos_boda", docId), { status: "active" });
+                const restored = hiddenPhotos.find(p => p.id === docId);
+                hiddenPhotos = hiddenPhotos.filter(p => p.id !== docId);
+                loadedHiddenIds.delete(docId);
+
+                if (restored && !loadedIds.has(docId)) {
+                    restored.status = 'active';
+                    loadedIds.add(docId);
+                    photos.push(restored);
+                    sortPhotosDesc(photos);
+                }
+
+                if (cardEl) cardEl.remove();
+                updatePhotoCount();
+                showToast('Foto restaurada a la galería');
+
+                if (activeOverlay === 'lightbox') {
+                    const visible = getVisiblePhotos();
+                    if (visible.length === 0) {
+                        closeLightbox();
+                    } else {
+                        currentLightboxIndex = Math.min(currentLightboxIndex, visible.length - 1);
+                        renderLightboxSlide();
+                    }
+                }
+                if (getVisiblePhotos().length === 0) renderFullGallery();
+            } catch (error) {
+                console.error(error);
+                if (cardEl) cardEl.style.opacity = '1';
+                showToast('No se pudo restaurar. Revisa tus permisos o conexión.');
             }
         }
 
@@ -1707,9 +1995,10 @@
             } else {
                 lbMessage.style.display = 'none';
             }
-
-            lbDeleteBtn.style.display = isAdmin ? 'inline-flex' : 'none';
-            lbShareBtn.style.display = typeof navigator.share === 'function' ? 'inline-flex' : 'none';
+			
+			const isHiddenPhoto = photo.status === 'hidden';
+			lbDeleteBtn.style.display = isAdmin && !isHiddenPhoto ? 'inline-flex' : 'none';
+			lbRestoreBtn.style.display = isAdmin && isHiddenPhoto ? 'inline-flex' : 'none';
 
             updateLightboxControls();
 
@@ -1717,18 +2006,30 @@
             if (visible[currentLightboxIndex + 1]) {
                 preloadLightboxImage(visible[currentLightboxIndex + 1].url);
             }
-
-            if (currentLightboxIndex >= visible.length - 3 && !allPhotosLoaded && !isLoading) {
-                loadGallery(false);
-            }
+			
+			// Y al final de renderLightboxSlide(), sustituye la precarga de siguiente página por:
+			if (currentLightboxIndex >= visible.length - 3) {
+				if (currentFilter === 'hidden' && !allHiddenLoaded && !isLoadingHidden) {
+					loadHiddenPhotos(false);
+				} else if (currentFilter !== 'hidden' && !allPhotosLoaded && !isLoading) {
+					loadGallery(false);
+				}
+			}
         }
 
         function updateLightboxControls() {
             const visible = getVisiblePhotos();
-            lbCounter.textContent = `${currentLightboxIndex + 1} / ${visible.length}${allPhotosLoaded ? '' : '+'}`;
+			const isComplete = currentFilter === 'hidden' ? allHiddenLoaded : allPhotosLoaded;
+			lbCounter.textContent = `${currentLightboxIndex + 1} / ${visible.length}${isComplete ? '' : '+'}`;
             lbPrev.disabled = currentLightboxIndex <= 0;
             lbNext.disabled = currentLightboxIndex >= visible.length - 1;
         }
+		
+		// Listener del botón restaurar dentro del Lightbox:
+        lbRestoreBtn.addEventListener('click', () => {
+            const photo = getVisiblePhotos()[currentLightboxIndex];
+            if (photo) restorePhoto(photo.id);
+        });
 
         function navigateLightbox(delta) {
             const visible = getVisiblePhotos();
