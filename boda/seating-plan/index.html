@@ -13,6 +13,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <link rel="icon" type="image/x-icon" href="../recursos/favicon_2.ico">
+	<link rel="manifest" href="./manifest.json">
+    <link rel="apple-touch-icon" href="../recursos/icon-192.png">
     <style>
         :root {
             --bg-canvas: #f8fafc;
@@ -146,6 +148,37 @@
             border-radius: 50%;
             background-color: #10b981;
         }
+		
+		.sidebar-status-row {
+			   display: flex;
+			   align-items: center;
+			   justify-content: space-between;
+			   gap: 8px;
+		   }
+
+		   .install-pwa-btn {
+			   display: none;
+			   align-items: center;
+			   gap: 5px;
+			   padding: 4px 10px;
+			   border-radius: var(--radius-pill);
+			   border: 1px solid #c7d2fe;
+			   background-color: #eef2ff;
+			   color: var(--accent-brand-hover);
+			   font-family: inherit;
+			   font-size: 11px;
+			   font-weight: 700;
+			   cursor: pointer;
+			   transition: background-color 0.14s ease;
+		   }
+
+		   .install-pwa-btn:hover {
+			   background-color: #e0e7ff;
+		   }
+
+		   .install-pwa-btn.visible {
+			   display: inline-flex;
+		   }
 		
 		/* ==================== HUD DERECHO (LISTADO COMPLETO DE INVITADOS) ==================== */
         .right-panel {
@@ -2959,6 +2992,9 @@
         /* Barra contextual flotante al seleccionar un elemento en pantalla táctil */
         .mobile-selection-bar {
             display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
             flex-basis: 100%;
             order: 10;
             justify-content: center;
@@ -2967,6 +3003,48 @@
 
         .mobile-selection-bar.visible {
             display: flex;
+        }
+
+        .mobile-selection-allergy {
+            display: none;
+            align-items: flex-start;
+            gap: 7px;
+            max-width: min(100%, 340px);
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(245, 158, 11, 0.55);
+            color: #ffffff;
+            padding: 6px 12px;
+            border-radius: 14px;
+            font-size: 12px;
+            line-height: 1.35;
+            box-shadow: var(--shadow-modal);
+            pointer-events: auto;
+        }
+
+        .mobile-selection-allergy.visible {
+            display: inline-flex;
+        }
+
+        .mobile-allergy-dot {
+            width: 8px;
+            height: 8px;
+            margin-top: 4px;
+            border-radius: 50%;
+            background-color: #f97316;
+            flex-shrink: 0;
+        }
+
+        .mobile-allergy-content {
+            min-width: 0;
+            word-break: break-word;
+        }
+
+        .mobile-allergy-tag {
+            color: #fcd34d;
+            font-weight: 700;
+            margin-right: 4px;
         }
 
         .mobile-selection-pill {
@@ -3087,6 +3165,11 @@
 
             /* En táctil el Drag & Drop HTML5 no aplica; el selector de mesa hace ese papel */
             .right-drag-handle {
+                display: none;
+            }
+			
+			.right-drag-handle,
+            #btn-fullscreen {
                 display: none;
             }
 
@@ -3263,10 +3346,16 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="16" height="16"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
                 </button>
             </div>
-            <div class="autosave-pill" id="autosave-status">
-                <span class="autosave-dot"></span>
-                <span>Autoguardado activo</span>
-            </div>
+            <div class="sidebar-status-row">
+			   <div class="autosave-pill" id="autosave-status">
+				   <span class="autosave-dot"></span>
+				   <span>Autoguardado activo</span>
+			   </div>
+			   <button type="button" id="btnInstalarPWA" class="install-pwa-btn" onclick="instalarPWA()" title="Instalar como aplicación en el dispositivo">
+				   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="12" height="12"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+				   Instalar app
+			   </button>
+			</div>
         </div>
 
         <div class="sidebar-scroll">
@@ -3308,6 +3397,10 @@
                 <button class="btn btn-secondary" onclick="accionRenumerarMesas()" title="Ordena los números de las mesas según su posición en el plano">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>
                     Renumerar por posición
+                </button>
+				<button class="btn btn-secondary" onclick="distribuirMesasEnCuadricula()" title="Alinea y distribuye las mesas en una cuadrícula ordenada dejando la presidencial centrada arriba">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                    Distribuir en cuadrícula
                 </button>
             </section>
 
@@ -3595,6 +3688,14 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
                     <span class="zoom-fit-label">Encuadrar</span>
                 </button>
+				<button class="zoom-btn" id="btn-fullscreen" onclick="toggleModoLienzoCompleto()" title="Lienzo completo: ocultar ambos paneles (Ctrl+Shift+F)" aria-pressed="false">
+                    <svg id="icon-fullscreen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M8 3H5a2 2 0 0 0-2 2v3"/>
+                        <path d="M21 8V5a2 2 0 0 0-2-2h-3"/>
+                        <path d="M3 16v3a2 2 0 0 0 2 2h3"/>
+                        <path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
+                    </svg>
+                </button>
 			</div>
 			
 			<!-- Ayuda rápida y filtros por bando -->
@@ -3638,6 +3739,13 @@
 			
 			<!-- Barra contextual táctil para el elemento seleccionado -->
             <div id="mobileSelectionBar" class="mobile-selection-bar" role="toolbar" aria-label="Acciones del elemento seleccionado">
+                <div id="mobileSelectionAllergy" class="mobile-selection-allergy" role="status">
+                    <span class="mobile-allergy-dot"></span>
+                    <span class="mobile-allergy-content">
+                        <strong class="mobile-allergy-tag">Menú / Alergia:</strong>
+                        <span id="mobileSelectionAllergyText"></span>
+                    </span>
+                </div>
                 <div class="mobile-selection-pill">
                     <span id="mobileSelectionLabel" class="mobile-selection-label"></span>
                     <button type="button" class="mobile-sel-btn" onclick="editarObjetoSeleccionadoMovil()">Editar</button>
@@ -5240,6 +5348,24 @@
             );
         }
 		
+		function actualizarUIEstadoLienzoCompleto() {
+            const btn = document.getElementById('btn-fullscreen');
+            const icon = document.getElementById('icon-fullscreen');
+            if (!btn || !icon) return;
+
+            const ambosPlegados = sidebarPlegado && rightPanelPlegado;
+            btn.classList.toggle('is-active', ambosPlegados);
+            btn.setAttribute('aria-pressed', ambosPlegados ? 'true' : 'false');
+
+            if (ambosPlegados) {
+                btn.title = 'Restaurar paneles laterales (Ctrl+Shift+F)';
+                icon.innerHTML = `<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>`;
+            } else {
+                btn.title = 'Lienzo completo: ocultar ambos paneles (Ctrl+Shift+F)';
+                icon.innerHTML = `<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>`;
+            }
+        }
+		
 		// ==================== SOPORTE MÓVIL: CAJONES Y BARRA CONTEXTUAL ====================
         function esPantallaMovil() {
             return window.matchMedia('(max-width: 900px)').matches;
@@ -5269,15 +5395,24 @@
             const labelEl = document.getElementById('mobileSelectionLabel');
             const btnRotar = document.getElementById('btnMobileRotar');
             const btnDuplicar = document.getElementById('btnMobileDuplicar');
+            const allergyWrapEl = document.getElementById('mobileSelectionAllergy');
+            const allergyTextEl = document.getElementById('mobileSelectionAllergyText');
             if (!bar) return;
+
+            const ocultarBarra = () => {
+                bar.classList.remove('visible');
+                if (allergyWrapEl) allergyWrapEl.classList.remove('visible');
+                if (allergyTextEl) allergyTextEl.textContent = '';
+            };
 
             const obj = canvas.getActiveObject();
             if (!obj || obj.esTemporal) {
-                bar.classList.remove('visible');
+                ocultarBarra();
                 return;
             }
 
             let titulo = '';
+            let notaAlergia = '';
             let puedeRotar = false;
             let puedeDuplicar = false;
 
@@ -5286,19 +5421,28 @@
                 puedeRotar = (obj.forma === 'rectangular' || obj.forma === 'presidencial');
                 puedeDuplicar = true;
             } else if (obj.tipoObjeto === 'invitado') {
-                titulo = obj.nombreAsignado || 'Invitado';
+                const cant = obj.cantidad || 1;
+                const base = obj.nombreAsignado || 'Invitado';
+                titulo = cant > 1 ? `${base} (${cant})` : base;
+                notaAlergia = (obj.alergias || '').trim();
             } else if (obj.tipoObjeto === 'elementoSalon') {
                 titulo = obj.etiqueta || 'Elemento salón';
                 puedeRotar = true;
                 puedeDuplicar = true;
             } else {
-                bar.classList.remove('visible');
+                ocultarBarra();
                 return;
             }
 
             labelEl.textContent = titulo;
             btnRotar.style.display = puedeRotar ? 'inline-flex' : 'none';
             btnDuplicar.style.display = puedeDuplicar ? 'inline-flex' : 'none';
+
+            if (allergyWrapEl && allergyTextEl) {
+                allergyTextEl.textContent = notaAlergia;
+                allergyWrapEl.classList.toggle('visible', Boolean(notaAlergia));
+            }
+
             bar.classList.add('visible');
         }
 
@@ -7271,6 +7415,7 @@
         }
 
         canvas.on('mouse:over', function(opt) {
+            if (esPantallaMovil()) return;
             const target = opt.target;
             if (target && target.tipoObjeto === 'invitado' && target.alergias) {
                 tooltipEl.innerHTML = `
@@ -9862,6 +10007,184 @@
             registrarCambio();
             mostrarToast("Mesas renumeradas por posición.");
         }
+		
+		function extraerNumeroMesa(linea1) {
+            const match = (linea1 || '').match(/(?:#|mesa\s+)(\d+)/i);
+            return match ? parseInt(match[1], 10) : null;
+        }
+
+        function esMesaPresidencial(mesa) {
+            const norm = normalizarTexto(mesa.linea1);
+            return mesa.forma === 'presidencial'
+                || norm.includes('presidencial')
+                || norm.includes('novios');
+        }
+
+        function calcularColumnasCuadricula(cantidad) {
+            if (cantidad <= 3) return Math.max(1, cantidad);
+            if (cantidad === 4) return 2;
+            if (cantidad <= 6 || cantidad === 9) return 3;
+            if (cantidad <= 16) return 4;
+            return 5;
+        }
+
+        function obtenerHuellaMesaConInvitados(mesa) {
+            const dims = obtenerDimensionesMesa(mesa.forma || 'redonda', mesa.orientacion || 'horizontal');
+            let minX = mesa.left - dims.ancho / 2;
+            let maxX = mesa.left + dims.ancho / 2;
+            let minY = mesa.top - dims.alto / 2;
+            let maxY = mesa.top + dims.alto / 2;
+
+            (mesa.invitadosSentados || []).forEach(inv => {
+                const w = inv.item(0) ? inv.item(0).width : (inv.width || 112);
+                const h = 30;
+                minX = Math.min(minX, inv.left - w / 2);
+                maxX = Math.max(maxX, inv.left + w / 2);
+                minY = Math.min(minY, inv.top - h / 2);
+                maxY = Math.max(maxY, inv.top + h / 2);
+            });
+
+            const mitadAncho = Math.max(dims.ancho / 2, mesa.left - minX, maxX - mesa.left);
+            const arriba = Math.max(dims.alto / 2, mesa.top - minY);
+            const abajo = Math.max(dims.alto / 2, maxY - mesa.top);
+
+            return {
+                ancho: mitadAncho * 2,
+                arriba,
+                abajo
+            };
+        }
+
+        function distribuirMesasEnCuadricula() {
+            const mesas = canvas.getObjects().filter(o => o.tipoObjeto === 'mesa' && !o.esTemporal);
+
+            if (mesas.length === 0) {
+                mostrarToast("No hay mesas en el plano para distribuir.", true);
+                return;
+            }
+
+            if (mesas.length < 2) {
+                mostrarToast("Necesitas al menos 2 mesas para organizarlas en cuadrícula.", true);
+                return;
+            }
+
+            if (mesasBloqueadas) {
+                mostrarToast("Las mesas están bloqueadas. Desbloquéalas con el candado para distribuirlas.", true);
+                return;
+            }
+
+            ocultarTooltip();
+            limpiarGuiasActivas();
+            limpiarResaltadoMesaDestino();
+
+            // Conserva el centro actual del conjunto de mesas para no alejarlas del perímetro o elementos del salón
+            let origMinX = Infinity, origMaxX = -Infinity, origMinY = Infinity, origMaxY = -Infinity;
+            const huellas = new Map();
+
+            mesas.forEach(m => {
+                const h = obtenerHuellaMesaConInvitados(m);
+                huellas.set(m, h);
+                origMinX = Math.min(origMinX, m.left - h.ancho / 2);
+                origMaxX = Math.max(origMaxX, m.left + h.ancho / 2);
+                origMinY = Math.min(origMinY, m.top - h.arriba);
+                origMaxY = Math.max(origMaxY, m.top + h.abajo);
+            });
+
+            const anclaX = (origMinX + origMaxX) / 2;
+            const anclaY = (origMinY + origMaxY) / 2;
+
+            const presidenciales = mesas
+                .filter(esMesaPresidencial)
+                .sort((a, b) => a.left - b.left);
+
+            const normales = mesas
+                .filter(m => !esMesaPresidencial(m))
+                .sort((a, b) => {
+                    const numA = extraerNumeroMesa(a.linea1);
+                    const numB = extraerNumeroMesa(b.linea1);
+                    if (numA !== null && numB !== null && numA !== numB) return numA - numB;
+                    if (Math.abs(a.top - b.top) > 60) return a.top - b.top;
+                    return a.left - b.left;
+                });
+
+            const gapX = 56;
+            const gapY = 64;
+            const gapPresidencial = 84;
+            const posiciones = new Map();
+            let cursorY = 0;
+
+            // 1. Fila superior: mesa(s) presidencial(es) centrada(s)
+            if (presidenciales.length > 0) {
+                const anchoTotalPres = presidenciales.reduce((s, m) => s + huellas.get(m).ancho, 0)
+                    + gapX * (presidenciales.length - 1);
+                const maxArribaPres = Math.max(...presidenciales.map(m => huellas.get(m).arriba));
+                const maxAbajoPres = Math.max(...presidenciales.map(m => huellas.get(m).abajo));
+                const yPres = cursorY + maxArribaPres;
+
+                let cursorX = -anchoTotalPres / 2;
+                presidenciales.forEach(m => {
+                    const w = huellas.get(m).ancho;
+                    posiciones.set(m, { x: cursorX + w / 2, y: yPres });
+                    cursorX += w + gapX;
+                });
+
+                cursorY = yPres + maxAbajoPres + gapPresidencial;
+            }
+
+            // 2. Filas inferiores: cuadrícula simétrica con columnas uniformes
+            if (normales.length > 0) {
+                const cols = calcularColumnasCuadricula(normales.length);
+                const anchoCelda = Math.max(...normales.map(m => huellas.get(m).ancho));
+                const pasoX = anchoCelda + gapX;
+
+                for (let i = 0; i < normales.length; i += cols) {
+                    const fila = normales.slice(i, i + cols);
+                    const maxArriba = Math.max(...fila.map(m => huellas.get(m).arriba));
+                    const maxAbajo = Math.max(...fila.map(m => huellas.get(m).abajo));
+                    const yFila = cursorY + maxArriba;
+
+                    const anchoFila = (fila.length - 1) * pasoX;
+                    const inicioX = -anchoFila / 2;
+
+                    fila.forEach((m, idxCol) => {
+                        posiciones.set(m, { x: inicioX + idxCol * pasoX, y: yFila });
+                    });
+
+                    cursorY = yFila + maxAbajo + gapY;
+                }
+            }
+
+            // 3. Reubica todo el bloque centrado sobre el ancla original
+            let nuevoMinX = Infinity, nuevoMaxX = -Infinity, nuevoMinY = Infinity, nuevoMaxY = -Infinity;
+            posiciones.forEach((pos, m) => {
+                const h = huellas.get(m);
+                nuevoMinX = Math.min(nuevoMinX, pos.x - h.ancho / 2);
+                nuevoMaxX = Math.max(nuevoMaxX, pos.x + h.ancho / 2);
+                nuevoMinY = Math.min(nuevoMinY, pos.y - h.arriba);
+                nuevoMaxY = Math.max(nuevoMaxY, pos.y + h.abajo);
+            });
+
+            const offsetX = anclaX - (nuevoMinX + nuevoMaxX) / 2;
+            const offsetY = anclaY - (nuevoMinY + nuevoMaxY) / 2;
+
+            posiciones.forEach((pos, mesa) => {
+                mesa.set({
+                    left: Math.round(pos.x + offsetX),
+                    top: Math.round(pos.y + offsetY)
+                });
+                mesa.setCoords();
+                reposicionarInvitadosEnCirculo(mesa);
+            });
+
+            ordenarCapasCanvas();
+            canvas.renderAll();
+            encuadrarPlano();
+            actualizarContadorTotal();
+            registrarCambio();
+
+            if (esPantallaMovil()) cerrarPanelesMovil();
+            mostrarToast("Mesas distribuidas en cuadrícula (Ctrl+Z para deshacer).");
+        }
 
         // ==================== CONTADOR FLOTANTE ====================
         function obtenerEstadisticas() {
@@ -10280,6 +10603,50 @@
 			sincronizarUIEvento();
             registrarCambio({ guardarLocal: restaurado });
         })();
+		
+		// ==================== REGISTRO PWA Y MODO OFFLINE ====================
+        let eventoInstalacionPWA = null;
+
+        if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch((err) => {
+                    console.warn('No se pudo registrar el Service Worker:', err);
+                });
+            });
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            eventoInstalacionPWA = e;
+            const btn = document.getElementById('btnInstalarPWA');
+            if (btn) btn.classList.add('visible');
+        });
+
+        window.addEventListener('appinstalled', () => {
+            eventoInstalacionPWA = null;
+            const btn = document.getElementById('btnInstalarPWA');
+            if (btn) btn.classList.remove('visible');
+            mostrarToast('Seating Plan instalado en tu dispositivo.');
+        });
+
+        async function instalarPWA() {
+            if (!eventoInstalacionPWA) return;
+            eventoInstalacionPWA.prompt();
+            await eventoInstalacionPWA.userChoice;
+            eventoInstalacionPWA = null;
+            const btn = document.getElementById('btnInstalarPWA');
+            if (btn) btn.classList.remove('visible');
+        }
+
+        window.addEventListener('offline', () => {
+            actualizarIndicadorGuardado('Modo sin conexión (local)');
+            mostrarToast('Sin conexión: los cambios se siguen guardando en local.');
+        });
+
+        window.addEventListener('online', () => {
+            actualizarIndicadorGuardado();
+            mostrarToast('Conexión recuperada.');
+        });
     </script>
 </body>
 </html>
