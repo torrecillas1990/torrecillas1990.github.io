@@ -2703,6 +2703,21 @@
             text-transform: uppercase;
             letter-spacing: 0.08em;
             color: #4f46e5;
+			flex-wrap: wrap;
+        }
+		
+		.print-event-note {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 9px;
+            border-radius: 999px;
+            background-color: #eef2ff;
+            border: 1px solid #c7d2fe;
+            color: #3730a3;
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: none;
+            letter-spacing: 0;
         }
 
         .print-doc-header h2 {
@@ -3256,7 +3271,8 @@
             .print-card,
             .print-unassigned,
             .protocol-letter-badge,
-            .protocol-table {
+            .protocol-table,
+			.print-event-note {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
@@ -3282,7 +3298,8 @@
             .print-unassigned,
             .protocol-letter-badge,
             .protocol-band-dot,
-            .protocol-table {
+            .protocol-table,
+			.print-event-note {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
@@ -3936,6 +3953,10 @@
                             <label class="field-label" for="fechaEvento">Fecha del evento</label>
                             <input type="date" id="fechaEvento" class="input-text">
                         </div>
+						<div class="field-group">
+                            <label class="field-label" for="notaEvento">Salón / Nota o versión (opcional)</label>
+                            <input type="text" id="notaEvento" class="input-text" maxlength="80" placeholder="Ej. Salón Principal · v2" autocomplete="off">
+                        </div>
                         <div class="couple-swap-grid">
                             <div class="field-group">
                                 <label class="field-label couple-label" for="nombreNovio">
@@ -4368,15 +4389,15 @@
                 <!-- Opciones pestaña Restaurante -->
                 <div class="print-options-group" id="opcionesRestaurante">
                     <label class="print-toggle">
-                        <input type="checkbox" id="chkMostrarCocina" checked onchange="renderizarVistaImprimible()">
+                        <input type="checkbox" id="chkMostrarCocina" checked onchange="actualizarPreferenciaImpresion('mostrarCocina', this.checked)">
                         Resumen de cocina (alergias)
                     </label>
                     <label class="print-toggle">
-                        <input type="checkbox" id="chkMostrarSinMesa" checked onchange="renderizarVistaImprimible()">
+                        <input type="checkbox" id="chkMostrarSinMesa" checked onchange="actualizarPreferenciaImpresion('mostrarSinMesa', this.checked)">
                         Incluir sin asignar
                     </label>
                     <label class="print-toggle">
-                        <input type="checkbox" id="chkRestauranteBando" checked onchange="cambiarMostrarColorBandoImprimible(this.checked)">
+                        <input type="checkbox" id="chkRestauranteBando" checked onchange="actualizarPreferenciaImpresion('mostrarColorBando', this.checked)">
                         Mostrar color de bando
                     </label>
                 </div>
@@ -4384,19 +4405,19 @@
                 <!-- Opciones pestaña Protocolo A-Z -->
                 <div class="print-options-group" id="opcionesProtocolo" style="display: none;">
                     <label class="print-toggle">
-                        <input type="checkbox" id="chkProtocoloAgrupar" checked onchange="renderizarVistaImprimible()">
+                        <input type="checkbox" id="chkProtocoloAgrupar" checked onchange="actualizarPreferenciaImpresion('protocoloAgrupar', this.checked)">
                         Agrupar por letra (A–Z)
                     </label>
                     <label class="print-toggle">
-                        <input type="checkbox" id="chkProtocoloCantidad" checked onchange="renderizarVistaImprimible()">
+                        <input type="checkbox" id="chkProtocoloCantidad" checked onchange="actualizarPreferenciaImpresion('protocoloCantidad', this.checked)">
                         Mostrar nº personas
                     </label>
                     <label class="print-toggle">
-                        <input type="checkbox" id="chkProtocoloSinMesa" onchange="renderizarVistaImprimible()">
+                        <input type="checkbox" id="chkProtocoloSinMesa" onchange="actualizarPreferenciaImpresion('protocoloSinMesa', this.checked)">
                         Incluir sin mesa
                     </label>
                     <label class="print-toggle">
-                        <input type="checkbox" id="chkProtocoloBando" checked onchange="cambiarMostrarColorBandoImprimible(this.checked)">
+                        <input type="checkbox" id="chkProtocoloBando" checked onchange="actualizarPreferenciaImpresion('mostrarColorBando', this.checked)">
                         Mostrar color de bando
                     </label>
                 </div>
@@ -4482,6 +4503,7 @@
         let listaInvitadosHud = [];
 		let tituloEvento = '';
         let fechaEvento = '';
+		let notaEvento = '';
 		let nombreNovio = '';
         let nombreNovia = '';
         let ultimoNovioConfirmado = 'Novio';
@@ -4502,6 +4524,15 @@
         let escalaPxPorMetro = 75; // 75 px = 1 m (mesa redonda de 134 px ≈ 1,79 m)
 		const PRINT_BAND_COLOR_STORAGE_KEY = 'seating_plan_boda_print_band_color_v1';
         let mostrarColorBandoImprimible = true;
+		const PRINT_PREFS_STORAGE_KEY = 'seating_plan_boda_print_prefs_v1';
+        let preferenciasImpresion = {
+            mostrarCocina: true,
+            mostrarSinMesa: true,
+            protocoloAgrupar: true,
+            protocoloCantidad: true,
+            protocoloSinMesa: false,
+            mostrarColorBando: true
+        };
 
         const CHIPS_ALERGIAS = [
             'Celíaco',
@@ -5011,19 +5042,25 @@
         function sincronizarUIEvento() {
             const inputTitulo = document.getElementById('tituloEvento');
             const inputFecha = document.getElementById('fechaEvento');
+			const inputNota = document.getElementById('notaEvento');
             const inputNovio = document.getElementById('nombreNovio');
             const inputNovia = document.getElementById('nombreNovia');
             const h1Sidebar = document.getElementById('tituloSidebar');
             const subSidebar = document.getElementById('subtituloSidebar');
+			const partesSub = [fechaBonita, notaEvento].filter(Boolean);
 
             if (inputTitulo && inputTitulo.value !== tituloEvento) inputTitulo.value = tituloEvento;
             if (inputFecha && inputFecha.value !== fechaEvento) inputFecha.value = fechaEvento;
+			if (inputNota && inputNota.value !== notaEvento) inputNota.value = notaEvento;
             if (inputNovio && inputNovio.value !== nombreNovio) inputNovio.value = nombreNovio;
             if (inputNovia && inputNovia.value !== nombreNovia) inputNovia.value = nombreNovia;
 			if (inputTitulo) {
                 const sugerido = construirTituloEventoSugerido(nombreNovio, nombreNovia);
                 inputTitulo.placeholder = sugerido ? `Ej. ${sugerido}` : 'Ej. Boda de Novio y Novia';
             }
+		   if (subSidebar) {
+			   subSidebar.textContent = partesSub.length > 0 ? partesSub.join(' · ') : 'Organizador visual de mesas';
+		   }
 
             const etiquetaNovio = obtenerNombreNovio();
             const etiquetaNovia = obtenerNombreNovia();
@@ -5077,11 +5114,13 @@
         function manejarCambioDatosEvento(inmediato = false, origen = 'general') {
             const inputTitulo = document.getElementById('tituloEvento');
             const inputFecha = document.getElementById('fechaEvento');
+			const inputNota = document.getElementById('notaEvento');
             const inputNovio = document.getElementById('nombreNovio');
             const inputNovia = document.getElementById('nombreNovia');
 
             tituloEvento = inputTitulo ? inputTitulo.value.trim() : '';
             fechaEvento = inputFecha ? inputFecha.value.trim() : '';
+            notaEvento = inputNota ? inputNota.value.trim() : '';
             nombreNovio = inputNovio ? inputNovio.value.trim() : '';
             nombreNovia = inputNovia ? inputNovia.value.trim() : '';
 
@@ -6163,6 +6202,7 @@
                 evento: {
                     titulo: tituloEvento,
                     fecha: fechaEvento,
+					nota: notaEvento,
                     novio: nombreNovio,
                     novia: nombreNovia
                 },
@@ -6233,6 +6273,7 @@
             canvas.clear();
 			tituloEvento = (estado.evento && typeof estado.evento.titulo === 'string') ? estado.evento.titulo : '';
             fechaEvento = (estado.evento && typeof estado.evento.fecha === 'string') ? estado.evento.fecha : '';
+			notaEvento = (estado.evento && typeof estado.evento.nota === 'string') ? estado.evento.nota : '';
             nombreNovio = (estado.evento && typeof estado.evento.novio === 'string') ? estado.evento.novio.trim() : '';
             nombreNovia = (estado.evento && typeof estado.evento.novia === 'string') ? estado.evento.novia.trim() : '';
 
@@ -9736,11 +9777,58 @@
             renderizarVistaImprimible();
         }
 		
-		function sincronizarUIColorBandoImprimible() {
-            const chkRest = document.getElementById('chkRestauranteBando');
-            const chkProt = document.getElementById('chkProtocoloBando');
-            if (chkRest) chkRest.checked = mostrarColorBandoImprimible;
-            if (chkProt) chkProt.checked = mostrarColorBandoImprimible;
+		function sincronizarUIPreferenciasImpresion() {
+            const mapaIds = {
+                chkMostrarCocina: preferenciasImpresion.mostrarCocina,
+                chkMostrarSinMesa: preferenciasImpresion.mostrarSinMesa,
+                chkRestauranteBando: preferenciasImpresion.mostrarColorBando,
+                chkProtocoloAgrupar: preferenciasImpresion.protocoloAgrupar,
+                chkProtocoloCantidad: preferenciasImpresion.protocoloCantidad,
+                chkProtocoloSinMesa: preferenciasImpresion.protocoloSinMesa,
+                chkProtocoloBando: preferenciasImpresion.mostrarColorBando
+            };
+
+            Object.entries(mapaIds).forEach(([id, valor]) => {
+                const el = document.getElementById(id);
+                if (el) el.checked = Boolean(valor);
+            });
+        }
+
+        function cargarPreferenciasImpresion() {
+            try {
+                const guardado = localStorage.getItem(PRINT_PREFS_STORAGE_KEY);
+                if (guardado) {
+                    const parsed = JSON.parse(guardado);
+                    Object.keys(preferenciasImpresion).forEach(clave => {
+                        if (typeof parsed[clave] === 'boolean') {
+                            preferenciasImpresion[clave] = parsed[clave];
+                        }
+                    });
+                } else {
+                    // Compatibilidad si ya existía guardada la clave anterior de color de bando
+                    const colorPrevio = localStorage.getItem('seating_plan_boda_print_band_color_v1');
+                    if (colorPrevio !== null) {
+                        preferenciasImpresion.mostrarColorBando = colorPrevio === '1';
+                    }
+                }
+            } catch (e) {}
+
+            sincronizarUIPreferenciasImpresion();
+        }
+
+        function actualizarPreferenciaImpresion(clave, activo) {
+            if (!(clave in preferenciasImpresion)) return;
+            preferenciasImpresion[clave] = Boolean(activo);
+
+            try {
+                localStorage.setItem(
+                    PRINT_PREFS_STORAGE_KEY,
+                    JSON.stringify(preferenciasImpresion)
+                );
+            } catch (e) {}
+
+            sincronizarUIPreferenciasImpresion();
+            renderizarVistaImprimible();
         }
 
         function cambiarMostrarColorBandoImprimible(activo) {
@@ -9814,8 +9902,17 @@
 		
 		function obtenerKickerEventoHTML() {
             const partes = [tituloEvento, formatearFechaEvento(fechaEvento)].filter(Boolean);
-            if (partes.length === 0) return '';
-            return `<div class="print-event-kicker">${escaparHTML(partes.join(' · '))}</div>`;
+            const tieneNota = Boolean(notaEvento);
+            if (partes.length === 0 && !tieneNota) return '';
+
+            const textoPrincipal = partes.length > 0
+                ? `<span>${escaparHTML(partes.join(' · '))}</span>`
+                : '';
+            const badgeNota = tieneNota
+                ? `<span class="print-event-note">${escaparHTML(notaEvento)}</span>`
+                : '';
+
+            return `<div class="print-event-kicker">${textoPrincipal}${badgeNota}</div>`;
         }
 		
 		function construirDesgloseBandosHTML(invitados) {
@@ -9880,9 +9977,9 @@
         }
 
         function renderizarTarjetasRestaurante() {
-            const mostrarCocina = document.getElementById('chkMostrarCocina').checked;
-            const mostrarSinMesa = document.getElementById('chkMostrarSinMesa').checked;
-			const mostrarColorBando = mostrarColorBandoImprimible;
+            const mostrarCocina = preferenciasImpresion.mostrarCocina;
+            const mostrarSinMesa = preferenciasImpresion.mostrarSinMesa;
+            const mostrarColorBando = preferenciasImpresion.mostrarColorBando;
 
             const mesas = obtenerMesasOrdenadasParaInforme();
             const todosInvitados = canvas.getObjects().filter(o => o.tipoObjeto === 'invitado' && !o.esTemporal);
@@ -10070,10 +10167,10 @@
         }
 
         function renderizarProtocoloAlfabetico() {
-            const agruparPorLetra = document.getElementById('chkProtocoloAgrupar').checked;
-            const mostrarCantidad = document.getElementById('chkProtocoloCantidad').checked;
-            const incluirSinMesa = document.getElementById('chkProtocoloSinMesa').checked;
-			const mostrarColorBando = mostrarColorBandoImprimible;
+            const agruparPorLetra = preferenciasImpresion.protocoloAgrupar;
+            const mostrarCantidad = preferenciasImpresion.protocoloCantidad;
+            const incluirSinMesa = preferenciasImpresion.protocoloSinMesa;
+            const mostrarColorBando = preferenciasImpresion.mostrarColorBando;
 
             const mesas = obtenerMesasOrdenadasParaInforme();
             const todosInvitados = canvas.getObjects().filter(o => o.tipoObjeto === 'invitado' && !o.esTemporal);
@@ -10369,7 +10466,11 @@
             const padX = 16;
             const altoCaja = 60;
 
-            const txtFecha = new fabric.Text(`Exportado el ${fechaExport} · ${horaExport}`, {
+            const lineaSuperior = notaEvento
+                ? `${notaEvento}  ·  Exportado el ${fechaExport} (${horaExport})`
+                : `Exportado el ${fechaExport} · ${horaExport}`;
+
+            const txtFecha = new fabric.Text(lineaSuperior, {
                 fontSize: 11.5,
                 fontFamily: fuenteUI,
                 fontWeight: '700',
@@ -11605,6 +11706,8 @@
         document.getElementById('tituloEvento').addEventListener('change', () => manejarCambioDatosEvento(true, 'titulo'));
         document.getElementById('fechaEvento').addEventListener('input', () => manejarCambioDatosEvento(true, 'fecha'));
         document.getElementById('fechaEvento').addEventListener('change', () => manejarCambioDatosEvento(true, 'fecha'));
+		document.getElementById('notaEvento').addEventListener('input', () => manejarCambioDatosEvento(false, 'nota'));
+		document.getElementById('notaEvento').addEventListener('change', () => manejarCambioDatosEvento(true, 'nota'));
         document.getElementById('nombreNovio').addEventListener('input', () => manejarCambioDatosEvento(false, 'novios'));
         document.getElementById('nombreNovio').addEventListener('change', () => manejarCambioDatosEvento(true, 'novios'));
         document.getElementById('nombreNovia').addEventListener('input', () => manejarCambioDatosEvento(false, 'novios'));
@@ -11676,11 +11779,7 @@
                 console.warn("Error al restaurar autoguardado:", err);
             }
 			
-			try {
-                const colorBandoGuardado = localStorage.getItem(PRINT_BAND_COLOR_STORAGE_KEY);
-                mostrarColorBandoImprimible = colorBandoGuardado === null ? true : colorBandoGuardado === '1';
-                sincronizarUIColorBandoImprimible();
-            } catch (e) {}
+			cargarPreferenciasImpresion();
 			
 			try {
                 const tabGuardada = localStorage.getItem(SIDEBAR_TAB_STORAGE_KEY);
