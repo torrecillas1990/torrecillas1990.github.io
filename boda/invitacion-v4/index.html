@@ -2,25 +2,26 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Gemma & Manuel - 24/04/2027</title>
-    
+
     <meta property="og:title" content="Boda de Gemma & Manuel">
     <meta property="og:description" content="24 de Abril de 2027. ¡Acompáñanos en nuestro gran día!">
     <meta property="og:image" content="https://torrecillas1990.github.io/boda/recursos/preview-whatsapp.jpg">
-    <meta property="og:url" content="https://tudominio.com">
+    <!-- Actualiza og:url con tu dominio definitivo si usas dominio propio -->
+    <meta property="og:url" content="https://torrecillas1990.github.io/boda/">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
-	
-	<!-- Color de la barra de estado del navegador en móviles -->
+
+    <!-- Color de la barra de estado del navegador en móviles -->
     <meta name="theme-color" content="#990033">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Cormorant+Garamond:wght@300;600&display=swap" rel="stylesheet">
     <link rel="icon" type="image/x-icon" href="../recursos/favicon_2.ico">
-    
+
     <style>
         :root {
             --color-oro: #d4af37;
@@ -36,27 +37,31 @@
         html { scroll-behavior: smooth; }
 
         body {
-            margin: 0; padding: 0;
+            margin: 0;
+            padding: 0;
             background-color: var(--bg-oscuro);
             color: var(--txt-blanco);
             font-family: 'Cormorant Garamond', serif;
             overflow-x: hidden;
             -webkit-font-smoothing: antialiased;
         }
-		
-		/* Ocultar la barra de desplazamiento (Scrollbar) pero mantener el scroll */
+
+        /* Ocultar la barra de desplazamiento manteniendo el scroll */
         html, body {
-            -ms-overflow-style: none;  /* IE y Edge clásico */
-            scrollbar-width: none;  /* Firefox */
+            -ms-overflow-style: none;
+            scrollbar-width: none;
         }
-        
+
         html::-webkit-scrollbar, body::-webkit-scrollbar {
-            display: none; /* Chrome, Safari, Opera y navegadores móviles */
+            display: none;
         }
 
         #bg-sticky-container {
-            position: fixed; top: 0; left: 0;
-            width: 100%; height: 100lvh; 
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100lvh;
             z-index: 1;
             background-position: center;
             background-size: cover;
@@ -66,88 +71,110 @@
         }
 
         #watermark {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background-image: url('../recursos/watermark.jpg'); background-repeat: repeat; 
-            background-size: 150px; opacity: 0.15; z-index: 2; pointer-events: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: url('../recursos/watermark.jpg');
+            background-repeat: repeat;
+            background-size: 150px;
+            opacity: 0.15;
+            z-index: 2;
+            pointer-events: none;
         }
-		
-		.scroll-down {
-			color: black;
-			position: absolute;
-			bottom: 40px;
-			left: 50%;
-			transform: translateX(-50%);
-			cursor: pointer;
-			transition: 0.3s;
-		}
 
-		.scroll-down:hover {
-			opacity: 0.7;
-		}
+        .scroll-down {
+            color: black;
+            position: absolute;
+            bottom: calc(40px + env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            cursor: pointer;
+            transition: opacity 0.3s;
+        }
 
-		.scroll-down span {
-			display: block;
-			width: 20px;
-			height: 20px;
-			border-bottom: 3px solid var(--color-vino-suave);
-			border-right: 3px solid var(--color-vino-suave);
-			transform: rotate(45deg);
-			animation: bounce-arrow 2s infinite;
-		}
+        .scroll-down:hover {
+            opacity: 0.7;
+        }
+
+        .scroll-down span {
+            display: block;
+            width: 20px;
+            height: 20px;
+            border-bottom: 3px solid var(--color-vino-suave);
+            border-right: 3px solid var(--color-vino-suave);
+            transform: rotate(45deg);
+            animation: bounce-arrow 2s infinite;
+        }
 
         @keyframes bounce-arrow {
             0%, 100% { transform: translateY(0) rotate(45deg); }
             50% { transform: translateY(10px) rotate(45deg); }
         }
-		
+
         /* UI FIJA */
         .btn-flotante {
-            position: fixed; top: 25px; z-index: 200;
-            width: 45px; height: 45px;
-            background: rgba(0,0,0,0.6);
+            position: fixed;
+            top: calc(25px + env(safe-area-inset-top));
+            z-index: 200;
+            width: 45px;
+            height: 45px;
+            padding: 0;
+            background: rgba(0, 0, 0, 0.6);
+            color: inherit;
+            font-family: inherit;
             border-radius: 50%;
-            display: flex; cursor: pointer;
+            display: flex;
+            cursor: pointer;
             backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
             border: 1px solid rgba(212, 175, 55, 0.3);
             transition: all 0.3s ease;
         }
-		
-		/* Botón Volver Arriba */
-        #btn-up {
-            top: auto; 
-            bottom: 25px; 
-            right: 20px; 
-            align-items: center; 
-            justify-content: center;
-            opacity: 0; /* Oculto por defecto */
-            pointer-events: none; /* Evita clics fantasma cuando está invisible */
-            transform: translateY(20px); /* Un poco bajado para la animación */
+
+        .btn-flotante:focus-visible,
+        .btn-action:focus-visible,
+        .btn-secundario:focus-visible,
+        .btn-spotify:focus-visible {
+            outline: 2px solid var(--color-oro);
+            outline-offset: 3px;
         }
 
-        /* Clase que lo hace aparecer */
+        /* Botón Volver Arriba */
+        #btn-up {
+            top: auto;
+            bottom: calc(25px + env(safe-area-inset-bottom));
+            right: calc(20px + env(safe-area-inset-right));
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(20px);
+        }
+
         #btn-up.show {
             opacity: 1;
             pointer-events: auto;
             transform: translateY(0);
         }
 
-		/* Diseño de píldora para el menú con flecha */
-        #hamburger { 
-            left: 20px; 
-            width: auto; 
-            padding: 0 16px 0 14px; /* Un poco menos de padding a la izquierda para centrar visualmente */
-            border-radius: 25px; 
-            flex-direction: row; 
-            justify-content: center; 
-            align-items: center; 
-            gap: 8px; /* Espacio entre flecha y texto */
+        /* Diseño de píldora para el menú con flecha */
+        #hamburger {
+            left: calc(20px + env(safe-area-inset-left));
+            width: auto;
+            padding: 0 16px 0 14px;
+            border-radius: 25px;
+            flex-direction: row;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
         }
 
         .menu-icon {
             transition: transform 0.3s ease;
         }
 
-        /* Opcional: que la flecha se mueva un poquito al pasar el ratón (en PC) */
         #hamburger:hover .menu-icon {
             transform: translateX(3px);
         }
@@ -158,35 +185,46 @@
             letter-spacing: 2px;
             font-weight: 600;
         }
-		
-		#music-btn { right: 20px; align-items: center; justify-content: center; border-color: var(--color-vino); }
-		
-		/* Animación nota musical */
+
+        #music-btn {
+            right: calc(20px + env(safe-area-inset-right));
+            align-items: center;
+            justify-content: center;
+            border-color: var(--color-vino);
+        }
+
+        /* Animación nota musical */
         .music-icon {
             transition: all 0.3s ease;
         }
 
-        /* Cuando está sonando: se rellena de color y baila suavemente */
-        .playing .music-icon { 
-            animation: danceNote 1.5s infinite ease-in-out; 
+        .playing .music-icon {
+            animation: danceNote 1.5s infinite ease-in-out;
         }
 
-        @keyframes danceNote { 
-            0%, 100% { transform: rotate(0deg) scale(1); } 
-            25% { transform: rotate(-8deg) scale(1.1); } 
-            75% { transform: rotate(8deg) scale(1.1); } 
+        @keyframes danceNote {
+            0%, 100% { transform: rotate(0deg) scale(1); }
+            25% { transform: rotate(-8deg) scale(1.1); }
+            75% { transform: rotate(8deg) scale(1.1); }
         }
 
         /* SECCIONES */
-        .header-img { width: 95%; max-width: 500px; filter: drop-shadow(0 0 20px rgba(0,0,0,1)); }
-        
+        .header-img {
+            width: 95%;
+            max-width: 500px;
+            filter: drop-shadow(0 0 20px rgba(0, 0, 0, 1));
+        }
+
         .section-container {
-            min-height: 100svh; 
-            display: flex; flex-direction: column;
-            justify-content: center; align-items: center;
+            min-height: 100svh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
             padding: 60px 20px;
             box-sizing: border-box;
-            position: relative; z-index: 10;
+            position: relative;
+            z-index: 10;
         }
 
         .dynamic-section {
@@ -194,94 +232,129 @@
             padding: 40px 30px;
             border-radius: 20px;
             border: 1px solid rgba(212, 175, 55, 0.2);
-            max-width: 400px; width: 90%;
+            max-width: 400px;
+            width: 90%;
             text-align: center;
             backdrop-filter: blur(10px);
-            will-change: transform;
+            -webkit-backdrop-filter: blur(10px);
+            will-change: transform, opacity;
         }
-		
-		/* Estados iniciales para la animación */
+
+        /* Estados de animación de entrada */
         .dynamic-section, .foto-real {
             opacity: 0;
             transform: translateY(40px);
             transition: opacity 0.8s ease-out, transform 0.8s ease-out;
         }
 
-        /* Estado final cuando entran en pantalla */
         .dynamic-section.visible, .foto-real.visible {
             opacity: 1;
             transform: translateY(0);
         }
 
         .foto-real {
-            width: 220px; height: 220px;
-            object-fit: cover; border-radius: 50%;
+            width: 220px;
+            height: 220px;
+            object-fit: cover;
+            border-radius: 50%;
             border: 3px solid var(--color-oro);
-            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
             margin-bottom: -30px;
-            position: relative; z-index: 11;
+            position: relative;
+            z-index: 11;
         }
 
         /* BOTONES COMUNES */
         .btn-action, .btn-secundario {
             display: inline-block;
-            border-radius: 30px; text-decoration: none;
-            margin-top: 5px; font-weight: 600;
+            border-radius: 30px;
+            text-decoration: none;
+            margin-top: 5px;
+            font-weight: 600;
             transition: all 0.3s ease;
             cursor: pointer;
             font-family: inherit;
         }
-        
+
         .btn-action {
             background: var(--color-vino);
-            color: var(--txt-blanco); 
+            color: var(--txt-blanco);
             padding: 12px 28px;
         }
-        .btn-action:hover { background: #7a0029; transform: translateY(-2px); }
+
+        .btn-action:hover {
+            background: #7a0029;
+            transform: translateY(-2px);
+        }
 
         .btn-secundario {
             background: var(--color-oro);
             color: var(--txt-negro);
-            border: none; padding: 12px 25px;
+            border: none;
+            padding: 12px 25px;
         }
-        .btn-secundario.btn-success { background: var(--color-exito); color: var(--txt-blanco); }
+
+        .btn-secundario.btn-success {
+            background: var(--color-exito);
+            color: var(--txt-blanco);
+        }
 
         .btn-outline {
-            background: none; border: 1px solid var(--color-oro); 
-            color: var(--color-oro); padding: 12px 40px; 
-            font-size: 1rem; letter-spacing: 3px;
+            background: none;
+            border: 1px solid var(--color-oro);
+            color: var(--color-oro);
+            padding: 12px 40px;
+            font-size: 1rem;
+            letter-spacing: 3px;
         }
-        .btn-outline:hover { background: rgba(212, 175, 55, 0.1); }
-		
-		.btn-spotify {
-			background-color: #1DB954; 
-			color: white; 
-			padding: 15px 30px; 
-			border-radius: 50px; 
-			text-decoration: none; 
-			display: inline-flex; 
-			align-items: center; 
-			gap: 10px; 
-			font-weight: bold; 
-			font-size: 0.9rem;
-		}
-		
-        /* LOADER (MODIFICADO) */
-        #loader { 
-            position: fixed; inset: 0; background: var(--bg-loader); z-index: 1000; 
-            display: flex; flex-direction: column; transition: opacity 0.8s ease; 
-            overflow-y: auto; /* CORREGIDO: Permite scroll si el contenido del loader desborda en landscape */
+
+        .btn-outline:hover {
+            background: rgba(212, 175, 55, 0.1);
+        }
+
+        .btn-spotify {
+            background-color: #1DB954;
+            color: white;
+            padding: 15px 30px;
+            border-radius: 50px;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: bold;
+            font-size: 0.9rem;
+        }
+
+        /* LOADER */
+        #loader {
+            position: fixed;
+            inset: 0;
+            background: var(--bg-loader);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            transition: opacity 0.8s ease;
+            overflow-y: auto;
             -webkit-overflow-scrolling: touch;
-            padding: 40px 20px; box-sizing: border-box;
+            padding: 40px 20px;
+            box-sizing: border-box;
         }
+
         .loader-content {
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            margin: auto; /* CORREGIDO: Centrado vertical seguro que no rompe el scroll superior */
-            text-align: center; width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin: auto;
+            text-align: center;
+            width: 100%;
         }
-        .loader-text { letter-spacing: 2px; font-size: 0.9rem; }
-		
-		/* Animación de respiración para el logo principal */
+
+        .loader-text {
+            letter-spacing: 2px;
+            font-size: 0.9rem;
+        }
+
         @keyframes latido {
             0%, 100% { transform: scale(1); }
             50% { transform: scale(1.05); }
@@ -289,106 +362,250 @@
 
         #loader .header-img {
             animation: latido 8s ease-in-out infinite;
-            will-change: transform; /* Optimiza el rendimiento de la animación en móviles */
+            will-change: transform;
         }
-		
-        .progress-bar { width: 200px; height: 2px; background: #222; margin-top: 20px; }
-        #progress-fill { width: 0%; height: 100%; background: var(--color-oro); transition: width 0.3s; }
+
+        .progress-bar {
+            width: 200px;
+            height: 2px;
+            background: #222;
+            margin-top: 20px;
+        }
+
+        #progress-fill {
+            width: 0%;
+            height: 100%;
+            background: var(--color-oro);
+            transition: width 0.3s;
+        }
 
         /* MENU */
-        #side-menu { 
-            position: fixed; top: 0; left: -320px; height: 100%; width: 280px; 
-            background: rgba(0,0,0,0.98); z-index: 300; transition: 0.5s; 
-            padding: 60px 30px; box-sizing: border-box; 
+        #side-menu {
+            position: fixed;
+            top: 0;
+            left: -320px;
+            height: 100%;
+            width: 280px;
+            background: rgba(0, 0, 0, 0.98);
+            z-index: 300;
+            transition: left 0.5s ease, visibility 0.5s ease;
+            padding: calc(60px + env(safe-area-inset-top)) 30px calc(40px + env(safe-area-inset-bottom));
+            box-sizing: border-box;
             visibility: hidden;
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
         }
-        #side-menu.open { left: 0; visibility: visible; }
-        #menu-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 250; display: none; }
-        
-        /* Transición suave para todos los enlaces del menú */
-        .menu-link { 
-            display: block; 
-            color: white; 
-            text-decoration: none; 
-            margin: 25px 0; 
+
+        #side-menu.open {
+            left: 0;
+            visibility: visible;
+        }
+
+        #menu-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 250;
+            display: none;
+        }
+
+        .menu-link {
+            display: block;
+            color: white;
+            text-decoration: none;
+            margin: 18px 0;
             font-size: 1.3rem;
             transition: all 0.3s ease;
         }
 
-        /* Estilo para la sección activa */
         .menu-link.active {
             color: var(--color-oro);
             font-weight: 600;
-            transform: translateX(10px); /* Lo empuja un poco a la derecha */
+            transform: translateX(10px);
         }
-		
-        /* Animación música */
-        .bars-container { display: flex; align-items: flex-end; gap: 3px; height: 18px; }
-        .bar { width: 3px; background: var(--color-vino); height: 5px; }
-        .playing .bar { animation: soundWave 0.6s infinite ease-in-out; }
-        @keyframes soundWave { 0%, 100% { height: 5px; } 50% { height: 18px; } }
 
-        .countdown-container { display: flex; justify-content: center; gap: 15px; margin-top: 20px; }
-        .time-block span { font-size: 2rem; color: var(--color-oro); display: block; font-weight: 600; }
-        .time-block p { font-size: 0.75rem; margin: 0; opacity: 0.7; text-transform: uppercase; letter-spacing: 1px; }
-        
-        /* Utilidades tipográficas */
-        .txt-destacado { color:var(--color-oro); font-family:'Great Vibes'; font-size:3rem; text-align: center; }
-        .txt-destacado-h3 { color:var(--txt-blanco); font-family:'Great Vibes'; font-size:3rem; text-align: center; }
-        .txt-iban { color:var(--color-oro); letter-spacing:1px; font-weight: bold; margin: 10px 0; font-size: 1.1rem; }
-        
-        .cuenta-block { margin-top: 25px; border-top: 1px solid rgba(212, 175, 55, 0.1); padding-top: 15px; }
-        .cuenta-block:first-of-type { border-top: none; padding-top: 0; }
-        .cuenta-titular { font-size: 1rem; letter-spacing: 2px; text-transform: uppercase; margin: 0; opacity: 0.9; }
-		
-		/* Filtro oscuro para mapas */
-		.mapa-insertado {
-            margin-top: 5px;
+        /* Botonera del hotel y botones con icono */
+        .hotel-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 10px;
         }
-		
+
+        .btn-icon-inline {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .hotel-direccion {
+            font-size: 0.95rem;
+            opacity: 0.85;
+            margin-bottom: 15px;
+        }
+
+        .countdown-container {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .time-block span {
+            font-size: 2rem;
+            color: var(--color-oro);
+            display: block;
+            font-weight: 600;
+        }
+
+        .time-block p {
+            font-size: 0.75rem;
+            margin: 0;
+            opacity: 0.7;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* Utilidades tipográficas */
+        .txt-destacado {
+            color: var(--color-oro);
+            font-family: 'Great Vibes', cursive;
+            font-size: 3rem;
+            text-align: center;
+        }
+
+        .txt-destacado-h3 {
+            color: var(--txt-blanco);
+            font-family: 'Great Vibes', cursive;
+            font-size: 3rem;
+            text-align: center;
+        }
+
+        .txt-iban {
+            color: var(--color-oro);
+            letter-spacing: 1px;
+            font-weight: bold;
+            margin: 10px 0;
+            font-size: 1.1rem;
+            user-select: all;
+        }
+
+        .cuenta-block {
+            margin-top: 25px;
+            border-top: 1px solid rgba(212, 175, 55, 0.1);
+            padding-top: 15px;
+        }
+
+        .cuenta-block:first-of-type {
+            border-top: none;
+            padding-top: 0;
+        }
+
+        .cuenta-titular {
+            font-size: 1rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin: 0;
+            opacity: 0.9;
+        }
+
+        /* Filtro oscuro para mapas */
+        .mapa-insertado {
+            margin-top: 10px;
+        }
+
         .mapa-oscuro {
             filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(90%) sepia(20%);
         }
-		
-		/* Títulos H2 de las secciones */
+
+        /* Títulos y párrafos */
         h2 {
-            font-family:'Great Vibes';
-			font-size: 2.2rem; /* Equivale a unos 35px. Puedes subirlo o bajarlo */
-            color: var(--color-oro); /* Le da tu color dorado a los títulos */
-            margin-top: 0;
-            margin-bottom: 15px;
-            font-weight: 400;
-        }
-		
-		h3 {
-            font-family:'Great Vibes';
-            font-size: 1.8rem;
-            color: var(--txt-blanco); /* Le da tu color dorado a los títulos */
+            font-family: 'Great Vibes', cursive;
+            font-size: 2.2rem;
+            color: var(--color-oro);
             margin-top: 0;
             margin-bottom: 15px;
             font-weight: 400;
         }
 
-        /* Párrafos generales */
+        h3 {
+            font-family: 'Great Vibes', cursive;
+            font-size: 1.8rem;
+            color: var(--txt-blanco);
+            margin-top: 0;
+            margin-bottom: 15px;
+            font-weight: 400;
+        }
+
         p {
-            font-size: 1.1rem; 
-            line-height: 1.6; /* Añade un poco de espacio entre las líneas para que respire */
+            font-size: 1.1rem;
+            line-height: 1.6;
             margin-top: 0;
             margin-bottom: 15px;
         }
+
+        .p-intro {
+            color: black;
+            font-style: italic;
+            font-weight: bold;
+            margin-top: 30px;
+            letter-spacing: 2px;
+            text-shadow: 0 1px 10px rgba(255, 255, 255, 0.65);
+        }
 		
-		.p-intro{color: black; font-style:italic; font-weight: bold; margin-top:30px; letter-spacing: 2px;}
-		
+		.calendar-actions {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            margin-top: 20px;
+        }
+
+        .calendar-actions {
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            align-items: stretch;
+            gap: 8px;
+            margin-top: 18px;
+        }
+
+        .btn-calendar {
+            flex: 1;
+            min-width: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 9px 10px;
+            font-size: 0.72rem;
+            letter-spacing: 0.5px;
+            white-space: nowrap;
+            margin-top: 0;
+            box-sizing: border-box;
+        }
+
+        .btn-calendar-ics {
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--color-oro);
+            color: var(--color-oro);
+        }
+
+        .btn-calendar-ics:hover {
+            background: rgba(212, 175, 55, 0.15);
+            transform: translateY(-2px);
+        }
     </style>
 </head>
 <body>
-    
+
     <noscript>
         <style>
             #loader { display: none !important; }
             #bg-sticky-container { background-image: url('../recursos/frames_1/scene00001.jpg'); }
+            .dynamic-section, .foto-real { opacity: 1 !important; transform: none !important; }
         </style>
     </noscript>
 
@@ -397,49 +614,48 @@
             <img src="../recursos/logo_2_sin_fondo_2.png" class="header-img" alt="Gemma & Manuel">
             <div id="loader-text" class="loader-text">CARGANDO NUESTRA HISTORIA... 0%</div>
             <div class="progress-bar"><div id="progress-fill"></div></div>
-            <button id="entrar-btn" class="btn-action btn-outline" style="display:none; margin-top:30px;" onclick="startExperience()">ENTRAR</button>
+            <button id="entrar-btn" type="button" class="btn-action btn-outline" style="display:none; margin-top:30px;" onclick="startExperience()">ENTRAR</button>
         </div>
     </div>
 
     <div id="menu-overlay"></div>
     <nav id="side-menu" aria-label="Menú principal">
-        <div class="txt-destacado" style="margin-bottom:40px;">G & M</div>
-        <a href="#sec-intro" onclick="toggleMenu()" class="menu-link">Inicio</a>
-        <a href="#sec-ceremonia" onclick="toggleMenu()" class="menu-link">La Ceremonia</a>
-        <a href="#sec-celebracion" onclick="toggleMenu()" class="menu-link">La Celebración</a>
-        <a href="#sec-cuestionario" onclick="toggleMenu()" class="menu-link">Confirmación</a>
-        <a href="#sec-regalo" onclick="toggleMenu()" class="menu-link">Detalle</a>
-        <a href="#sec-musica" onclick="toggleMenu()" class="menu-link">Temazos</a>
-        <a href="#sec-final" onclick="toggleMenu()" class="menu-link">Cuenta Atrás</a>
-        <p style="margin-top:60px; font-size:0.8rem; opacity:0.4; text-align: center;">24 de Abril de 2027</p>
-        <p style="margin-top:50px; font-size:0.8rem; opacity:0.5;">Diseñado por Manuel Torrecillas - 2026</p>
+        <div class="txt-destacado" style="margin-bottom:30px;">G & M</div>
+        <a href="#sec-intro" onclick="toggleMenu(false)" class="menu-link">Inicio</a>
+        <a href="#sec-ceremonia" onclick="toggleMenu(false)" class="menu-link">La Ceremonia</a>
+        <a href="#sec-celebracion" onclick="toggleMenu(false)" class="menu-link">La Celebración</a>
+        <a href="#sec-alojamiento" onclick="toggleMenu(false)" class="menu-link">Alojamiento</a>
+        <a href="#sec-cuestionario" onclick="toggleMenu(false)" class="menu-link">Confirmación</a>
+        <a href="#sec-regalo" onclick="toggleMenu(false)" class="menu-link">Detalle</a>
+        <a href="#sec-musica" onclick="toggleMenu(false)" class="menu-link">Temazos</a>
+        <a href="#sec-fotos" onclick="toggleMenu(false)" class="menu-link">Memory Dots</a>
+        <a href="#sec-final" onclick="toggleMenu(false)" class="menu-link">Cuenta Atrás</a>
+        <p style="margin-top:40px; font-size:0.8rem; opacity:0.4; text-align: center;">24 de Abril de 2027</p>
+        <p style="margin-top:30px; font-size:0.8rem; opacity:0.5; text-align: center;">Diseñado por Manuel Torrecillas - 2026</p>
     </nav>
 
-    <div id="hamburger" class="btn-flotante" role="button" tabindex="0" aria-label="Abrir menú" onclick="toggleMenu()">
-        <!-- Icono SVG minimalista (Flecha) -->
-        <svg class="menu-icon" viewBox="0 0 24 24" width="16" height="16" stroke="var(--color-oro)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <button id="hamburger" type="button" class="btn-flotante" aria-label="Abrir menú" aria-expanded="false" aria-controls="side-menu" onclick="toggleMenu()">
+        <svg class="menu-icon" viewBox="0 0 24 24" width="16" height="16" stroke="var(--color-oro)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="9 18 15 12 9 6"></polyline>
         </svg>
         <span class="menu-text">MENÚ</span>
-    </div>
+    </button>
 
-    <div id="music-btn" class="btn-flotante" role="button" tabindex="0" aria-label="Reproducir música" onclick="toggleMusic()">
-        <!-- Icono SVG minimalista (Nota musical) -->
-        <svg class="music-icon" viewBox="0 0 24 24" width="20" height="20" stroke="var(--color-vino)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <button id="music-btn" type="button" class="btn-flotante" aria-label="Reproducir música" aria-pressed="false" onclick="toggleMusic()">
+        <svg class="music-icon" viewBox="0 0 24 24" width="20" height="20" stroke="var(--color-vino)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9 18V5l12-2v13"></path>
             <circle cx="6" cy="18" r="3"></circle>
             <circle cx="18" cy="16" r="3"></circle>
         </svg>
-    </div>
-	
-	<!-- Boton Volver Arriba flotante -->
-    <div id="btn-up" class="btn-flotante" role="button" tabindex="0" aria-label="Volver arriba" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
-        <svg viewBox="0 0 24 24" width="20" height="20" stroke="var(--color-oro)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    </button>
+
+    <button id="btn-up" type="button" class="btn-flotante" aria-label="Volver arriba" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
+        <svg viewBox="0 0 24 24" width="20" height="20" stroke="var(--color-oro)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="18 15 12 9 6 15"></polyline>
         </svg>
-    </div>
+    </button>
 
-    <audio id="miMusica" loop src="../recursos/musica/0_la_esperanza_de_maria.mp3"></audio>
+    <audio id="miMusica" loop preload="none" src="../recursos/musica/0_la_esperanza_de_maria.mp3"></audio>
 
     <div id="bg-sticky-container" aria-hidden="true"></div>
     <div id="watermark" aria-hidden="true"></div>
@@ -448,7 +664,7 @@
         <div class="section-container" id="sec-intro">
             <img src="../recursos/texto.png" class="header-img" alt="Gemma & Manuel">
             <p class="p-intro">DESLIZA PARA DESCUBRIR</p>
-			
+
             <a href="#sec-ceremonia" class="scroll-down" aria-label="Bajar a la siguiente sección">
                 <span></span>
             </a>
@@ -458,18 +674,18 @@
             <img src="../recursos/fotos/foto5.jpeg" class="foto-real" alt="Ceremonia">
             <div class="dynamic-section">
                 <h2>La Ceremonia</h2>
-				<h3>Parroquia Arciprestal de la Inmaculada Concepción</h3>
+                <h3>Parroquia Arciprestal de la Inmaculada Concepción</h3>
                 <p>Aquí empieza nuestro gran día, nos daremos el «sí quiero» rodeados de quienes más queremos.</p>
                 <a href="https://www.google.com/maps/search/?api=1&query=Parroquia+Arciprestal+Inmaculada+Concepcion+Torrevieja" target="_blank" rel="noopener" class="btn-action">ABRIR EN MAPS</a>
-				<!-- Mapa insertado -->
                 <div class="mapa-insertado">
-                    <iframe 
+                    <iframe
                         class="mapa-oscuro"
-                        src="https://maps.google.com/maps?q=Parroquia+Arciprestal+de+la+Inmaculada+Concepcion,+Torrevieja&t=&z=16&ie=UTF8&iwloc=&output=embed" 
-                        width="100%" height="200" 
-                        style="border:0; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);" 
-                        allowfullscreen="" 
-                        loading="lazy" 
+                        title="Mapa de la Parroquia Arciprestal de la Inmaculada Concepción en Torrevieja"
+                        src="https://maps.google.com/maps?q=Parroquia+Arciprestal+de+la+Inmaculada+Concepcion,+Torrevieja&t=&z=16&ie=UTF8&iwloc=&output=embed"
+                        width="100%" height="200"
+                        style="border:0; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);"
+                        allowfullscreen=""
+                        loading="lazy"
                         referrerpolicy="no-referrer-when-downgrade">
                     </iframe>
                 </div>
@@ -480,24 +696,57 @@
             <img src="../recursos/fotos/foto2.jpeg" class="foto-real" alt="Celebración">
             <div class="dynamic-section">
                 <h2>La Celebración</h2>
-				<h3>Finca Victoria Garden</h3>
+                <h3>Finca Victoria Garden</h3>
                 <p>¡Toca celebrarlo! Seguiremos compartiendo, brindando y disfrutando juntos.</p>
                 <a href="https://www.google.com/maps/search/?api=1&query=Victoria+Garden+Torrevieja" target="_blank" rel="noopener" class="btn-action">ABRIR EN MAPS</a>
-				<!-- Mapa insertado -->
                 <div class="mapa-insertado">
-                    <iframe 
+                    <iframe
                         class="mapa-oscuro"
-                        src="https://maps.google.com/maps?q=Victoria+Garden+Torrevieja&t=&z=16&ie=UTF8&iwloc=&output=embed" 
-                        width="100%" height="200" 
-                        style="border:0; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);" 
-                        allowfullscreen="" 
-                        loading="lazy" 
+                        title="Mapa de Finca Victoria Garden en Torrevieja"
+                        src="https://maps.google.com/maps?q=Victoria+Garden+Torrevieja&t=&z=16&ie=UTF8&iwloc=&output=embed"
+                        width="100%" height="200"
+                        style="border:0; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);"
+                        allowfullscreen=""
+                        loading="lazy"
                         referrerpolicy="no-referrer-when-downgrade">
                     </iframe>
                 </div>
             </div>
         </div>
-        
+		
+		<div class="section-container" id="sec-alojamiento">
+            <img src="../recursos/fotos/foto6.jpeg" class="foto-real" alt="Alojamiento">
+            <div class="dynamic-section">
+                <h2>Alojamiento</h2>
+                <h3>Hotel Playas de Torrevieja</h3>
+                <p>Para que podáis disfrutar al máximo sin preocuparos por el coche, hemos contactado con este hotel para vuestra estancia. Al reservar por teléfono, comentad que venís a nuestra boda.</p>
+                <p class="hotel-direccion">C. del Cabo, S/N, 03188 Torrevieja</p>
+
+                <div class="hotel-actions">
+                    <a href="tel:+34966921711" class="btn-secundario btn-icon-inline">
+                        <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+                        </svg>
+                        966 92 17 11
+                    </a>
+                    <a href="https://maps.app.goo.gl/NqG3rmb7uzz5QkGN8" target="_blank" rel="noopener" class="btn-action">ABRIR EN MAPS</a>
+                </div>
+
+                <div class="mapa-insertado">
+                    <iframe
+                        class="mapa-oscuro"
+                        title="Mapa de Hotel Playas de Torrevieja"
+                        src="https://maps.google.com/maps?q=Hotel+Playas+de+Torrevieja,+Torrevieja&t=&z=16&ie=UTF8&iwloc=&output=embed"
+                        width="100%" height="200"
+                        style="border:0; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);"
+                        allowfullscreen=""
+                        loading="lazy"
+                        referrerpolicy="no-referrer-when-downgrade">
+                    </iframe>
+                </div>
+            </div>
+        </div>
+
         <div class="section-container" id="sec-cuestionario">
             <img src="../recursos/fotos/foto3.jpeg" class="foto-real" alt="Confirmación">
             <div class="dynamic-section">
@@ -507,41 +756,65 @@
                 <a href="https://docs.google.com/forms/d/e/1FAIpQLSfpXBEfxR94WtQaBAf2_7j6LHs19c3V35J_R2LHIJHamQQOkA/viewform?usp=dialog" class="btn-action" target="_blank" rel="noopener">RELLENAR CUESTIONARIO</a>
             </div>
         </div>
-        
+
         <div class="section-container" id="sec-regalo">
             <img src="../recursos/fotos/foto4.jpeg" class="foto-real" alt="Regalo">
             <div class="dynamic-section">
                 <h2>Detalle</h2>
-				<h3>Vuestra presencia es nuestro mejor regalo.</h3>
+                <h3>Vuestra presencia es nuestro mejor regalo.</h3>
                 <p style="margin-bottom: 5px;">Pero si además os apetece tener un detalle con nosotros, os lo agradecemos de corazón.</p>
-                
+
                 <div class="cuenta-block">
                     <p class="cuenta-titular">Cuenta Manuel</p>
                     <p id="iban-manuel" class="txt-iban">ES76 **** **** **** **** 4810</p>
-                    <button onclick="copiarIBAN(this, 'manuel')" class="btn-secundario" style="margin-top: 5px; padding: 8px 20px; font-size: 0.85rem;">COPIAR IBAN</button>
+                    <button type="button" onclick="copiarIBAN(this, 'manuel')" class="btn-secundario" style="margin-top: 5px; padding: 8px 20px; font-size: 0.85rem;">COPIAR IBAN</button>
                 </div>
 
                 <div class="cuenta-block">
                     <p class="cuenta-titular">Cuenta Gemma</p>
                     <p id="iban-gemma" class="txt-iban">ES51 **** **** **** **** 8027</p>
-                    <button onclick="copiarIBAN(this, 'gemma')" class="btn-secundario" style="margin-top: 5px; padding: 8px 20px; font-size: 0.85rem;">COPIAR IBAN</button>
+                    <button type="button" onclick="copiarIBAN(this, 'gemma')" class="btn-secundario" style="margin-top: 5px; padding: 8px 20px; font-size: 0.85rem;">COPIAR IBAN</button>
                 </div>
             </div>
         </div>
-        
+
         <div class="section-container" id="sec-musica">
             <img src="../recursos/fotos/foto1.jpeg" class="foto-real" alt="Música">
             <div class="dynamic-section">
                 <h2>¡Tú pones la música!</h2>
                 <h3>Queremos que la pista de baile eche humo.</h3>
-				<p>¡Únete a nuestra playlist y añade esas canciones que no pueden faltar en este día!</p>
+                <p>¡Únete a nuestra playlist y añade esas canciones que no pueden faltar en este día!</p>
                 <a class="btn-spotify" href="https://open.spotify.com/playlist/5U9WvTg9igE8aw6sJ8EPIz?si=mhTBUL5YT5i0HZyMs7lHIA&utm_source=copy-link&pt=e23a675017b4d774db26c3f19038c26e" target="_blank" rel="noopener">
-                        ABRIR PLAYLIST
+                    ABRIR PLAYLIST
                 </a>
-                <iframe style="border-radius:12px; border:0; margin-top: 5px" src="https://open.spotify.com/embed/playlist/5U9WvTg9igE8aw6sJ8EPIz?utm_source=generator&pt=e23a675017b4d774db26c3f19038c26e" width="100%" height="152" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                <iframe
+                    title="Playlist de Spotify para la boda de Gemma y Manuel"
+                    style="border-radius:12px; border:0; margin-top: 10px;"
+                    src="https://open.spotify.com/embed/playlist/5U9WvTg9igE8aw6sJ8EPIz?utm_source=generator&pt=e23a675017b4d774db26c3f19038c26e"
+                    width="100%" height="152"
+                    allowfullscreen=""
+                    allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                    loading="lazy">
+                </iframe>
             </div>
         </div>
-        
+		
+		<div class="section-container" id="sec-fotos">
+            <img src="../recursos/fotos/foto7.jpeg" class="foto-real" alt="Memory Dots - Galería de fotos">
+            <div class="dynamic-section">
+                <h2>Memory Dots</h2>
+                <h3>¡Comparte tus fotos del gran día!</h3>
+                <p>Queremos ver la boda a través de vuestros ojos. Accede a nuestra galería el día de la boda para subir vuestras mejores fotos y revivir cada momento juntos.</p>
+                <a href="https://torrecillas1990.github.io/boda/my-dots-pro/index.html" target="_blank" rel="noopener" class="btn-action btn-icon-inline">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="var(--color-oro)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                        <circle cx="12" cy="13" r="4"></circle>
+                    </svg>
+                    ABRIR GALERÍA
+                </a>
+            </div>
+        </div>
+
         <div class="section-container" id="sec-final">
             <div class="dynamic-section">
                 <h2 class="txt-destacado">Cuenta atrás</h2>
@@ -552,24 +825,32 @@
                     <div class="time-block"><span id="min">00</span><p>Min</p></div>
                     <div class="time-block"><span id="sec">00</span><p>Seg</p></div>
                 </div>
-                
-                <!-- Boton de anyadir a Google Calendar con horas exactas -->
-                <div style="margin-top: 5px;">
-                    <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=Boda+de+Gemma+y+Manuel&dates=20270424T180000/20270424T233000&ctz=Europe/Madrid&details=%C2%A1Acomp%C3%A1%C3%B1anos+en+nuestro+gran+d%C3%ADa!&location=Parroquia+Arciprestal+de+la+Inmaculada+Concepcion,+Torrevieja" 
-                       target="_blank" 
-                       rel="noopener" 
-					   class="btn-action"
-                       style="display: inline-flex; align-items: center; gap: 10px; padding: 12px 25px; font-size: 0.9rem; text-decoration: none;">
-                        
-                        <!-- Icono SVG minimalista (Calendario) -->
-                        <svg viewBox="0 0 24 24" width="18" height="18" stroke="var(--color-oro)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+
+                <div class="calendar-actions">
+                    <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=Boda+de+Gemma+y+Manuel&dates=20270424T180000/20270424T233000&ctz=Europe/Madrid&details=%C2%A1Acomp%C3%A1%C3%B1anos+en+nuestro+gran+d%C3%ADa!&location=Parroquia+Arciprestal+de+la+Inmaculada+Concepcion,+Torrevieja"
+                       target="_blank"
+                       rel="noopener"
+                       class="btn-action btn-calendar">
+                        <svg viewBox="0 0 24 24" width="14" height="14" stroke="var(--color-oro)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                             <line x1="16" y1="2" x2="16" y2="6"></line>
                             <line x1="8" y1="2" x2="8" y2="6"></line>
                             <line x1="3" y1="10" x2="21" y2="10"></line>
                         </svg>
-                        GUARDAR EN CALENDAR
+                        GOOGLE CALENDAR
                     </a>
+
+                    <button type="button" onclick="descargarICS()" class="btn-action btn-calendar btn-calendar-ics">
+                        <svg viewBox="0 0 24 24" width="14" height="14" stroke="var(--color-oro)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                            <line x1="16" y1="2" x2="16" y2="6"></line>
+                            <line x1="8" y1="2" x2="8" y2="6"></line>
+                            <line x1="3" y1="10" x2="21" y2="10"></line>
+                            <path d="M12 13v5"></path>
+                            <path d="M9.5 15.5L12 18l2.5-2.5"></path>
+                        </svg>
+                        APPLE / OUTLOOK
+                    </button>
                 </div>
             </div>
         </div>
@@ -578,129 +859,223 @@
     <script>
         const totalFrames = 78;
         const PRELOAD_COUNT = 8;
-        const frames = [];
+        const frames = Array.from({ length: totalFrames }, () => new Image());
+
         const bgContainer = document.getElementById('bg-sticky-container');
         const loader = document.getElementById('loader');
+        const loaderText = document.getElementById('loader-text');
         const progressFill = document.getElementById('progress-fill');
+        const entrarBtn = document.getElementById('entrar-btn');
         const miMusica = document.getElementById('miMusica');
+        const musicBtn = document.getElementById('music-btn');
+        const btnUp = document.getElementById('btn-up');
+        const sideMenu = document.getElementById('side-menu');
+        const menuOverlay = document.getElementById('menu-overlay');
+        const hamburgerBtn = document.getElementById('hamburger');
 
         let isHorizontal = window.innerWidth > window.innerHeight;
         let folder = isHorizontal ? '../recursos/frames_1' : '../recursos/frames_3';
         let cachedMaxScroll = 1;
+        let lastFrameIndex = -1;
+        let scrollTicking = false;
+        let experienceStarted = false;
+        let loaderFinished = false;
+        let loadGeneration = 0;
 
         function calcularMaxScroll() {
             setTimeout(() => {
                 cachedMaxScroll = document.documentElement.scrollHeight - window.innerHeight;
-                if (cachedMaxScroll <= 0) cachedMaxScroll = 1; 
+                if (cachedMaxScroll <= 0) cachedMaxScroll = 1;
             }, 100);
         }
 
         calcularMaxScroll();
-		
-		// Observador para activar animaciones al llegar al elemento
+
+        /* Animación de entrada de tarjetas y fotos */
         const observadorScroll = new IntersectionObserver((entradas, observador) => {
             entradas.forEach(entrada => {
                 if (entrada.isIntersecting) {
-                    // Anyade la clase que muestra el elemento
                     entrada.target.classList.add('visible');
-                    // Deja de observarlo para que la animacion solo ocurra la primera vez
-                    observador.unobserve(entrada.target); 
+                    observador.unobserve(entrada.target);
                 }
             });
         }, {
             rootMargin: '0px',
-            threshold: 0.15 // Se activa cuando el 15% de la tarjeta ya esta en pantalla
+            threshold: 0.15
         });
 
-        // Buscar todos los elementos a animar y ponerlos bajo observacion
         document.querySelectorAll('.dynamic-section, .foto-real').forEach(elemento => {
             observadorScroll.observe(elemento);
         });
-		
-		// Controlar la musica si el usuario sale de la web o minimiza
-        document.addEventListener("visibilitychange", () => {
-            const btnMusica = document.getElementById('music-btn');
-            
-            if (document.hidden) {
-                // La pestanya ya no esta visible: pausamos la musica siempre
-                miMusica.pause();
-            } else {
-                // El usuario ha vuelto a la pestanya
-                // Solo reanudamos si el boton indica que estaba activada
-                if (btnMusica.classList.contains('playing')) {
-                    miMusica.play().catch(err => {
-                        // Medida de seguridad: si el movil bloquea el autoplay al volver
-                        btnMusica.classList.remove('playing');
-                        console.warn("Auto-play bloqueado al volver a la pestaña", err);
-                    });
-                }
-            }
-        });
-		
-		// Observador para resaltar el menu segun la seccion actual
+
+        /* ScrollSpy estable incluso en secciones altas o móviles en horizontal */
         const menuLinks = document.querySelectorAll('.menu-link');
         const secciones = document.querySelectorAll('.section-container');
 
         const observadorMenu = new IntersectionObserver((entradas) => {
             entradas.forEach(entrada => {
                 if (entrada.isIntersecting) {
-                    // 1. Quitar la clase 'active' de todos los enlaces
                     menuLinks.forEach(link => link.classList.remove('active'));
-                    
-                    // 2. Buscar el ID de la seccion visible y anyadir 'active' a su enlace
                     const idVisible = entrada.target.getAttribute('id');
                     const linkCorrespondiente = document.querySelector(`.menu-link[href="#${idVisible}"]`);
-                    
                     if (linkCorrespondiente) {
                         linkCorrespondiente.classList.add('active');
                     }
                 }
             });
         }, {
-            // Se activa cuando al menos el 50% de la seccion esta en pantalla
-            threshold: 0.5 
+            rootMargin: '-40% 0px -40% 0px',
+            threshold: 0
         });
 
-        // Poner todas las secciones bajo observacion
         secciones.forEach(seccion => observadorMenu.observe(seccion));
-		
-        function preload() {
-            let loaded = 0;
-            let criticalLoaded = 0;
 
-            // 1. Recopilar todos los elementos pesados del DOM
-            const domImages = Array.from(document.querySelectorAll('.foto-real, #sec-intro .header-img'));
-            const iframes = Array.from(document.querySelectorAll('iframe'));
-            
-            // Total a cargar: 8 frames + las fotos + los iframes + 1 (el audio)
-            const TOTAL_CRITICAL = PRELOAD_COUNT + domImages.length + iframes.length + 1;
+        /* Gestión segura de audio */
+        function playMusic() {
+            const playPromise = miMusica.play();
+            if (playPromise !== undefined) {
+                playPromise.then(() => {
+                    musicBtn.classList.add('playing');
+                    musicBtn.setAttribute('aria-pressed', 'true');
+                    musicBtn.setAttribute('aria-label', 'Pausar música');
+                }).catch(err => {
+                    musicBtn.classList.remove('playing');
+                    musicBtn.setAttribute('aria-pressed', 'false');
+                    musicBtn.setAttribute('aria-label', 'Reproducir música');
+                    console.warn("Reproducción bloqueada por el navegador:", err);
+                });
+            } else {
+                musicBtn.classList.add('playing');
+                musicBtn.setAttribute('aria-pressed', 'true');
+                musicBtn.setAttribute('aria-label', 'Pausar música');
+            }
+        }
 
-            // Función centralizada para actualizar la barra
-            function updateProgress() {
-                criticalLoaded++;
-                let p = Math.floor((criticalLoaded / TOTAL_CRITICAL) * 100);
-                if (p > 100) p = 100; // Evitar que pase del 100%
-                
-                document.getElementById('loader-text').innerText = `CARGANDO NUESTRA HISTORIA... ${p}%`;
-                progressFill.style.width = `${p}%`;
-                
-                if (criticalLoaded === 1) renderFrame();
-                
-                if (criticalLoaded >= TOTAL_CRITICAL) {
-                    document.getElementById('loader-text').innerText = "¡LISTO!";
-                    document.getElementById('entrar-btn').style.display = 'block';
+        function pauseMusic() {
+            miMusica.pause();
+            musicBtn.classList.remove('playing');
+            musicBtn.setAttribute('aria-pressed', 'false');
+            musicBtn.setAttribute('aria-label', 'Reproducir música');
+        }
+
+        function toggleMusic() {
+            if (miMusica.paused) {
+                playMusic();
+            } else {
+                pauseMusic();
+            }
+        }
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) {
+                miMusica.pause();
+            } else if (musicBtn.classList.contains('playing')) {
+                playMusic();
+            }
+        });
+
+        /* Frame actual y render optimizado */
+        function getCurrentFrameIndex() {
+            const scrollTop = Math.max(0, window.pageYOffset || document.documentElement.scrollTop);
+            const scrollFraction = scrollTop / cachedMaxScroll;
+            return Math.min(totalFrames - 1, Math.max(0, Math.floor(scrollFraction * totalFrames)));
+        }
+
+        function renderFrame(force = false) {
+            const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+            if (scrollTop < 0) return;
+
+            const scrollFraction = scrollTop / cachedMaxScroll;
+            const frameIndex = Math.min(totalFrames - 1, Math.max(0, Math.floor(scrollFraction * totalFrames)));
+
+            if (force || frameIndex !== lastFrameIndex) {
+                const img = frames[frameIndex];
+                if (img && img.complete && img.naturalWidth > 0) {
+                    bgContainer.style.backgroundImage = `url('${img.src}')`;
+                    lastFrameIndex = frameIndex;
                 }
             }
 
-            // 2. Precargar el Audio
-            if (miMusica.readyState >= 3) {
-                updateProgress();
+            if (scrollFraction > 0.5) {
+                btnUp.classList.add('show');
             } else {
-                miMusica.addEventListener('canplaythrough', updateProgress, { once: true });
-                miMusica.addEventListener('error', updateProgress, { once: true });
+                btnUp.classList.remove('show');
+            }
+        }
+
+        /* Carga en segundo plano por lotes para no saturar 4G */
+        function loadFrameBatches(indices, targetFolder, gen) {
+            let pos = 0;
+            const BATCH_SIZE = 4;
+
+            function nextBatch() {
+                if (gen !== loadGeneration) return;
+                const slice = indices.slice(pos, pos + BATCH_SIZE);
+                if (slice.length === 0) {
+                    calcularMaxScroll();
+                    return;
+                }
+                pos += BATCH_SIZE;
+                let done = 0;
+
+                slice.forEach(frameIdx => {
+                    const img = frames[frameIdx];
+                    const num = String(frameIdx + 1).padStart(3, '0');
+
+                    const finish = () => {
+                        if (gen !== loadGeneration) return;
+                        if (frameIdx === getCurrentFrameIndex()) {
+                            renderFrame(true);
+                        }
+                        done++;
+                        if (done === slice.length) nextBatch();
+                    };
+
+                    img.onload = finish;
+                    img.onerror = finish;
+                    img.src = `${targetFolder}/scene00${num}.jpg`;
+                });
             }
 
-            // 3. Precargar las Imágenes del HTML
+            nextBatch();
+        }
+
+        /* Precarga por fases (sin bloquear iOS por el audio ni los iframes) */
+        function preload() {
+            let criticalLoaded = 0;
+            const domImages = Array.from(document.querySelectorAll('.foto-real, #sec-intro .header-img'));
+            const TOTAL_CRITICAL = PRELOAD_COUNT + domImages.length;
+
+            function finishLoader() {
+                if (loaderFinished) return;
+                loaderFinished = true;
+
+                progressFill.style.width = '100%';
+                loaderText.innerText = "¡LISTO!";
+                entrarBtn.style.display = 'block';
+                renderFrame(true);
+
+                /* Lanza los frames restantes (9..78) en lotes de 4 */
+                const restIndices = [];
+                for (let i = PRELOAD_COUNT; i < totalFrames; i++) {
+                    restIndices.push(i);
+                }
+                loadFrameBatches(restIndices, folder, loadGeneration);
+            }
+
+            function updateProgress() {
+                if (loaderFinished) return;
+                criticalLoaded++;
+                const p = Math.min(100, Math.floor((criticalLoaded / TOTAL_CRITICAL) * 100));
+                loaderText.innerText = `CARGANDO NUESTRA HISTORIA... ${p}%`;
+                progressFill.style.width = `${p}%`;
+
+                if (criticalLoaded >= TOTAL_CRITICAL) {
+                    finishLoader();
+                }
+            }
+
+            /* Fase 1A: imágenes del DOM */
             domImages.forEach(img => {
                 if (img.complete) {
                     updateProgress();
@@ -710,173 +1085,212 @@
                 }
             });
 
-            // 4. Precargar Mapas y Spotify
-            iframes.forEach(iframe => {
-                iframe.removeAttribute('loading'); // Quita el lazy load para obligarlo a cargar ya
-                iframe.addEventListener('load', updateProgress, { once: true });
-                iframe.addEventListener('error', updateProgress, { once: true });
-            });
+            /* Fase 1B: solo los primeros 8 frames */
+            for (let i = 0; i < PRELOAD_COUNT; i++) {
+                const img = frames[i];
+                const idx = String(i + 1).padStart(3, '0');
 
-            // 5. Precargar los frames del fondo animado
-            for (let i = 1; i <= totalFrames; i++) {
-                const img = new Image();
-                const idx = String(i).padStart(3, '0');
-                
                 img.onload = () => {
-                    loaded++;
-                    if (i <= PRELOAD_COUNT) updateProgress();
-                    if (loaded === totalFrames) calcularMaxScroll();
+                    if (i === 0) renderFrame(true);
+                    updateProgress();
                 };
-                
-                img.onerror = () => {
-                    loaded++;
-                    if (i <= PRELOAD_COUNT) updateProgress(); // Si un frame falla, que la barra siga
-                };
-                
+                img.onerror = updateProgress;
                 img.src = `${folder}/scene00${idx}.jpg`;
-                frames.push(img);
             }
 
-            // FALLBACK DE SEGURIDAD
-            // Si tras 8 segundos algo se ha quedado colgado (ej. Spotify bloqueado), fuerza la entrada
-            setTimeout(() => {
-                if (criticalLoaded < TOTAL_CRITICAL) {
-                    criticalLoaded = TOTAL_CRITICAL - 1; 
-                    updateProgress(); // Fuerza el 100%
-                }
-            }, 8000);
+            /* Fallback de seguridad (6s) */
+            setTimeout(finishLoader, 6000);
         }
 
         function startExperience() {
+            if (experienceStarted) return;
+            experienceStarted = true;
+
+            loader.style.pointerEvents = 'none';
             loader.style.opacity = '0';
-            setTimeout(() => loader.style.display = 'none', 800);
-            
+            setTimeout(() => { loader.style.display = 'none'; }, 800);
+
             calcularMaxScroll();
-            renderFrame();
-			toggleMusic();
+            renderFrame(true);
+            playMusic();
         }
 
-        function renderFrame() {
-            const scrollTop = window.pageYOffset;
-            if (scrollTop < 0) return; 
-
-            const scrollFraction = scrollTop / cachedMaxScroll;
-            const frameIndex = Math.min(totalFrames - 1, Math.max(0, Math.floor(scrollFraction * totalFrames)));
-            
-            if(frames[frameIndex] && frames[frameIndex].complete) {
-                bgContainer.style.backgroundImage = `url('${frames[frameIndex].src}')`;
-            }
-
-            // Mostrar u ocultar el boton de "Volver Arriba"
-            const btnUp = document.getElementById('btn-up');
-            if (scrollFraction > 0.5) { // Aparece al pasar la mitad de la pagina
-                btnUp.classList.add('show');
-            } else {
-                btnUp.classList.remove('show');
-            }
-        }
-
+        /* Copiar IBAN resistente a doble clic y webviews (WhatsApp) */
         const encodedManuel = "RVM3NiAzMDA1IDAwODAgMjYyMyA2OTExIDQ4MTA=";
         const encodedGemma = "RVM1MSAwMDgxIDA2MjggODgwMCAwNjE1IDgwMjc=";
-		
+        const ibanTimers = new WeakMap();
+
+        function fallbackCopyText(text) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.setAttribute('readonly', '');
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            let copiado = false;
+            try {
+                copiado = document.execCommand('copy');
+            } catch (e) {
+                copiado = false;
+            }
+            document.body.removeChild(textarea);
+            return copiado;
+        }
+
         function copiarIBAN(btn, propietario) {
             const esManuel = propietario === 'manuel';
             const encodedText = esManuel ? encodedManuel : encodedGemma;
             const displayId = esManuel ? 'iban-manuel' : 'iban-gemma';
             const mask = esManuel ? "ES76 **** **** **** **** 4810" : "ES51 **** **** **** **** 8027";
-            
             const text = atob(encodedText);
-            navigator.clipboard.writeText(text).then(() => {
-                const display = document.getElementById(displayId);
-                display.innerText = text;
-                
-                const originalText = btn.innerText;
-                btn.innerText = "¡COPIADO!";
-                btn.classList.add('btn-success');
-                
-                setTimeout(() => {
-                    btn.innerText = originalText;
+            const display = document.getElementById(displayId);
+
+            display.innerText = text;
+
+            const confirmarEstado = (copiado) => {
+                if (ibanTimers.has(btn)) {
+                    clearTimeout(ibanTimers.get(btn));
+                }
+
+                btn.innerText = copiado ? "¡COPIADO!" : "IBAN VISIBLE";
+                btn.classList.toggle('btn-success', copiado);
+
+                const timerId = setTimeout(() => {
+                    btn.innerText = "COPIAR IBAN";
                     btn.classList.remove('btn-success');
                     display.innerText = mask;
-                }, 3000);
-            }).catch(err => {
-                console.error("Error al copiar al portapapeles: ", err);
-            });
+                    ibanTimers.delete(btn);
+                }, 10000);
+
+                ibanTimers.set(btn, timerId);
+            };
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text)
+                    .then(() => confirmarEstado(true))
+                    .catch(() => confirmarEstado(fallbackCopyText(text)));
+            } else {
+                confirmarEstado(fallbackCopyText(text));
+            }
+        }
+		
+		/* Descarga de evento .ics para iPhone (Apple Calendar) y Outlook */
+        function descargarICS() {
+            const ahora = new Date();
+            const dtstamp = ahora.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+
+            const icsLines = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//Gemma y Manuel//Boda 2027//ES',
+                'CALSCALE:GREGORIAN',
+                'METHOD:PUBLISH',
+                'BEGIN:VEVENT',
+                'UID:boda-gemma-manuel-20270424@torrecillas1990.github.io',
+                `DTSTAMP:${dtstamp}`,
+                'DTSTART:20270424T160000Z',
+                'DTEND:20270424T213000Z',
+                'SUMMARY:Boda de Gemma y Manuel',
+                'DESCRIPTION:¡Acompáñanos en nuestro gran día!',
+                'LOCATION:Parroquia Arciprestal de la Inmaculada Concepción\\, Torrevieja',
+                'BEGIN:VALARM',
+                'TRIGGER:-P1D',
+                'ACTION:DISPLAY',
+                'DESCRIPTION:¡Mañana es la boda de Gemma y Manuel!',
+                'END:VALARM',
+                'END:VEVENT',
+                'END:VCALENDAR'
+            ];
+
+            const icsContent = icsLines.join('\r\n');
+            const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'boda-gemma-manuel.ics';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            /* Retardo necesario en iOS Safari para que no cancele la descarga */
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
         }
 
+        /* Scroll optimizado con requestAnimationFrame sin apilamiento */
         window.addEventListener('scroll', () => {
-            requestAnimationFrame(renderFrame);
+            if (!scrollTicking) {
+                scrollTicking = true;
+                requestAnimationFrame(() => {
+                    renderFrame();
+                    scrollTicking = false;
+                });
+            }
         }, { passive: true });
 
+        /* Cambio de orientación con repintado inmediato del frame visible */
         let lastWidth = window.innerWidth;
         window.addEventListener('resize', () => {
-            if(window.innerWidth !== lastWidth) {
+            if (window.innerWidth !== lastWidth) {
+                lastWidth = window.innerWidth;
                 const currentOrient = window.innerWidth > window.innerHeight;
-                if(currentOrient !== isHorizontal) {
+                if (currentOrient !== isHorizontal) {
                     isHorizontal = currentOrient;
                     folder = isHorizontal ? '../recursos/frames_1' : '../recursos/frames_3';
-                    
-                    frames.forEach((img, index) => {
-                        const idx = String(index + 1).padStart(3, '0');
-                        img.src = `${folder}/scene00${idx}.jpg`;
-                    });
-                    
+                    loadGeneration++;
+                    lastFrameIndex = -1;
                     calcularMaxScroll();
-                    renderFrame(); 
+
+                    const activeIdx = getCurrentFrameIndex();
+                    const orderedIndices = [activeIdx];
+                    for (let i = 0; i < totalFrames; i++) {
+                        if (i !== activeIdx) orderedIndices.push(i);
+                    }
+                    loadFrameBatches(orderedIndices, folder, loadGeneration);
                 }
-                lastWidth = window.innerWidth;
             }
         });
 
-        function toggleMenu() {
-            const menu = document.getElementById('side-menu');
-            const overlay = document.getElementById('menu-overlay');
-            const isOpen = menu.classList.toggle('open');
-            overlay.style.display = isOpen ? 'block' : 'none';
+        /* Menú lateral */
+        function toggleMenu(forceState) {
+            const isOpen = typeof forceState === 'boolean'
+                ? sideMenu.classList.toggle('open', forceState)
+                : sideMenu.classList.toggle('open');
+            menuOverlay.style.display = isOpen ? 'block' : 'none';
+            hamburgerBtn.setAttribute('aria-expanded', String(isOpen));
         }
 
-        document.getElementById('menu-overlay').addEventListener('click', toggleMenu);
-
-        document.querySelectorAll('[role="button"]').forEach(btn => {
-            btn.addEventListener('keypress', function(e) {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    this.click();
-                }
-            });
+        menuOverlay.addEventListener('click', () => toggleMenu(false));
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && sideMenu.classList.contains('open')) {
+                toggleMenu(false);
+            }
         });
 
-        function toggleMusic() {
-            if (miMusica.paused) {
-                miMusica.play();
-                document.getElementById('music-btn').classList.add('playing');
-            } else {
-                miMusica.pause();
-                document.getElementById('music-btn').classList.remove('playing');
-            }
-        }
+        /* Cuenta atrás sincronizada con Google Calendar (24/04/2027 18:00 CEST) */
+        const target = new Date("2027-04-24T18:00:00+02:00").getTime();
+        let countdownInterval = null;
 
-        const target = new Date("April 24, 2027 00:00:00").getTime();
-        
-        // Guardamos el temporizador en una variable para poder detenerlo luego
-        const countdownInterval = setInterval(() => {
-            const now = new Date().getTime();
+        function updateCountdown() {
+            const now = Date.now();
             const diff = target - now;
-            
-            // Si la fecha ya ha pasado o es el mismo dia
+
             if (diff <= 0) {
-                clearInterval(countdownInterval); // Detiene el calculo por segundo
-                // Reemplazamos los numeros por un mensaje con la tipografia destacada
+                if (countdownInterval) clearInterval(countdownInterval);
                 const container = document.querySelector('.countdown-container');
                 container.innerHTML = '<div style="font-family: \'Great Vibes\', cursive; font-size: 2.8rem; color: var(--color-oro); margin-top: 10px; text-shadow: 2px 2px 4px rgba(0,0,0,0.8);">¡Llegó el gran día!</div>';
                 return;
             }
-            
+
             document.getElementById('days').innerText = String(Math.floor(diff / (1000 * 60 * 60 * 24))).padStart(2, '0');
             document.getElementById('hours').innerText = String(Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60))).padStart(2, '0');
             document.getElementById('min').innerText = String(Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))).padStart(2, '0');
             document.getElementById('sec').innerText = String(Math.floor((diff % (1000 * 60)) / 1000)).padStart(2, '0');
-        }, 1000);
+        }
+
+        updateCountdown();
+        countdownInterval = setInterval(updateCountdown, 1000);
 
         preload();
     </script>
