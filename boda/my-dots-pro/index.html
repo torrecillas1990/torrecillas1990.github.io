@@ -1811,7 +1811,7 @@
             lbDownloadBtn.disabled = true;
 
             try {
-                const res = await fetch(photo.url, { mode: 'cors' });
+                const res = await fetch(photo.url, { mode: 'cors', cache: 'reload' });
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 const blob = await res.blob();
                 const ext = getExtFromMime(blob.type);
@@ -1841,7 +1841,7 @@
             if (!photo || !navigator.share) return;
 
             try {
-                const res = await fetch(photo.url, { mode: 'cors' });
+                const res = await fetch(photo.url, { mode: 'cors', cache: 'reload' });
                 const blob = await res.blob();
                 const ext = getExtFromMime(blob.type);
                 const file = new File([blob], `recuerdo-boda.${ext}`, { type: blob.type || 'image/jpeg' });
