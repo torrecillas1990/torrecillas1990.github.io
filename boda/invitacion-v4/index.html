@@ -599,6 +599,10 @@
                 flex-wrap: wrap;
             }
         }
+		
+		[hidden] {
+            display: none !important;
+        }
     </style>
 </head>
 <body>
@@ -626,7 +630,7 @@
         <a href="#sec-intro" onclick="toggleMenu(false)" class="menu-link">Inicio</a>
         <a href="#sec-ceremonia" onclick="toggleMenu(false)" class="menu-link">La Ceremonia</a>
         <a href="#sec-celebracion" onclick="toggleMenu(false)" class="menu-link">La Celebración</a>
-        <a href="#sec-alojamiento" onclick="toggleMenu(false)" class="menu-link">Alojamiento</a>
+        <a href="#sec-alojamiento" onclick="toggleMenu(false)" class="menu-link" hidden>Alojamiento</a> <!-- ESTA OCULTO DE MANERA TEMPORAL - QUITAR HIDDEN!-->
         <a href="#sec-cuestionario" onclick="toggleMenu(false)" class="menu-link">Confirmación</a>
         <a href="#sec-regalo" onclick="toggleMenu(false)" class="menu-link">Detalle</a>
         <a href="#sec-musica" onclick="toggleMenu(false)" class="menu-link">Temazos</a>
@@ -716,7 +720,7 @@
             </div>
         </div>
 		
-		<div class="section-container" id="sec-alojamiento">
+		<div class="section-container" id="sec-alojamiento" hidden> <!-- ESTA OCULTO DE MANERA TEMPORAL - QUITAR HIDDEN!-->
             <img src="../recursos/fotos/foto6.jpeg" class="foto-real" alt="Alojamiento">
             <div class="dynamic-section">
                 <h2>Alojamiento</h2>
@@ -998,7 +1002,7 @@
                 }
             }
 
-            if (scrollFraction > 0.5) {
+            if (scrollFraction > 0.1) {
                 btnUp.classList.add('show');
             } else {
                 btnUp.classList.remove('show');
