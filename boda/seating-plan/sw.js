@@ -1,4 +1,4 @@
-const CACHE_NAME = 'seating-plan-v1';
+const CACHE_NAME = 'seating-plan-v2';
 
 // Si tu archivo principal no se llama index.html, cambia './index.html' por su nombre exacto
 const PRECACHE_URLS = [
@@ -6,7 +6,8 @@ const PRECACHE_URLS = [
     './index.html',
     './manifest.json',
     'https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
 ];
 
 self.addEventListener('install', (event) => {

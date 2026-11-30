@@ -12,6 +12,7 @@
     <!-- Librerías -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <link rel="icon" type="image/x-icon" href="../recursos/favicon_2.ico">
 	<link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" sizes="180x180" href="../recursos/icon-180.png">
@@ -4044,13 +4045,17 @@
 
         <!-- PIE FIJO: Salidas para entrega -->
         <div class="sidebar-footer">
-            <button class="btn btn-secondary" onclick="abrirVistaImprimible()" title="Abrir tarjetas por mesa y protocolo alfabético A-Z para imprimir o guardar como PDF">
+            <button class="btn btn-secondary" style="grid-column: 1 / -1;" onclick="abrirVistaImprimible()" title="Abrir tarjetas por mesa y protocolo alfabético A-Z para imprimir o guardar como PDF">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                Listado sala
+                Listado sala / Protocolo
             </button>
             <button class="btn btn-primary" onclick="exportarImagen()" title="Exportar imagen PNG de alta resolución">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                 Plano PNG
+            </button>
+            <button class="btn btn-primary" onclick="exportarPlanoPDF()" title="Exportar plano en documento PDF (A4 con orientación automática)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                Plano PDF
             </button>
         </div>
     </aside>
@@ -10496,8 +10501,8 @@
             };
         }
 
-        // ==================== EXPORTAR A PNG ====================
-        function exportarImagen() {
+        // ==================== EXPORTAR A PNG Y PDF ====================
+        function generarCapturaPlano() {
             ocultarTooltip();
             limpiarGuiasActivas();
             limpiarResaltadoMesaDestino();
@@ -10609,7 +10614,7 @@
                 originY: 'top'
             });
 
-            // 3. Leyenda superior izquierda (Manuel, Gemma, Infantil y Alergia)
+            // 3. Leyenda superior izquierda
             const itemsLeyenda = [
                 { label: obtenerNombreNovio(), color: '#2563eb' },
                 { label: obtenerNombreNovia(), color: '#db2777' },
@@ -10677,7 +10682,7 @@
                 originY: 'top'
             });
 
-            // 4. Pie inferior izquierdo (fecha de exportación + escala) y barra gráfica derecha
+            // 4. Pie inferior izquierdo y barra gráfica de escala
             const anchoBase = Math.max(
                 maxX - minX,
                 anchoLeyenda + tempRect.width + 96,
@@ -10686,7 +10691,6 @@
             const pieExportacion = crearPieExportacionPNG(fuenteUI);
             const barraEscala = crearBarraEscalaPNG(anchoBase, fuenteUI);
 
-            // Ajusta ancho y alto del encuadre para evitar cualquier solapamiento en cabecera o pie
             const anchoMinimoNecesario = Math.max(
                 anchoBase,
                 pieExportacion.ancho + barraEscala.ancho + 96
@@ -10746,39 +10750,94 @@
             temporales.push(leyendaGroup, badgeGroup, pieExportacion.grupo, barraEscala.grupo);
 
             canvas.add(...temporales);
-			const filtroPrevioPNG = filtroVisualActivo;
-			if (filtroPrevioPNG) {
-				filtroVisualActivo = null;
-				aplicarFiltroVisualEnCanvas();
-			}
+            const filtroPrevio = filtroVisualActivo;
+            if (filtroPrevio) {
+                filtroVisualActivo = null;
+                aplicarFiltroVisualEnCanvas();
+            }
             canvas.backgroundColor = '#ffffff';
             canvas.renderAll();
+
+            const ancho = maxX - minX;
+            const alto = maxY - minY;
+            // Limita el lado máximo a 4096 px para evitar fallos de memoria en navegadores móviles
+            const maxLado = Math.max(ancho, alto);
+            const multiplier = (maxLado * 2) > 4096 ? Math.max(1, 4096 / maxLado) : 2;
 
             const dataURL = canvas.toDataURL({
                 format: 'png',
                 quality: 1,
-                multiplier: 2,
+                multiplier,
                 left: minX,
                 top: minY,
-                width: (maxX - minX),
-                height: (maxY - minY)
+                width: ancho,
+                height: alto
             });
 
             temporales.forEach(t => canvas.remove(t));
             canvas.backgroundColor = null;
             canvas.setViewportTransform(vptOriginal);
-            if (filtroPrevioPNG) {
-				filtroVisualActivo = filtroPrevioPNG;
-				aplicarFiltroVisualEnCanvas();
+            if (filtroPrevio) {
+                filtroVisualActivo = filtroPrevio;
+                aplicarFiltroVisualEnCanvas();
             }
             canvas.getObjects().forEach(obj => obj.setCoords());
             canvas.renderAll();
 
+            return { dataURL, ancho, alto };
+        }
+
+        function exportarImagen() {
+            const { dataURL } = generarCapturaPlano();
             const enlace = document.createElement('a');
             enlace.href = dataURL;
             enlace.download = generarNombreArchivo('plano', 'png', 'plano_salon');
             enlace.click();
             mostrarToast("Imagen PNG generada.");
+        }
+
+        function exportarPlanoPDF() {
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                mostrarToast("No se pudo cargar la librería PDF. Comprueba tu conexión.", true);
+                return;
+            }
+
+            try {
+                const { dataURL, ancho, alto } = generarCapturaPlano();
+                const { jsPDF } = window.jspdf;
+                const orientacion = ancho >= alto ? 'landscape' : 'portrait';
+
+                const pdf = new jsPDF({
+                    orientation: orientacion,
+                    unit: 'mm',
+                    format: 'a4',
+                    compress: true
+                });
+
+                pdf.setProperties({
+                    title: tituloEvento || 'Seating Plan',
+                    subject: notaEvento || 'Plano de distribución de mesas'
+                });
+
+                const pageW = pdf.internal.pageSize.getWidth();
+                const pageH = pdf.internal.pageSize.getHeight();
+                const margenMM = 8;
+                const dispW = pageW - (margenMM * 2);
+                const dispH = pageH - (margenMM * 2);
+
+                const escala = Math.min(dispW / ancho, dispH / alto);
+                const imgW = ancho * escala;
+                const imgH = alto * escala;
+                const posX = (pageW - imgW) / 2;
+                const posY = (pageH - imgH) / 2;
+
+                pdf.addImage(dataURL, 'PNG', posX, posY, imgW, imgH, undefined, 'FAST');
+                pdf.save(generarNombreArchivo('plano', 'pdf', 'plano_salon'));
+                mostrarToast(`Plano PDF generado (A4 ${orientacion === 'landscape' ? 'horizontal' : 'vertical'}).`);
+            } catch (err) {
+                console.error("Error al exportar PDF:", err);
+                mostrarToast("Error al generar el archivo PDF.", true);
+            }
         }
 
         // ==================== AUTO-ASIGNACIÓN ====================
