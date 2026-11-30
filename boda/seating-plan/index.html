@@ -2079,6 +2079,85 @@
             border-top: 1px solid var(--border-subtle);
         }
 		
+		.scale-ref-box {
+            background-color: #f8fafc;
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .scale-ref-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .scale-ref-title {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+        }
+
+        .scale-ref-select {
+            width: auto;
+            padding: 3px 8px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .scale-ruler-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .scale-ruler-bar {
+            position: relative;
+            height: 8px;
+            border-bottom: 2px solid var(--accent-brand);
+            border-left: 2px solid var(--accent-brand);
+            border-right: 2px solid var(--accent-brand);
+            flex-shrink: 0;
+            transition: width 0.16s ease;
+        }
+
+        .scale-ruler-bar::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            bottom: 0;
+            width: 1.5px;
+            height: 5px;
+            background-color: var(--accent-brand);
+            transform: translateX(-50%);
+        }
+
+        .scale-ruler-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text-primary);
+            white-space: nowrap;
+        }
+
+        .scale-ref-meta {
+            font-size: 11.5px;
+            color: var(--text-secondary);
+            line-height: 1.4;
+        }
+
+        .scale-ref-meta strong {
+            color: var(--text-primary);
+        }
+		
 		.modal-seats-list {
             display: flex;
             flex-direction: column;
@@ -2463,6 +2542,7 @@
             padding-bottom: 18px;
             border-bottom: 2px solid #0f172a;
             margin-bottom: 22px;
+			flex-wrap: wrap;
         }
 		
 		.print-event-kicker {
@@ -2515,6 +2595,93 @@
             letter-spacing: 0.05em;
             color: #64748b;
             font-weight: 600;
+        }
+		
+		/* Desglose visual por bando en cabecera imprimible */
+        .print-band-summary {
+            flex: 1 0 100%;
+            width: 100%;
+            padding-top: 12px;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .print-band-bar {
+            width: 100%;
+            height: 7px;
+            border-radius: 999px;
+            background-color: #f1f5f9;
+            overflow: hidden;
+            display: flex;
+            gap: 2px;
+        }
+
+        .print-band-seg {
+            height: 100%;
+            min-width: 4px;
+            border-radius: 999px;
+        }
+
+        .print-band-pills {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .print-band-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            border: 1px solid #e2e8f0;
+            background-color: #f8fafc;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #334155;
+        }
+
+        .print-band-pill.is-novio {
+            background-color: #eff6ff;
+            border-color: #bfdbfe;
+            color: #1e40af;
+        }
+
+        .print-band-pill.is-novia {
+            background-color: #fdf2f8;
+            border-color: #fbcfe8;
+            color: #9d174d;
+        }
+
+        .print-band-pill.is-infantil {
+            background-color: #fefce8;
+            border-color: #fde047;
+            color: #854d0e;
+        }
+
+        .print-band-pill.is-general {
+            background-color: #f1f5f9;
+            border-color: #cbd5e1;
+            color: #334155;
+        }
+
+        .print-band-pill.is-zero {
+            opacity: 0.48;
+        }
+
+        .print-band-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .print-band-pct {
+            font-weight: 500;
+            opacity: 0.78;
         }
 
         /* Caja resumen cocina */
@@ -2944,6 +3111,21 @@
             .print-toolbar, .mobile-backdrop, .mobile-selection-bar {
                 display: none !important;
             }
+			
+			.print-kitchen-box,
+            .print-kitchen-pill,
+            .print-kitchen-pill-qty,
+            .print-band-bar,
+            .print-band-seg,
+            .print-band-pill,
+            .print-band-dot,
+            .print-card,
+            .print-unassigned,
+            .protocol-letter-badge,
+            .protocol-table {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
         }
 
         /* ==================== TOAST DE NOTIFICACIONES ==================== */
@@ -3010,6 +3192,8 @@
             align-items: flex-start;
             gap: 7px;
             max-width: min(100%, 340px);
+            max-height: 82px;
+            overflow-y: auto;
             background: rgba(15, 23, 42, 0.95);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
@@ -3022,9 +3206,21 @@
             box-shadow: var(--shadow-modal);
             pointer-events: auto;
         }
+		
+		.mobile-selection-allergy.visible {
+			 display: inline-flex;
+		 }
 
-        .mobile-selection-allergy.visible {
-            display: inline-flex;
+        .mobile-allergy-detail {
+            display: none;
+            margin-top: 2px;
+            font-size: 11px;
+            color: #cbd5e1;
+            line-height: 1.3;
+        }
+
+        .mobile-allergy-detail.visible {
+            display: block;
         }
 
         .mobile-allergy-dot {
@@ -3478,7 +3674,19 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="9" width="20" height="6" rx="1.5"/></svg>
                         Pared
                     </button>
-                    <button type="button" class="venue-chip" onclick="agregarElementoSalonPreset('personalizado')">
+                    <button type="button" class="venue-chip" onclick="agregarElementoSalonPreset('columna')">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+                        Columna
+                    </button>
+                    <button type="button" class="venue-chip" onclick="agregarElementoSalonPreset('puerta')">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/><path d="M3 21h18"/><circle cx="15" cy="12" r="1" fill="currentColor"/></svg>
+                        Puerta
+                    </button>
+                    <button type="button" class="venue-chip" onclick="agregarElementoSalonPreset('ventanal')">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+                        Ventanal
+                    </button>
+                    <button type="button" class="venue-chip" style="grid-column: 1 / -1; justify-content: center;" onclick="agregarElementoSalonPreset('personalizado')">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="4 3"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
                         Otro bloque
                     </button>
@@ -3742,8 +3950,11 @@
                 <div id="mobileSelectionAllergy" class="mobile-selection-allergy" role="status">
                     <span class="mobile-allergy-dot"></span>
                     <span class="mobile-allergy-content">
-                        <strong class="mobile-allergy-tag">Menú / Alergia:</strong>
-                        <span id="mobileSelectionAllergyText"></span>
+                        <div>
+                            <strong id="mobileSelectionAllergyTag" class="mobile-allergy-tag">Menú / Alergia:</strong>
+                            <span id="mobileSelectionAllergyText"></span>
+                        </div>
+                        <div id="mobileSelectionAllergyDetail" class="mobile-allergy-detail"></div>
                     </span>
                 </div>
                 <div class="mobile-selection-pill">
@@ -4047,6 +4258,8 @@
         let listaInvitadosDerecho = [];
 		let invitadoArrastradoDesdeDerecho = null;
 		let estadoPrevioPaneles = null;
+		const SCALE_STORAGE_KEY = 'seating_plan_boda_scale_px_m_v1';
+        let escalaPxPorMetro = 75; // 75 px = 1 m (mesa redonda de 134 px ≈ 1,79 m)
 
         const CHIPS_ALERGIAS = [
             'Celíaco',
@@ -4064,7 +4277,16 @@
             indigo:  { nombre: 'Índigo (Música)', fill: '#eef2ff', stroke: '#6366f1', text: '#3730a3' },
             amber:   { nombre: 'Ámbar (Pista / Barra)', fill: '#fffbeb', stroke: '#d97706', text: '#92400e' },
             emerald: { nombre: 'Esmeralda (Acceso)', fill: '#ecfdf5', stroke: '#10b981', text: '#065f46' },
-            rose:    { nombre: 'Rosa (Photocall / Dulce)', fill: '#fff1f2', stroke: '#f43f5e', text: '#9f1239' }
+            rose:    { nombre: 'Rosa (Photocall / Dulce)', fill: '#fff1f2', stroke: '#f43f5e', text: '#9f1239' },
+			solido:  { nombre: 'Antracita relleno (Columna)', fill: '#475569', stroke: '#1e293b', text: '#ffffff' },
+            puerta:  { nombre: 'Madera / Apertura (Puerta)',  fill: '#fef3c7', stroke: '#b45309', text: '#78350f' },
+            cristal: { nombre: 'Cristal azul (Ventanal)',     fill: '#e0f2fe', stroke: '#0284c7', text: '#0369a1' }
+        };
+		
+		const GROSORES_BORDE_SALON = {
+            fino:   { nombre: 'Fino (1.5 px)',  px: 1.5 },
+            medio:  { nombre: 'Medio (2.5 px)', px: 2.5 },
+            grueso: { nombre: 'Grueso (5 px)',  px: 5 }
         };
 
         const PRESETS_SALON = {
@@ -4080,6 +4302,7 @@
                 alto: 800,
                 tema: 'slate',
                 tipoBorde: 'continuo',
+                grosorBorde: 'grueso',
                 fondoTransparente: true,
                 enviarAlFondo: true
             },
@@ -4090,7 +4313,38 @@
                 alto: 14,
                 tema: 'slate',
                 tipoBorde: 'continuo',
+                grosorBorde: 'fino',
                 fondoTransparente: true
+            },
+			columna:       {
+                etiqueta: '',
+                nombreToast: 'Columna',
+                ancho: 44,
+                alto: 44,
+                tema: 'solido',
+                tipoBorde: 'continuo',
+                grosorBorde: 'medio',
+                fondoTransparente: false
+            },
+            puerta:        {
+                etiqueta: '',
+                nombreToast: 'Puerta',
+                ancho: 90,
+                alto: 14,
+                tema: 'puerta',
+                tipoBorde: 'continuo',
+                grosorBorde: 'medio',
+                fondoTransparente: false
+            },
+            ventanal:      {
+                etiqueta: '',
+                nombreToast: 'Ventanal',
+                ancho: 180,
+                alto: 14,
+                tema: 'cristal',
+                tipoBorde: 'continuo',
+                grosorBorde: 'fino',
+                fondoTransparente: false
             },
             personalizado: { etiqueta: 'ZONA SALÓN',        ancho: 200,  alto: 90,  tema: 'slate' }
         };
@@ -5255,6 +5509,7 @@
                 textToggle.textContent = 'Ocultar panel';
                 iconToggle.innerHTML = `<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><polyline points="15 9 12 12 15 15"/>`;
             }
+			actualizarUIEstadoLienzoCompleto();
         }
 
         function toggleSidebar() {
@@ -5293,6 +5548,8 @@
                 textToggle.textContent = 'Ocultar';
                 iconToggle.innerHTML = `<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/><polyline points="10 9 13 12 10 15"/>`;
             }
+			
+			actualizarUIEstadoLienzoCompleto();
         }
 
         function toggleRightPanel(forzarEstado = null) {
@@ -5396,13 +5653,19 @@
             const btnRotar = document.getElementById('btnMobileRotar');
             const btnDuplicar = document.getElementById('btnMobileDuplicar');
             const allergyWrapEl = document.getElementById('mobileSelectionAllergy');
+            const allergyTagEl = document.getElementById('mobileSelectionAllergyTag');
             const allergyTextEl = document.getElementById('mobileSelectionAllergyText');
+            const allergyDetailEl = document.getElementById('mobileSelectionAllergyDetail');
             if (!bar) return;
 
             const ocultarBarra = () => {
                 bar.classList.remove('visible');
                 if (allergyWrapEl) allergyWrapEl.classList.remove('visible');
                 if (allergyTextEl) allergyTextEl.textContent = '';
+                if (allergyDetailEl) {
+                    allergyDetailEl.textContent = '';
+                    allergyDetailEl.classList.remove('visible');
+                }
             };
 
             const obj = canvas.getActiveObject();
@@ -5412,7 +5675,9 @@
             }
 
             let titulo = '';
+            let etiquetaAlergia = 'Menú / Alergia:';
             let notaAlergia = '';
+            let detalleAlergia = '';
             let puedeRotar = false;
             let puedeDuplicar = false;
 
@@ -5420,6 +5685,28 @@
                 titulo = obj.linea1 || 'Mesa';
                 puedeRotar = (obj.forma === 'rectangular' || obj.forma === 'presidencial');
                 puedeDuplicar = true;
+
+                const conAlergia = (obj.invitadosSentados || []).filter(
+                    inv => inv.alergias && inv.alergias.trim() !== ''
+                );
+
+                if (conAlergia.length > 0) {
+                    const totales = calcularTotalesCocina(conAlergia);
+                    etiquetaAlergia = conAlergia.length === 1
+                        ? 'Menú en mesa (1):'
+                        : `Menús en mesa (${conAlergia.length}):`;
+
+                    const listaDetalle = conAlergia
+                        .map(inv => `${inv.nombreAsignado}: ${inv.alergias}`)
+                        .join(' · ');
+
+                    if (totales.length > 0) {
+                        notaAlergia = totales.map(t => `${t.total}× ${t.etiqueta}`).join(' · ');
+                        detalleAlergia = listaDetalle;
+                    } else {
+                        notaAlergia = listaDetalle;
+                    }
+                }
             } else if (obj.tipoObjeto === 'invitado') {
                 const cant = obj.cantidad || 1;
                 const base = obj.nombreAsignado || 'Invitado';
@@ -5439,8 +5726,14 @@
             btnDuplicar.style.display = puedeDuplicar ? 'inline-flex' : 'none';
 
             if (allergyWrapEl && allergyTextEl) {
+                if (allergyTagEl) allergyTagEl.textContent = etiquetaAlergia;
                 allergyTextEl.textContent = notaAlergia;
                 allergyWrapEl.classList.toggle('visible', Boolean(notaAlergia));
+
+                if (allergyDetailEl) {
+                    allergyDetailEl.textContent = detalleAlergia;
+                    allergyDetailEl.classList.toggle('visible', Boolean(detalleAlergia));
+                }
             }
 
             bar.classList.add('visible');
@@ -5651,6 +5944,7 @@
                         angle: obj.angle || 0,
                         zIndex: obj.zIndex ?? 0,
                         tipoBorde: obj.tipoBorde || 'discontinuo',
+						grosorBorde: obj.grosorBorde || 'medio',
                         fondoTransparente: Boolean(obj.fondoTransparente)
                     });
                 }
@@ -5711,7 +6005,8 @@
                         el.angle || 0,
                         el.zIndex ?? 0,
                         el.tipoBorde || 'discontinuo',
-                        Boolean(el.fondoTransparente)
+                        Boolean(el.fondoTransparente),
+						el.grosorBorde || 'medio'
                     );
                     canvas.add(bloque);
                 });
@@ -6815,6 +7110,69 @@
             const listaEl = document.getElementById('listaAsientosModal');
             if (listaEl) listaEl.scrollTop = listaEl.scrollHeight;
         }
+		
+		function formatearMetrosES(valor, decimales = 2) {
+            return Number(valor || 0).toFixed(decimales).replace('.', ',');
+        }
+
+        function actualizarResumenEscalaModal() {
+            const anchoPx = parseFloat(document.getElementById('editSalonAncho')?.value) || 0;
+            const altoPx = parseFloat(document.getElementById('editSalonAlto')?.value) || 0;
+            const barraEl = document.getElementById('scaleRulerBar');
+            const labelEl = document.getElementById('scaleRulerLabel');
+            const metaEl = document.getElementById('scaleRefMeta');
+            if (!barraEl || !labelEl || !metaEl) return;
+
+            const anchoM = anchoPx / escalaPxPorMetro;
+            const altoM = altoPx / escalaPxPorMetro;
+            const superficieM2 = anchoM * altoM;
+            const diametroMesaM = ((radioMesaVisual + 5) * 2) / escalaPxPorMetro;
+
+            barraEl.style.width = `${escalaPxPorMetro}px`;
+            labelEl.textContent = `1 m = ${escalaPxPorMetro} px`;
+            metaEl.innerHTML = `
+                Medida actual: <strong>${formatearMetrosES(anchoM)} m × ${formatearMetrosES(altoM)} m</strong>
+                (${formatearMetrosES(superficieM2, 1)} m²) · Mesa redonda ≈ <strong>${formatearMetrosES(diametroMesaM)} m</strong>
+            `;
+        }
+
+        function sincronizarEscalaDesdeMetros(eje) {
+            const inputM = document.getElementById(eje === 'ancho' ? 'editSalonAnchoM' : 'editSalonAltoM');
+            const inputPx = document.getElementById(eje === 'ancho' ? 'editSalonAncho' : 'editSalonAlto');
+            if (!inputM || !inputPx) return;
+
+            const metros = parseFloat(inputM.value);
+            if (!isNaN(metros) && metros > 0) {
+                const px = Math.max(10, Math.min(5000, Math.round(metros * escalaPxPorMetro)));
+                inputPx.value = px;
+            }
+            actualizarResumenEscalaModal();
+        }
+
+        function sincronizarEscalaDesdePx(eje) {
+            const inputPx = document.getElementById(eje === 'ancho' ? 'editSalonAncho' : 'editSalonAlto');
+            const inputM = document.getElementById(eje === 'ancho' ? 'editSalonAnchoM' : 'editSalonAltoM');
+            if (!inputPx || !inputM) return;
+
+            const px = parseFloat(inputPx.value);
+            if (!isNaN(px) && px > 0) {
+                inputM.value = (px / escalaPxPorMetro).toFixed(2);
+            }
+            actualizarResumenEscalaModal();
+        }
+
+        function cambiarEscalaSalonModal(nuevaEscala) {
+            const valor = parseInt(nuevaEscala, 10);
+            if (![50, 75, 100].includes(valor)) return;
+
+            escalaPxPorMetro = valor;
+            try {
+                localStorage.setItem(SCALE_STORAGE_KEY, String(escalaPxPorMetro));
+            } catch (e) {}
+
+            sincronizarEscalaDesdePx('ancho');
+            sincronizarEscalaDesdePx('alto');
+        }
 
         function abrirModalEdicion(objeto) {
             if (!objeto || objeto.esTemporal) return;
@@ -6930,8 +7288,17 @@
                 sincronizarChipsAlergiaModal();
 
             } else if (objeto.tipoObjeto === 'elementoSalon') {
+				const anchoInicialPx = Math.round(objeto.anchoBloque || 200);
+                const altoInicialPx = Math.round(objeto.altoBloque || 80);
+                const anchoInicialM = (anchoInicialPx / escalaPxPorMetro).toFixed(2);
+                const altoInicialM = (altoInicialPx / escalaPxPorMetro).toFixed(2);
+				
                 const opcionesTema = Object.entries(TEMAS_SALON).map(([key, t]) =>
                     `<option value="${key}" ${(objeto.temaBloque || 'slate') === key ? 'selected' : ''}>${t.nombre}</option>`
+                ).join('');
+                const grosorActual = objeto.grosorBorde || 'medio';
+                const opcionesGrosor = Object.entries(GROSORES_BORDE_SALON).map(([key, g]) =>
+                    `<option value="${key}" ${grosorActual === key ? 'selected' : ''}>${g.nombre}</option>`
                 ).join('');
                 const bordeActual = objeto.tipoBorde || 'discontinuo';
                 const esTransparente = Boolean(objeto.fondoTransparente);
@@ -6942,27 +7309,56 @@
                         <label class="field-label" for="editSalonEtiqueta">Etiqueta visible (opcional)</label>
                         <input type="text" id="editSalonEtiqueta" class="input-text" value="${escaparHTML(objeto.etiqueta || '')}" placeholder="Déjalo vacío para paredes o perímetros">
                     </div>
+                    <div class="scale-ref-box">
+                        <div class="scale-ref-top">
+                            <span class="scale-ref-title">Referencia de escala (al 100%)</span>
+                            <select id="editSalonEscala" class="input-select scale-ref-select" onchange="cambiarEscalaSalonModal(this.value)" aria-label="Escala píxeles por metro">
+                                <option value="50" ${escalaPxPorMetro === 50 ? 'selected' : ''}>50 px/m (salón muy grande)</option>
+                                <option value="75" ${escalaPxPorMetro === 75 ? 'selected' : ''}>75 px/m (estándar)</option>
+                                <option value="100" ${escalaPxPorMetro === 100 ? 'selected' : ''}>100 px/m (detalle)</option>
+                            </select>
+                        </div>
+                        <div class="scale-ruler-row">
+                            <div id="scaleRulerBar" class="scale-ruler-bar" style="width:${escalaPxPorMetro}px;" title="Longitud visual de 1 metro al 100% de zoom"></div>
+                            <span id="scaleRulerLabel" class="scale-ruler-label">1 m = ${escalaPxPorMetro} px</span>
+                        </div>
+                        <div id="scaleRefMeta" class="scale-ref-meta"></div>
+                    </div>
                     <div class="modal-grid-2">
                         <div class="field-group">
-                            <label class="field-label" for="editSalonAncho">Ancho (px)</label>
-                            <input type="number" id="editSalonAncho" class="input-text" value="${Math.round(objeto.anchoBloque || 200)}" min="10" max="2400" required>
+                            <label class="field-label" for="editSalonAnchoM">Ancho aprox. (m)</label>
+                            <input type="number" id="editSalonAnchoM" class="input-text" value="${anchoInicialM}" min="0.1" max="100" step="0.05" oninput="sincronizarEscalaDesdeMetros('ancho')">
                         </div>
                         <div class="field-group">
-                            <label class="field-label" for="editSalonAlto">Alto (px)</label>
-                            <input type="number" id="editSalonAlto" class="input-text" value="${Math.round(objeto.altoBloque || 80)}" min="10" max="2000" required>
+                            <label class="field-label" for="editSalonAltoM">Alto aprox. (m)</label>
+                            <input type="number" id="editSalonAltoM" class="input-text" value="${altoInicialM}" min="0.1" max="100" step="0.05" oninput="sincronizarEscalaDesdeMetros('alto')">
                         </div>
                     </div>
                     <div class="modal-grid-2">
                         <div class="field-group">
-                            <label class="field-label" for="editSalonTema">Color de zona / línea</label>
-                            <select id="editSalonTema" class="input-select">${opcionesTema}</select>
+                            <label class="field-label" for="editSalonAncho">Ancho (px)</label>
+                            <input type="number" id="editSalonAncho" class="input-text" value="${anchoInicialPx}" min="10" max="5000" required oninput="sincronizarEscalaDesdePx('ancho')">
                         </div>
+                        <div class="field-group">
+                            <label class="field-label" for="editSalonAlto">Alto (px)</label>
+                            <input type="number" id="editSalonAlto" class="input-text" value="${altoInicialPx}" min="10" max="5000" required oninput="sincronizarEscalaDesdePx('alto')">
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label" for="editSalonTema">Color de zona / línea</label>
+                        <select id="editSalonTema" class="input-select">${opcionesTema}</select>
+                    </div>
+                    <div class="modal-grid-2">
                         <div class="field-group">
                             <label class="field-label" for="editSalonBorde">Estilo de borde</label>
                             <select id="editSalonBorde" class="input-select">
                                 <option value="discontinuo" ${bordeActual === 'discontinuo' ? 'selected' : ''}>Discontinuo</option>
                                 <option value="continuo" ${bordeActual === 'continuo' ? 'selected' : ''}>Continuo</option>
                             </select>
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="editSalonGrosor">Grosor de borde</label>
+                            <select id="editSalonGrosor" class="input-select">${opcionesGrosor}</select>
                         </div>
                     </div>
                     <label class="print-toggle" style="background:#f8fafc; border:1px solid var(--border-subtle); border-radius:var(--radius-sm); padding:9px 11px;">
@@ -6984,6 +7380,7 @@
                         <button type="button" class="btn btn-secondary" onclick="ajustarZIndexModal('frente')">Traer al frente</button>
                     </div>
                 `;
+				actualizarResumenEscalaModal();
             } else {
                 return;
             }
@@ -7109,27 +7506,30 @@
 
             } else if (objetoEnEdicion.tipoObjeto === 'elementoSalon') {
                 const nuevaEtiqueta = document.getElementById('editSalonEtiqueta').value.trim();
-                const nuevoAncho = Math.max(10, Math.min(2400, parseInt(document.getElementById('editSalonAncho').value) || 200));
-                const nuevoAlto = Math.max(10, Math.min(2000, parseInt(document.getElementById('editSalonAlto').value) || 80));
+				const nuevoAncho = Math.max(10, Math.min(5000, parseInt(document.getElementById('editSalonAncho').value, 10) || 200));
+				const nuevoAlto = Math.max(10, Math.min(5000, parseInt(document.getElementById('editSalonAlto').value, 10) || 80));
                 const nuevoTema = document.getElementById('editSalonTema').value;
-                const nuevoBorde = document.getElementById('editSalonBorde').value;
-                const esTransparente = document.getElementById('editSalonTransparente').checked;
+				const nuevoBorde = document.getElementById('editSalonBorde').value;
+				const nuevoGrosor = document.getElementById('editSalonGrosor').value || 'medio';
+				const esTransparente = document.getElementById('editSalonTransparente').checked;
                 const nuevoAngulo = parseFloat(document.getElementById('editSalonAngulo').value) || 0;
                 const nuevoZIndex = parseInt(document.getElementById('editSalonZIndex').value, 10) || 0;
 
                 const nuevoBloque = crearElementoSalon(
-                    objetoEnEdicion.left,
-                    objetoEnEdicion.top,
-                    objetoEnEdicion.nombreAsignado,
-                    nuevaEtiqueta,
-                    nuevoAncho,
-                    nuevoAlto,
-                    nuevoTema,
-                    nuevoAngulo,
-                    nuevoZIndex,
-                    nuevoBorde,
-                    esTransparente
-                );
+					objetoEnEdicion.left,
+					objetoEnEdicion.top,
+					objetoEnEdicion.nombreAsignado,
+					nuevaEtiqueta,
+					nuevoAncho,
+					nuevoAlto,
+					nuevoTema,
+					nuevoAngulo,
+					nuevoZIndex,
+					nuevoBorde,
+					esTransparente,
+					nuevoGrosor
+				);
+				
                 canvas.remove(objetoEnEdicion);
                 canvas.add(nuevoBloque);
                 ordenarCapasCanvas();
@@ -7216,29 +7616,31 @@
 
             } else if (objetoEnEdicion.tipoObjeto === 'elementoSalon') {
                 const nuevaEtiqueta = document.getElementById('editSalonEtiqueta').value.trim();
-                const nuevoAncho = Math.max(10, Math.min(2400, parseInt(document.getElementById('editSalonAncho').value, 10) || objetoEnEdicion.anchoBloque || 200));
-                const nuevoAlto = Math.max(10, Math.min(2000, parseInt(document.getElementById('editSalonAlto').value, 10) || objetoEnEdicion.altoBloque || 80));
+                const nuevoAncho = Math.max(10, Math.min(5000, parseInt(document.getElementById('editSalonAncho').value, 10) || 200));
+				const nuevoAlto = Math.max(10, Math.min(5000, parseInt(document.getElementById('editSalonAlto').value, 10) || 80));
                 const nuevoTema = document.getElementById('editSalonTema').value || objetoEnEdicion.temaBloque || 'slate';
                 const nuevoBorde = document.getElementById('editSalonBorde').value || objetoEnEdicion.tipoBorde || 'discontinuo';
-                const esTransparente = document.getElementById('editSalonTransparente').checked;
+				const nuevoGrosor = document.getElementById('editSalonGrosor').value || objetoEnEdicion.grosorBorde || 'medio';
+				const esTransparente = document.getElementById('editSalonTransparente').checked;
                 const nuevoAngulo = parseFloat(document.getElementById('editSalonAngulo').value) || 0;
                 const nuevoZIndex = (parseInt(document.getElementById('editSalonZIndex').value, 10) || 0) + 1;
 
-                const idUnico = `salon_clon_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-
-                const bloqueClon = crearElementoSalon(
-                    objetoEnEdicion.left + 30,
-                    objetoEnEdicion.top + 30,
-                    idUnico,
-                    nuevaEtiqueta,
-                    nuevoAncho,
-                    nuevoAlto,
-                    nuevoTema,
-                    nuevoAngulo,
-                    nuevoZIndex,
-                    nuevoBorde,
-                    esTransparente
-                );
+                const idUnico = `salon_clon_${Date.now()}_${Math.floor(Math.random() * 1000)}`;                
+				
+				const bloqueClon = crearElementoSalon(
+					objetoEnEdicion.left + 30,
+					objetoEnEdicion.top + 30,
+					idUnico,
+					nuevaEtiqueta,
+					nuevoAncho,
+					nuevoAlto,
+					nuevoTema,
+					nuevoAngulo,
+					nuevoZIndex,
+					nuevoBorde,
+					esTransparente,
+					nuevoGrosor
+				);
 
                 canvas.add(bloqueClon);
                 ordenarCapasCanvas();
@@ -7301,7 +7703,8 @@
                     objetoActivo.angle || 0,
                     (objetoActivo.zIndex ?? 0) + 1,
                     objetoActivo.tipoBorde || 'discontinuo',
-                    Boolean(objetoActivo.fondoTransparente)
+                    Boolean(objetoActivo.fondoTransparente), 
+					objetoActivo.grosorBorde || 'medio'
                 );
 
                 canvas.add(bloqueClon);
@@ -7445,21 +7848,25 @@
         function crearElementoSalon(
             x, y, idUnico, etiqueta, ancho, alto,
             temaKey = 'slate', angle = 0, zIndex = 0,
-            tipoBorde = 'discontinuo', fondoTransparente = false
+            tipoBorde = 'discontinuo', fondoTransparente = false,
+            grosorBorde = 'medio'
         ) {
             const tema = TEMAS_SALON[temaKey] || TEMAS_SALON.slate;
             const esContinuo = tipoBorde === 'continuo';
             const sinFondo = Boolean(fondoTransparente);
+            const grosorKey = GROSORES_BORDE_SALON[grosorBorde] ? grosorBorde : 'medio';
+            const strokePx = GROSORES_BORDE_SALON[grosorKey].px;
+            const dashPattern = grosorKey === 'grueso' ? [10, 6] : [7, 5];
 
             const fondo = new fabric.Rect({
                 width: ancho,
                 height: alto,
                 fill: sinFondo ? 'transparent' : tema.fill,
                 stroke: tema.stroke,
-                strokeWidth: esContinuo ? 2.5 : 2,
-                strokeDashArray: esContinuo ? null : [7, 5],
-                rx: esContinuo && sinFondo ? 4 : 12,
-                ry: esContinuo && sinFondo ? 4 : 12,
+                strokeWidth: strokePx,
+                strokeDashArray: esContinuo ? null : dashPattern,
+                rx: esContinuo ? 3 : 12,
+				ry: esContinuo ? 3 : 12,
                 shadow: sinFondo ? null : sombraSalon,
                 originX: 'center',
                 originY: 'center',
@@ -7502,10 +7909,11 @@
                 temaBloque: temaKey,
                 zIndex: Number(zIndex) || 0,
                 tipoBorde: esContinuo ? 'continuo' : 'discontinuo',
+                grosorBorde: grosorKey,
                 fondoTransparente: sinFondo
             });
-			
-			if (sinFondo) {
+
+            if (sinFondo) {
                 bloque.containsPoint = function(point, lines, absolute) {
                     const vpt = (!absolute && this.canvas)
                         ? this.canvas.viewportTransform
@@ -7520,7 +7928,7 @@
                     );
 
                     const zoom = (!absolute && this.canvas) ? this.canvas.getZoom() : 1;
-                    const toleranciaPx = 10; // Banda clicable en px de pantalla a cada lado del borde
+                    const toleranciaPx = Math.max(10, strokePx + 6);
                     const tolX = toleranciaPx / (zoom * Math.abs(this.scaleX || 1));
                     const tolY = toleranciaPx / (zoom * Math.abs(this.scaleY || 1));
 
@@ -7572,7 +7980,8 @@
                 0,
                 zInicial,
                 preset.tipoBorde || 'discontinuo',
-                Boolean(preset.fondoTransparente)
+                Boolean(preset.fondoTransparente),
+				preset.grosorBorde || 'medio'
             );
 
             canvas.add(bloque);
@@ -8233,7 +8642,8 @@
                         objetoMovido.angle || 0,
                         objetoMovido.zIndex ?? 0,
                         objetoMovido.tipoBorde || 'discontinuo',
-                        Boolean(objetoMovido.fondoTransparente)
+                        Boolean(objetoMovido.fondoTransparente), 
+						objetoMovido.grosorBorde || 'medio'
                     );
                     canvas.remove(objetoMovido);
                     canvas.add(reconstruido);
@@ -8421,7 +8831,7 @@
             inputNombre.value = '';
             inputCantidad.value = '1';
             inputAlergias.value = '';
-            inputNombre.focus();
+			
 			if (esPantallaMovil()) {
 				cerrarPanelesMovil();
 			} else {
@@ -8768,6 +9178,42 @@
                 return a.left - b.left;
             });
         }
+		
+		function calcularDesgloseBandos(invitados, mesas = []) {
+            const mapa = {
+                novio:    { key: 'novio',    label: obtenerNombreNovio(), personas: 0, grupos: 0, sentados: 0, sinMesa: 0, color: '#2563eb' },
+                novia:    { key: 'novia',    label: obtenerNombreNovia(), personas: 0, grupos: 0, sentados: 0, sinMesa: 0, color: '#db2777' },
+                general:  { key: 'general',  label: 'General',            personas: 0, grupos: 0, sentados: 0, sinMesa: 0, color: '#64748b' },
+                infantil: { key: 'infantil', label: 'Infantil',           personas: 0, grupos: 0, sentados: 0, sinMesa: 0, color: '#eab308' }
+            };
+
+            const sentadosSet = new Set();
+            (mesas || []).forEach(m => {
+                (m.invitadosSentados || []).forEach(inv => sentadosSet.add(inv));
+            });
+
+            (invitados || []).forEach(inv => {
+                const cant = inv.cantidad || 1;
+                let clave = 'general';
+                if (esNino(inv.edad)) {
+                    clave = 'infantil';
+                } else if (invitadoCoincideConFiltro(inv, 'novio')) {
+                    clave = 'novio';
+                } else if (invitadoCoincideConFiltro(inv, 'novia')) {
+                    clave = 'novia';
+                }
+
+                const bucket = mapa[clave];
+                bucket.personas += cant;
+                bucket.grupos += 1;
+                if (sentadosSet.has(inv)) bucket.sentados += cant;
+                else bucket.sinMesa += cant;
+            });
+
+            const items = [mapa.novio, mapa.novia, mapa.general, mapa.infantil];
+            const total = items.reduce((s, i) => s + i.personas, 0);
+            return { items, total };
+        }
 
         function exportarExcel() {
             const invitados = canvas.getObjects().filter(obj => obj.tipoObjeto === 'invitado' && !obj.esTemporal);
@@ -8912,6 +9358,44 @@
             } else {
                 datosCatering.push(["Sin alergias ni menús especiales registrados", 0]);
             }
+			
+			// Bloque separado con el desglose de asistentes por bando
+            const { items: bandosExcel, total: totalBandos } = calcularDesgloseBandos(invitados, mesas);
+            datosCatering.push([]);
+            datosCatering.push([]);
+            datosCatering.push([
+                "RESUMEN POR BANDO",
+                "Total Personas",
+                "% del Total",
+                "Grupos",
+                "Sentados",
+                "Sin asignar"
+            ]);
+
+            bandosExcel.forEach(b => {
+                const pct = totalBandos > 0 ? `${Math.round((b.personas / totalBandos) * 100)}%` : '0%';
+                datosCatering.push([
+                    b.label,
+                    b.personas,
+                    pct,
+                    b.grupos,
+                    b.sentados,
+                    b.sinMesa
+                ]);
+            });
+
+            const totalGruposBandos = bandosExcel.reduce((s, b) => s + b.grupos, 0);
+            const totalSentadosBandos = bandosExcel.reduce((s, b) => s + b.sentados, 0);
+            const totalSinMesaBandos = bandosExcel.reduce((s, b) => s + b.sinMesa, 0);
+
+            datosCatering.push([
+                "TOTAL ASISTENTES",
+                totalBandos,
+                totalBandos > 0 ? "100%" : "0%",
+                totalGruposBandos,
+                totalSentadosBandos,
+                totalSinMesaBandos
+            ]);
 
             const workbook = XLSX.utils.book_new();
             const wsInvitados = XLSX.utils.aoa_to_sheet(datosInvitados);
@@ -9045,6 +9529,67 @@
             if (partes.length === 0) return '';
             return `<div class="print-event-kicker">${escaparHTML(partes.join(' · '))}</div>`;
         }
+		
+		function construirDesgloseBandosHTML(invitados) {
+            if (!Array.isArray(invitados) || invitados.length === 0) return '';
+
+            const conteo = {
+                novio: 0,
+                novia: 0,
+                general: 0,
+                infantil: 0
+            };
+
+            invitados.forEach(inv => {
+                const cant = inv.cantidad || 1;
+                if (esNino(inv.edad)) {
+                    conteo.infantil += cant;
+                } else if (invitadoCoincideConFiltro(inv, 'novio')) {
+                    conteo.novio += cant;
+                } else if (invitadoCoincideConFiltro(inv, 'novia')) {
+                    conteo.novia += cant;
+                } else {
+                    conteo.general += cant;
+                }
+            });
+
+            const total = conteo.novio + conteo.novia + conteo.general + conteo.infantil;
+            if (total === 0) return '';
+
+            const items = [
+                { key: 'novio',    label: obtenerNombreNovio(), total: conteo.novio,    color: '#2563eb' },
+                { key: 'novia',    label: obtenerNombreNovia(), total: conteo.novia,    color: '#db2777' },
+                { key: 'general',  label: 'General',            total: conteo.general,  color: '#64748b' },
+                { key: 'infantil', label: 'Infantil',           total: conteo.infantil, color: '#eab308' }
+            ];
+
+            const segmentosHTML = items
+                .filter(i => i.total > 0)
+                .map(i => {
+                    const ancho = ((i.total / total) * 100).toFixed(2);
+                    return `<span class="print-band-seg" style="width:${ancho}%; background-color:${i.color};" title="${escaparHTML(i.label)}: ${i.total} pers."></span>`;
+                })
+                .join('');
+
+            const pillsHTML = items.map(i => {
+                const pct = Math.round((i.total / total) * 100);
+                const zeroClass = i.total === 0 ? ' is-zero' : '';
+                return `
+                    <span class="print-band-pill is-${i.key}${zeroClass}">
+                        <span class="print-band-dot" style="background-color:${i.color};"></span>
+                        <span>${escaparHTML(i.label)}: <strong>${i.total}</strong></span>
+                        <span class="print-band-pct">(${pct}%)</span>
+                    </span>
+                `;
+            }).join('');
+
+            return `
+                <div class="print-band-summary" aria-label="Desglose de asistentes por bando">
+                    <div class="print-band-bar">${segmentosHTML}</div>
+                    <div class="print-band-pills">${pillsHTML}</div>
+                </div>
+            `;
+        }
 
         function renderizarTarjetasRestaurante() {
             const mostrarCocina = document.getElementById('chkMostrarCocina').checked;
@@ -9104,6 +9649,7 @@
                             <span class="print-kpi-lbl">Notas menú</span>
                         </div>
                     </div>
+                    ${construirDesgloseBandosHTML(todosInvitados)}
                 </header>
             `;
 
@@ -9229,9 +9775,12 @@
             const todosInvitados = canvas.getObjects().filter(o => o.tipoObjeto === 'invitado' && !o.esTemporal);
 
             const registros = [];
+            const invitadosListados = [];
             todosInvitados.forEach(inv => {
                 const mesa = mesas.find(m => m.invitadosSentados.includes(inv));
                 if (!mesa && !incluirSinMesa) return;
+
+                invitadosListados.push(inv);
 
                 const esPresidencial = mesa
                     ? (mesa.forma === 'presidencial' || normalizarTexto(mesa.linea1).includes('presidencial'))
@@ -9274,6 +9823,7 @@
                             <span class="print-kpi-lbl">Mesas</span>
                         </div>
                     </div>
+                    ${construirDesgloseBandosHTML(invitadosListados)}
                 </header>
             `;
 
@@ -9373,6 +9923,186 @@
         function toggleAyudaExcel() {
             const caja = document.getElementById('cajaAyudaExcel');
             caja.style.display = caja.style.display === 'block' ? 'none' : 'block';
+        }
+		
+		function crearBarraEscalaPNG(anchoPlano, fuenteUI) {
+            const pxPorMetro = Number(escalaPxPorMetro) || 75;
+            const maxAnchoBarra = Math.min(520, Math.max(100, anchoPlano * 0.26));
+            const candidatos = [1, 2, 5, 10];
+            let metrosBarra = 1;
+
+            candidatos.forEach(m => {
+                if (m * pxPorMetro <= maxAnchoBarra) {
+                    metrosBarra = m;
+                }
+            });
+
+            const anchoBarra = Math.round(metrosBarra * pxPorMetro);
+            const numSegmentos = (metrosBarra === 5 || metrosBarra === 10) ? 5 : 2;
+            const pasoMetros = metrosBarra / numSegmentos;
+            const anchoSeg = anchoBarra / numSegmentos;
+
+            const padX = 16;
+            const anchoCaja = Math.max(156, anchoBarra + padX * 2);
+            const altoCaja = 60;
+            const inicioBarraX = (anchoCaja - anchoBarra) / 2;
+            const yBarra = 28;
+            const altoBarraPx = 7;
+
+            const elementos = [
+                new fabric.Rect({
+                    width: anchoCaja,
+                    height: altoCaja,
+                    fill: '#f8fafc',
+                    stroke: '#cbd5e1',
+                    strokeWidth: 1,
+                    rx: 8,
+                    ry: 8,
+                    left: 0,
+                    top: 0,
+                    originX: 'left',
+                    originY: 'top'
+                }),
+                new fabric.Text('Escala aprox.', {
+                    fontSize: 11,
+                    fontFamily: fuenteUI,
+                    fontWeight: '600',
+                    fill: '#64748b',
+                    left: padX,
+                    top: 9,
+                    originX: 'left',
+                    originY: 'top'
+                }),
+                new fabric.Text(`${metrosBarra} m`, {
+                    fontSize: 11,
+                    fontFamily: fuenteUI,
+                    fontWeight: '700',
+                    fill: '#0f172a',
+                    left: anchoCaja - padX,
+                    top: 9,
+                    originX: 'right',
+                    originY: 'top'
+                })
+            ];
+
+            // Segmentos alternos de la regla gráfica
+            for (let i = 0; i < numSegmentos; i++) {
+                elementos.push(new fabric.Rect({
+                    width: anchoSeg,
+                    height: altoBarraPx,
+                    fill: i % 2 === 0 ? '#334155' : '#ffffff',
+                    stroke: '#334155',
+                    strokeWidth: 1,
+                    left: inicioBarraX + (i * anchoSeg),
+                    top: yBarra,
+                    originX: 'left',
+                    originY: 'top'
+                }));
+            }
+
+            // Marcas numéricas bajo cada división
+            for (let i = 0; i <= numSegmentos; i++) {
+                if (metrosBarra === 1 && anchoBarra < 70 && i === 1) continue;
+
+                const valor = i * pasoMetros;
+                const textoNum = Number.isInteger(valor)
+                    ? String(valor)
+                    : String(valor).replace('.', ',');
+                const etiqueta = i === numSegmentos ? `${textoNum} m` : textoNum;
+
+                elementos.push(new fabric.Text(etiqueta, {
+                    fontSize: 10.5,
+                    fontFamily: fuenteUI,
+                    fontWeight: (i === 0 || i === numSegmentos) ? '700' : '600',
+                    fill: '#334155',
+                    left: inicioBarraX + (i * anchoSeg),
+                    top: yBarra + altoBarraPx + 4,
+                    originX: i === 0 ? 'left' : (i === numSegmentos ? 'right' : 'center'),
+                    originY: 'top'
+                }));
+            }
+
+            return {
+                grupo: new fabric.Group(elementos, {
+                    selectable: false,
+                    evented: false,
+                    esTemporal: true
+                }),
+                ancho: anchoCaja,
+                alto: altoCaja
+            };
+        }
+		
+		function crearPieExportacionPNG(fuenteUI) {
+            const ahora = new Date();
+            const fechaExport = ahora.toLocaleDateString('es-ES', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+            });
+            const horaExport = ahora.toLocaleTimeString('es-ES', {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+
+            const pxPorMetro = Number(escalaPxPorMetro) || 75;
+            const diametroMesaM = (((radioMesaVisual + 5) * 2) / pxPorMetro)
+                .toFixed(2)
+                .replace('.', ',');
+
+            const padX = 16;
+            const altoCaja = 60;
+
+            const txtFecha = new fabric.Text(`Exportado el ${fechaExport} · ${horaExport}`, {
+                fontSize: 11.5,
+                fontFamily: fuenteUI,
+                fontWeight: '700',
+                fill: '#0f172a',
+                left: padX,
+                top: 13,
+                originX: 'left',
+                originY: 'top'
+            });
+
+            const txtEscala = new fabric.Text(`Escala aprox.: 1 m = ${pxPorMetro} px · Mesa redonda ≈ ${diametroMesaM} m`, {
+                fontSize: 11,
+                fontFamily: fuenteUI,
+                fontWeight: '500',
+                fill: '#64748b',
+                left: padX,
+                top: 34,
+                originX: 'left',
+                originY: 'top'
+            });
+
+            const anchoCaja = Math.max(
+                220,
+                Math.ceil(Math.max(txtFecha.width, txtEscala.width)) + (padX * 2)
+            );
+
+            const fondo = new fabric.Rect({
+                width: anchoCaja,
+                height: altoCaja,
+                fill: '#f8fafc',
+                stroke: '#cbd5e1',
+                strokeWidth: 1,
+                rx: 8,
+                ry: 8,
+                left: 0,
+                top: 0,
+                originX: 'left',
+                originY: 'top'
+            });
+
+            return {
+                grupo: new fabric.Group([fondo, txtFecha, txtEscala], {
+                    selectable: false,
+                    evented: false,
+                    esTemporal: true
+                }),
+                ancho: anchoCaja,
+                alto: altoCaja
+            };
         }
 
         // ==================== EXPORTAR A PNG ====================
@@ -9556,8 +10286,20 @@
                 originY: 'top'
             });
 
-            // Ajusta ancho y alto del encuadre para evitar cualquier solapamiento
-            const anchoMinimoNecesario = Math.max(anchoLeyenda + tempRect.width + 96, anchoCabecera + 72);
+            // 4. Pie inferior izquierdo (fecha de exportación + escala) y barra gráfica derecha
+            const anchoBase = Math.max(
+                maxX - minX,
+                anchoLeyenda + tempRect.width + 96,
+                anchoCabecera + 72
+            );
+            const pieExportacion = crearPieExportacionPNG(fuenteUI);
+            const barraEscala = crearBarraEscalaPNG(anchoBase, fuenteUI);
+
+            // Ajusta ancho y alto del encuadre para evitar cualquier solapamiento en cabecera o pie
+            const anchoMinimoNecesario = Math.max(
+                anchoBase,
+                pieExportacion.ancho + barraEscala.ancho + 96
+            );
             if ((maxX - minX) < anchoMinimoNecesario) {
                 const extra = (anchoMinimoNecesario - (maxX - minX)) / 2;
                 minX -= extra;
@@ -9600,7 +10342,17 @@
                 esTemporal: true
             });
 
-            temporales.push(leyendaGroup, badgeGroup);
+            pieExportacion.grupo.set({
+                left: minX + 36,
+                top: maxY - pieExportacion.alto - 28
+            });
+
+            barraEscala.grupo.set({
+                left: maxX - barraEscala.ancho - 36,
+                top: maxY - barraEscala.alto - 28
+            });
+
+            temporales.push(leyendaGroup, badgeGroup, pieExportacion.grupo, barraEscala.grupo);
 
             canvas.add(...temporales);
 			const filtroPrevioPNG = filtroVisualActivo;
@@ -10233,6 +10985,8 @@
 			if (filtroVisualActivo) {
                 aplicarFiltroVisualEnCanvas();
             }
+			
+			actualizarBarraSeleccionMovil();
         }
 		
 		function moverObjetoConFlechas(evento) {
@@ -10574,7 +11328,14 @@
                 guiasMagneticasActivas = snapGuardado === null ? true : snapGuardado === '1';
                 actualizarUIEstadoGuias();
             } catch (e) {}
-
+			
+			try {
+				const escalaGuardada = parseInt(localStorage.getItem(SCALE_STORAGE_KEY), 10);
+				if ([50, 75, 100].includes(escalaGuardada)) {
+					escalaPxPorMetro = escalaGuardada;
+				}
+			} catch (e) {}
+			 
             let restaurado = false;
             try {
                 const guardado = localStorage.getItem(STORAGE_KEY);
