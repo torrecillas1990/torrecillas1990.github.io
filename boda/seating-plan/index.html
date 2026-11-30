@@ -1419,6 +1419,77 @@
             padding: 9px 10px;
             font-size: 12px;
         }
+		
+		.pdf-export-group {
+            display: flex;
+            align-items: stretch;
+            border-radius: var(--radius-sm);
+            overflow: hidden;
+            background-color: var(--accent-dark);
+        }
+
+        .pdf-export-group .btn {
+            flex: 1;
+            min-width: 0;
+            border-radius: 0;
+            padding: 9px 8px;
+        }
+
+        .pdf-format-select {
+            width: 52px;
+            flex-shrink: 0;
+            border: none;
+            border-left: 1px solid rgba(255, 255, 255, 0.22);
+            background-color: #1e293b;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 11.5px;
+            font-weight: 700;
+            text-align: center;
+            cursor: pointer;
+            outline: none;
+            padding: 0 4px;
+            transition: background-color 0.14s ease;
+        }
+
+        .pdf-format-select:hover,
+        .pdf-format-select:focus {
+            background-color: #334155;
+        }
+
+        .pdf-format-select option {
+            background-color: #ffffff;
+            color: var(--text-primary);
+        }
+		
+		.footer-export-toggle {
+            grid-column: 1 / -1;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 9px;
+            border-radius: var(--radius-sm);
+            background-color: #f8fafc;
+            border: 1px solid var(--border-subtle);
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            cursor: pointer;
+            user-select: none;
+            transition: background-color 0.14s ease, border-color 0.14s ease;
+        }
+
+        .footer-export-toggle:hover {
+            background-color: #f1f5f9;
+            border-color: var(--border-strong);
+            color: var(--text-primary);
+        }
+
+        .footer-export-toggle input {
+            margin: 0;
+            accent-color: var(--accent-brand);
+            cursor: pointer;
+        }
 
         /* ==================== LIENZO Y CUADRÍCULA ==================== */
         .canvas-wrapper {
@@ -3526,10 +3597,6 @@
             }
 
             /* En táctil el Drag & Drop HTML5 no aplica; el selector de mesa hace ese papel */
-            .right-drag-handle {
-                display: none;
-            }
-			
 			.right-drag-handle,
             #btn-fullscreen {
                 display: none;
@@ -4049,14 +4116,24 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                 Listado sala / Protocolo
             </button>
+			<label class="footer-export-toggle" title="Oculta temporalmente los invitados al exportar PNG o PDF para entregar el plano de montaje al salón">
+                <input type="checkbox" id="chkExportarSoloMontaje" onchange="guardarModoExportacionPlano(this.checked)">
+                <span>Solo sala y mesas (montaje)</span>
+            </label>
             <button class="btn btn-primary" onclick="exportarImagen()" title="Exportar imagen PNG de alta resolución">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                 Plano PNG
             </button>
-            <button class="btn btn-primary" onclick="exportarPlanoPDF()" title="Exportar plano en documento PDF (A4 con orientación automática)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                Plano PDF
-            </button>
+            <div class="pdf-export-group">
+                <button class="btn btn-primary" onclick="exportarPlanoPDF()" title="Exportar plano en documento PDF">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    PDF
+                </button>
+                <select id="formatoPlanoPDF" class="pdf-format-select" onchange="guardarFormatoPDF(this.value)" aria-label="Formato de papel PDF" title="Tamaño de papel (A4 estándar o A3 gran formato)">
+                    <option value="a4">A4</option>
+                    <option value="a3">A3</option>
+                </select>
+            </div>
         </div>
     </aside>
 
@@ -4475,8 +4552,14 @@
         const LOCK_STORAGE_KEY = 'seating_plan_boda_lock_v1';
         const SNAP_STORAGE_KEY = 'seating_plan_boda_snap_v1';
 		const SIDEBAR_STORAGE_KEY = 'seating_plan_boda_sidebar_v1';
-        let sidebarPlegado = false;
+		const RIGHT_PANEL_STORAGE_KEY = 'seating_plan_boda_right_panel_v1';
+		const SCALE_STORAGE_KEY = 'seating_plan_boda_scale_px_m_v1';
+		const PDF_FORMAT_STORAGE_KEY = 'seating_plan_boda_pdf_format_v1';
+		const EXPORT_CLEAN_STORAGE_KEY = 'seating_plan_boda_export_clean_v1';
+		const PRINT_PREFS_STORAGE_KEY = 'seating_plan_boda_print_prefs_v1';
         const MAX_HISTORIAL = 30;
+		
+        let sidebarPlegado = false;
         let historial = [];
         let indiceHistorial = -1;
         let estaRestaurando = false;
@@ -4506,16 +4589,14 @@
         let timerGuardadoEvento = null;
 		let timerGuardadoFlechas = null;
 		let filtroVisualActivo = null; // null | 'novio' | 'novia' | 'infantil'
-		const RIGHT_PANEL_STORAGE_KEY = 'seating_plan_boda_right_panel_v1';
         let rightPanelPlegado = false;
         let filtroBandoDerecho = 'todos'; // 'todos' | 'novio' | 'novia' | 'infantil' | 'general'
         let filtroAlergiaDerecho = false;
         let listaInvitadosDerecho = [];
 		let invitadoArrastradoDesdeDerecho = null;
 		let estadoPrevioPaneles = null;
-		const SCALE_STORAGE_KEY = 'seating_plan_boda_scale_px_m_v1';
         let escalaPxPorMetro = 75; // 75 px = 1 m (mesa redonda de 134 px ≈ 1,79 m)
-		const PRINT_PREFS_STORAGE_KEY = 'seating_plan_boda_print_prefs_v1';
+		
         let preferenciasImpresion = {
             mostrarCocina: true,
             mostrarSinMesa: true,
@@ -9557,9 +9638,34 @@
                 }
             });
 
+            const fechaBonitaExcel = formatearFechaEvento(fechaEvento);
+            const ahoraExcel = new Date();
+            const fechaExportExcel = `${ahoraExcel.toLocaleDateString('es-ES', {
+                day: '2-digit', month: '2-digit', year: 'numeric'
+            })} · ${ahoraExcel.toLocaleTimeString('es-ES', {
+                hour: '2-digit', minute: '2-digit'
+            })}`;
+
             const datosCatering = [
-                ["Mesa", "Etiqueta", "Total Personas", "Adultos", "Niños", "Alergias / Menús Especiales", "Listado de Invitados"]
+                ["EVENTO", tituloEvento || "Seating Plan"]
             ];
+            if (fechaBonitaExcel) {
+                datosCatering.push(["FECHA", fechaBonitaExcel]);
+            }
+            if (notaEvento) {
+                datosCatering.push(["SALÓN / NOTA", notaEvento]);
+            }
+            datosCatering.push(["EXPORTADO", fechaExportExcel]);
+            datosCatering.push([]);
+            datosCatering.push([
+                "Mesa",
+                "Etiqueta",
+                "Total Personas",
+                "Adultos",
+                "Niños",
+                "Alergias / Menús Especiales",
+                "Listado de Invitados"
+            ]);
 
             let sumaTotal = 0;
             let sumaAdultos = 0;
@@ -10502,7 +10608,14 @@
         }
 
         // ==================== EXPORTAR A PNG Y PDF ====================
-        function generarCapturaPlano() {
+        function guardarFormatoPDF(formato) {
+            const valor = formato === 'a3' ? 'a3' : 'a4';
+            try {
+                localStorage.setItem(PDF_FORMAT_STORAGE_KEY, valor);
+            } catch (e) {}
+        }
+
+        function generarCapturaPlano({ escalaBase = 2, maxLadoPx = 4096, soloMontaje = false } = {}) {
             ocultarTooltip();
             limpiarGuiasActivas();
             limpiarResaltadoMesaDestino();
@@ -10510,290 +10623,341 @@
             canvas.getObjects().forEach(obj => {
                 if (obj.esTemporal) canvas.remove(obj);
             });
-            canvas.getObjects().forEach(obj => obj.setCoords());
+
+            // Oculta temporalmente los invitados si se exporta en modo montaje
+            const invitadosOcultados = [];
+            if (soloMontaje) {
+                canvas.getObjects().forEach(obj => {
+                    if (!obj.esTemporal && obj.tipoObjeto === 'invitado' && obj.visible !== false) {
+                        invitadosOcultados.push(obj);
+                        obj.set('visible', false);
+                    }
+                });
+            }
 
             const vptOriginal = [...canvas.viewportTransform];
-            canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
-            canvas.renderAll();
+            const filtroPrevio = filtroVisualActivo;
+            const temporales = [];
 
-            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-            const objetos = canvas.getObjects().filter(o => !o.esTemporal);
+            try {
+                canvas.getObjects().forEach(obj => obj.setCoords());
+                canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
+                canvas.renderAll();
 
-            if (objetos.length === 0) {
-                minX = 0; minY = 0; maxX = canvas.width; maxY = canvas.height;
-            } else {
-                objetos.forEach(obj => {
-                    obj.setCoords();
-                    const rect = obj.getBoundingRect(true, true);
-                    if (rect.left < minX) minX = rect.left;
-                    if (rect.top < minY) minY = rect.top;
-                    if (rect.left + rect.width > maxX) maxX = rect.left + rect.width;
-                    if (rect.top + rect.height > maxY) maxY = rect.top + rect.height;
-                });
-            }
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                const objetos = canvas.getObjects().filter(o => !o.esTemporal && o.visible !== false);
 
-            const margen = 140;
-            minX -= margen;
-            minY -= margen;
-            maxX += margen;
-            maxY += margen;
-
-            const fuenteUI = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-
-            // 1. Cabecera opcional del evento (título y fecha)
-            const fechaBonita = formatearFechaEvento(fechaEvento);
-            const tieneCabecera = Boolean(tituloEvento || fechaBonita);
-            const nodosCabecera = [];
-            let anchoCabecera = 0;
-            let altoCabecera = 0;
-
-            if (tieneCabecera) {
-                let cursorY = 0;
-                if (tituloEvento) {
-                    const txtTitulo = new fabric.Text(tituloEvento, {
-                        fontSize: 22,
-                        fontFamily: fuenteUI,
-                        fontWeight: '700',
-                        fill: '#0f172a',
-                        left: 0,
-                        top: cursorY,
-                        originX: 'center',
-                        originY: 'top'
+                if (objetos.length === 0) {
+                    minX = 0; minY = 0; maxX = canvas.width; maxY = canvas.height;
+                } else {
+                    objetos.forEach(obj => {
+                        obj.setCoords();
+                        const rect = obj.getBoundingRect(true, true);
+                        if (rect.left < minX) minX = rect.left;
+                        if (rect.top < minY) minY = rect.top;
+                        if (rect.left + rect.width > maxX) maxX = rect.left + rect.width;
+                        if (rect.top + rect.height > maxY) maxY = rect.top + rect.height;
                     });
-                    nodosCabecera.push(txtTitulo);
-                    anchoCabecera = Math.max(anchoCabecera, Math.ceil(txtTitulo.width));
-                    cursorY += Math.ceil(txtTitulo.height) + 4;
                 }
-                if (fechaBonita) {
-                    const txtFecha = new fabric.Text(fechaBonita, {
-                        fontSize: 13.5,
-                        fontFamily: fuenteUI,
-                        fontWeight: '600',
-                        fill: '#475569',
-                        left: 0,
-                        top: cursorY,
-                        originX: 'center',
-                        originY: 'top'
-                    });
-                    nodosCabecera.push(txtFecha);
-                    anchoCabecera = Math.max(anchoCabecera, Math.ceil(txtFecha.width));
-                    cursorY += Math.ceil(txtFecha.height);
+
+                const margen = 140;
+                minX -= margen;
+                minY -= margen;
+                maxX += margen;
+                maxY += margen;
+
+                const fuenteUI = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
+                // 1. Cabecera opcional del evento (título y fecha)
+                const fechaBonita = formatearFechaEvento(fechaEvento);
+                const tieneCabecera = Boolean(tituloEvento || fechaBonita);
+                const nodosCabecera = [];
+                let anchoCabecera = 0;
+                let altoCabecera = 0;
+
+                if (tieneCabecera) {
+                    let cursorY = 0;
+                    if (tituloEvento) {
+                        const txtTitulo = new fabric.Text(tituloEvento, {
+                            fontSize: 22,
+                            fontFamily: fuenteUI,
+                            fontWeight: '700',
+                            fill: '#0f172a',
+                            left: 0,
+                            top: cursorY,
+                            originX: 'center',
+                            originY: 'top'
+                        });
+                        nodosCabecera.push(txtTitulo);
+                        anchoCabecera = Math.max(anchoCabecera, Math.ceil(txtTitulo.width));
+                        cursorY += Math.ceil(txtTitulo.height) + 4;
+                    }
+                    if (fechaBonita) {
+                        const txtFecha = new fabric.Text(fechaBonita, {
+                            fontSize: 13.5,
+                            fontFamily: fuenteUI,
+                            fontWeight: '600',
+                            fill: '#475569',
+                            left: 0,
+                            top: cursorY,
+                            originX: 'center',
+                            originY: 'top'
+                        });
+                        nodosCabecera.push(txtFecha);
+                        anchoCabecera = Math.max(anchoCabecera, Math.ceil(txtFecha.width));
+                        cursorY += Math.ceil(txtFecha.height);
+                    }
+                    altoCabecera = cursorY;
                 }
-                altoCabecera = cursorY;
-            }
 
-            // 2. Contador superior derecho
-            const stats = obtenerEstadisticas();
-            const textoContador = `Asistentes: ${stats.totalPersonas}  ·  Sentados: ${stats.sentados}  ·  Mesas: ${stats.mesasTotales}  ·  Menús esp.: ${stats.conAlergias}`;
+                // 2. Contador superior derecho (adaptado a montaje o completo)
+                const stats = obtenerEstadisticas();
+                const mesasActuales = canvas.getObjects().filter(o => o.tipoObjeto === 'mesa' && !o.esTemporal);
+                const capacidadTotal = mesasActuales.reduce((sum, m) => sum + (m.capacidadMax || 0), 0);
 
-            const tempText = new fabric.Text(textoContador, {
-                fontSize: 14,
-                fontFamily: fuenteUI,
-                fontWeight: '600',
-                fill: '#0f172a',
-                left: 16,
-                originX: 'left',
-                originY: 'center'
-            });
+                const textoContador = soloMontaje
+                    ? `Mesas: ${stats.mesasTotales}  ·  Capacidad total: ${capacidadTotal} plazas`
+                    : `Asistentes: ${stats.totalPersonas}  ·  Sentados: ${stats.sentados}  ·  Mesas: ${stats.mesasTotales}  ·  Menús esp.: ${stats.conAlergias}`;
 
-            const altoBarra = Math.max(38, Math.ceil(tempText.height) + 22);
-            const centroY = altoBarra / 2;
-            tempText.set({ top: centroY });
-
-            const tempRect = new fabric.Rect({
-                width: Math.ceil(tempText.width) + 32,
-                height: altoBarra,
-                fill: '#f8fafc',
-                stroke: '#cbd5e1',
-                strokeWidth: 1,
-                rx: 8,
-                ry: 8,
-                left: 0,
-                top: 0,
-                originX: 'left',
-                originY: 'top'
-            });
-
-            // 3. Leyenda superior izquierda
-            const itemsLeyenda = [
-                { label: obtenerNombreNovio(), color: '#2563eb' },
-                { label: obtenerNombreNovia(), color: '#db2777' },
-                { label: 'Infantil', color: '#eab308' },
-                { label: 'Alergia', color: '#f97316' }
-            ];
-
-            const elementosLeyenda = [];
-            let cursorX = 16;
-
-            itemsLeyenda.forEach((item, idx) => {
-                const punto = new fabric.Circle({
-                    radius: 5,
-                    fill: item.color,
-                    stroke: '#ffffff',
-                    strokeWidth: 1.5,
-                    left: cursorX + 5,
-                    top: centroY,
-                    originX: 'center',
-                    originY: 'center'
-                });
-
-                const texto = new fabric.Text(item.label, {
-                    fontSize: 13.5,
+                const tempText = new fabric.Text(textoContador, {
+                    fontSize: 14,
                     fontFamily: fuenteUI,
                     fontWeight: '600',
                     fill: '#0f172a',
-                    left: cursorX + 16,
-                    top: centroY,
+                    left: 16,
                     originX: 'left',
                     originY: 'center'
                 });
 
-                elementosLeyenda.push(punto, texto);
-                cursorX += 16 + Math.ceil(texto.width);
+                const altoBarra = Math.max(38, Math.ceil(tempText.height) + 22);
+                const centroY = altoBarra / 2;
+                tempText.set({ top: centroY });
 
-                if (idx < itemsLeyenda.length - 1) {
-                    const separador = new fabric.Text('·', {
-                        fontSize: 14,
-                        fontFamily: fuenteUI,
-                        fontWeight: '700',
-                        fill: '#94a3b8',
-                        left: cursorX + 9,
+                const tempRect = new fabric.Rect({
+                    width: Math.ceil(tempText.width) + 32,
+                    height: altoBarra,
+                    fill: '#f8fafc',
+                    stroke: '#cbd5e1',
+                    strokeWidth: 1,
+                    rx: 8,
+                    ry: 8,
+                    left: 0,
+                    top: 0,
+                    originX: 'left',
+                    originY: 'top'
+                });
+
+                // 3. Leyenda superior izquierda (indicador de montaje o colores por bando)
+                const elementosLeyenda = [];
+                let cursorX = 16;
+
+                if (soloMontaje) {
+                    const puntoMontaje = new fabric.Circle({
+                        radius: 5,
+                        fill: '#4f46e5',
+                        stroke: '#ffffff',
+                        strokeWidth: 1.5,
+                        left: cursorX + 5,
                         top: centroY,
                         originX: 'center',
                         originY: 'center'
                     });
-                    elementosLeyenda.push(separador);
-                    cursorX += 18;
+                    const textoMontaje = new fabric.Text('Plano de montaje · Solo sala y mesas', {
+                        fontSize: 13.5,
+                        fontFamily: fuenteUI,
+                        fontWeight: '600',
+                        fill: '#0f172a',
+                        left: cursorX + 16,
+                        top: centroY,
+                        originX: 'left',
+                        originY: 'center'
+                    });
+                    elementosLeyenda.push(puntoMontaje, textoMontaje);
+                    cursorX += 16 + Math.ceil(textoMontaje.width);
+                } else {
+                    const itemsLeyenda = [
+                        { label: obtenerNombreNovio(), color: '#2563eb' },
+                        { label: obtenerNombreNovia(), color: '#db2777' },
+                        { label: 'Infantil', color: '#eab308' },
+                        { label: 'Alergia', color: '#f97316' }
+                    ];
+
+                    itemsLeyenda.forEach((item, idx) => {
+                        const punto = new fabric.Circle({
+                            radius: 5,
+                            fill: item.color,
+                            stroke: '#ffffff',
+                            strokeWidth: 1.5,
+                            left: cursorX + 5,
+                            top: centroY,
+                            originX: 'center',
+                            originY: 'center'
+                        });
+
+                        const texto = new fabric.Text(item.label, {
+                            fontSize: 13.5,
+                            fontFamily: fuenteUI,
+                            fontWeight: '600',
+                            fill: '#0f172a',
+                            left: cursorX + 16,
+                            top: centroY,
+                            originX: 'left',
+                            originY: 'center'
+                        });
+
+                        elementosLeyenda.push(punto, texto);
+                        cursorX += 16 + Math.ceil(texto.width);
+
+                        if (idx < itemsLeyenda.length - 1) {
+                            const separador = new fabric.Text('·', {
+                                fontSize: 14,
+                                fontFamily: fuenteUI,
+                                fontWeight: '700',
+                                fill: '#94a3b8',
+                                left: cursorX + 9,
+                                top: centroY,
+                                originX: 'center',
+                                originY: 'center'
+                            });
+                            elementosLeyenda.push(separador);
+                            cursorX += 18;
+                        }
+                    });
                 }
-            });
 
-            const anchoLeyenda = cursorX + 16;
-            const fondoLeyenda = new fabric.Rect({
-                width: anchoLeyenda,
-                height: altoBarra,
-                fill: '#f8fafc',
-                stroke: '#cbd5e1',
-                strokeWidth: 1,
-                rx: 8,
-                ry: 8,
-                left: 0,
-                top: 0,
-                originX: 'left',
-                originY: 'top'
-            });
+                const anchoLeyenda = cursorX + 16;
+                const fondoLeyenda = new fabric.Rect({
+                    width: anchoLeyenda,
+                    height: altoBarra,
+                    fill: '#f8fafc',
+                    stroke: '#cbd5e1',
+                    strokeWidth: 1,
+                    rx: 8,
+                    ry: 8,
+                    left: 0,
+                    top: 0,
+                    originX: 'left',
+                    originY: 'top'
+                });
 
-            // 4. Pie inferior izquierdo y barra gráfica de escala
-            const anchoBase = Math.max(
-                maxX - minX,
-                anchoLeyenda + tempRect.width + 96,
-                anchoCabecera + 72
-            );
-            const pieExportacion = crearPieExportacionPNG(fuenteUI);
-            const barraEscala = crearBarraEscalaPNG(anchoBase, fuenteUI);
+                // 4. Pie inferior izquierdo y barra gráfica de escala
+                const anchoBase = Math.max(
+                    maxX - minX,
+                    anchoLeyenda + tempRect.width + 96,
+                    anchoCabecera + 72
+                );
+                const pieExportacion = crearPieExportacionPNG(fuenteUI);
+                const barraEscala = crearBarraEscalaPNG(anchoBase, fuenteUI);
 
-            const anchoMinimoNecesario = Math.max(
-                anchoBase,
-                pieExportacion.ancho + barraEscala.ancho + 96
-            );
-            if ((maxX - minX) < anchoMinimoNecesario) {
-                const extra = (anchoMinimoNecesario - (maxX - minX)) / 2;
-                minX -= extra;
-                maxX += extra;
-            }
+                const anchoMinimoNecesario = Math.max(
+                    anchoBase,
+                    pieExportacion.ancho + barraEscala.ancho + 96
+                );
+                if ((maxX - minX) < anchoMinimoNecesario) {
+                    const extra = (anchoMinimoNecesario - (maxX - minX)) / 2;
+                    minX -= extra;
+                    maxX += extra;
+                }
 
-            if (tieneCabecera) {
-                minY -= (altoCabecera + 24);
-            }
+                if (tieneCabecera) {
+                    minY -= (altoCabecera + 24);
+                }
 
-            const topBarras = tieneCabecera ? (minY + 26 + altoCabecera + 14) : (minY + 32);
-            const temporales = [];
+                const topBarras = tieneCabecera ? (minY + 26 + altoCabecera + 14) : (minY + 32);
 
-            if (tieneCabecera) {
-                const cabeceraGroup = new fabric.Group(nodosCabecera, {
-                    left: (minX + maxX) / 2,
-                    top: minY + 26,
-                    originX: 'center',
-                    originY: 'top',
+                if (tieneCabecera) {
+                    const cabeceraGroup = new fabric.Group(nodosCabecera, {
+                        left: (minX + maxX) / 2,
+                        top: minY + 26,
+                        originX: 'center',
+                        originY: 'top',
+                        selectable: false,
+                        evented: false,
+                        esTemporal: true
+                    });
+                    temporales.push(cabeceraGroup);
+                }
+
+                const leyendaGroup = new fabric.Group([fondoLeyenda, ...elementosLeyenda], {
+                    left: minX + 36,
+                    top: topBarras,
                     selectable: false,
                     evented: false,
                     esTemporal: true
                 });
-                temporales.push(cabeceraGroup);
+
+                const badgeGroup = new fabric.Group([tempRect, tempText], {
+                    left: maxX - tempRect.width - 36,
+                    top: topBarras,
+                    selectable: false,
+                    evented: false,
+                    esTemporal: true
+                });
+
+                pieExportacion.grupo.set({
+                    left: minX + 36,
+                    top: maxY - pieExportacion.alto - 28
+                });
+
+                barraEscala.grupo.set({
+                    left: maxX - barraEscala.ancho - 36,
+                    top: maxY - barraEscala.alto - 28
+                });
+
+                temporales.push(leyendaGroup, badgeGroup, pieExportacion.grupo, barraEscala.grupo);
+
+                canvas.add(...temporales);
+                if (filtroPrevio) {
+                    filtroVisualActivo = null;
+                    aplicarFiltroVisualEnCanvas();
+                }
+                canvas.backgroundColor = '#ffffff';
+                canvas.renderAll();
+
+                const ancho = maxX - minX;
+                const alto = maxY - minY;
+                const maxLado = Math.max(ancho, alto);
+                const multiplier = (maxLado * escalaBase) > maxLadoPx
+                    ? Math.max(1, maxLadoPx / maxLado)
+                    : escalaBase;
+
+                const dataURL = canvas.toDataURL({
+                    format: 'png',
+                    quality: 1,
+                    multiplier,
+                    left: minX,
+                    top: minY,
+                    width: ancho,
+                    height: alto
+                });
+
+                return { dataURL, ancho, alto };
+            } finally {
+                temporales.forEach(t => canvas.remove(t));
+                invitadosOcultados.forEach(inv => inv.set('visible', true));
+                canvas.backgroundColor = null;
+                canvas.setViewportTransform(vptOriginal);
+                if (filtroPrevio) {
+                    filtroVisualActivo = filtroPrevio;
+                    aplicarFiltroVisualEnCanvas();
+                }
+                canvas.getObjects().forEach(obj => obj.setCoords());
+                canvas.renderAll();
             }
-
-            const leyendaGroup = new fabric.Group([fondoLeyenda, ...elementosLeyenda], {
-                left: minX + 36,
-                top: topBarras,
-                selectable: false,
-                evented: false,
-                esTemporal: true
-            });
-
-            const badgeGroup = new fabric.Group([tempRect, tempText], {
-                left: maxX - tempRect.width - 36,
-                top: topBarras,
-                selectable: false,
-                evented: false,
-                esTemporal: true
-            });
-
-            pieExportacion.grupo.set({
-                left: minX + 36,
-                top: maxY - pieExportacion.alto - 28
-            });
-
-            barraEscala.grupo.set({
-                left: maxX - barraEscala.ancho - 36,
-                top: maxY - barraEscala.alto - 28
-            });
-
-            temporales.push(leyendaGroup, badgeGroup, pieExportacion.grupo, barraEscala.grupo);
-
-            canvas.add(...temporales);
-            const filtroPrevio = filtroVisualActivo;
-            if (filtroPrevio) {
-                filtroVisualActivo = null;
-                aplicarFiltroVisualEnCanvas();
-            }
-            canvas.backgroundColor = '#ffffff';
-            canvas.renderAll();
-
-            const ancho = maxX - minX;
-            const alto = maxY - minY;
-            // Limita el lado máximo a 4096 px para evitar fallos de memoria en navegadores móviles
-            const maxLado = Math.max(ancho, alto);
-            const multiplier = (maxLado * 2) > 4096 ? Math.max(1, 4096 / maxLado) : 2;
-
-            const dataURL = canvas.toDataURL({
-                format: 'png',
-                quality: 1,
-                multiplier,
-                left: minX,
-                top: minY,
-                width: ancho,
-                height: alto
-            });
-
-            temporales.forEach(t => canvas.remove(t));
-            canvas.backgroundColor = null;
-            canvas.setViewportTransform(vptOriginal);
-            if (filtroPrevio) {
-                filtroVisualActivo = filtroPrevio;
-                aplicarFiltroVisualEnCanvas();
-            }
-            canvas.getObjects().forEach(obj => obj.setCoords());
-            canvas.renderAll();
-
-            return { dataURL, ancho, alto };
         }
 
         function exportarImagen() {
-            const { dataURL } = generarCapturaPlano();
+            const soloMontaje = Boolean(document.getElementById('chkExportarSoloMontaje')?.checked);
+            const { dataURL } = generarCapturaPlano({ soloMontaje });
             const enlace = document.createElement('a');
             enlace.href = dataURL;
-            enlace.download = generarNombreArchivo('plano', 'png', 'plano_salon');
+            enlace.download = generarNombreArchivo(
+                soloMontaje ? 'plano_montaje' : 'plano',
+                'png',
+                soloMontaje ? 'plano_montaje_salon' : 'plano_salon'
+            );
             enlace.click();
-            mostrarToast("Imagen PNG generada.");
+            mostrarToast(soloMontaje ? "Plano de montaje PNG generado (sin invitados)." : "Imagen PNG generada.");
         }
 
         function exportarPlanoPDF() {
@@ -10803,25 +10967,38 @@
             }
 
             try {
-                const { dataURL, ancho, alto } = generarCapturaPlano();
+                const selFormato = document.getElementById('formatoPlanoPDF');
+                const formato = selFormato && selFormato.value === 'a3' ? 'a3' : 'a4';
+                const esA3 = formato === 'a3';
+                const soloMontaje = Boolean(document.getElementById('chkExportarSoloMontaje')?.checked);
+
+                const captura = generarCapturaPlano({
+                    escalaBase: esA3 && !esPantallaMovil() ? 3 : 2,
+                    maxLadoPx: esA3 && !esPantallaMovil() ? 5400 : 4096,
+                    soloMontaje
+                });
+
+                const { dataURL, ancho, alto } = captura;
                 const { jsPDF } = window.jspdf;
                 const orientacion = ancho >= alto ? 'landscape' : 'portrait';
 
                 const pdf = new jsPDF({
                     orientation: orientacion,
                     unit: 'mm',
-                    format: 'a4',
+                    format: formato,
                     compress: true
                 });
 
                 pdf.setProperties({
                     title: tituloEvento || 'Seating Plan',
-                    subject: notaEvento || 'Plano de distribución de mesas'
+                    subject: soloMontaje
+                        ? `Plano de montaje de sala y mesas (${formato.toUpperCase()})`
+                        : (notaEvento || `Plano de distribución de mesas (${formato.toUpperCase()})`)
                 });
 
                 const pageW = pdf.internal.pageSize.getWidth();
                 const pageH = pdf.internal.pageSize.getHeight();
-                const margenMM = 8;
+                const margenMM = esA3 ? 12 : 8;
                 const dispW = pageW - (margenMM * 2);
                 const dispH = pageH - (margenMM * 2);
 
@@ -10832,8 +11009,15 @@
                 const posY = (pageH - imgH) / 2;
 
                 pdf.addImage(dataURL, 'PNG', posX, posY, imgW, imgH, undefined, 'FAST');
-                pdf.save(generarNombreArchivo('plano', 'pdf', 'plano_salon'));
-                mostrarToast(`Plano PDF generado (A4 ${orientacion === 'landscape' ? 'horizontal' : 'vertical'}).`);
+
+                const baseSufijo = soloMontaje ? 'montaje' : 'plano';
+                const sufijo = `${baseSufijo}_${formato.toUpperCase()}`;
+                pdf.save(generarNombreArchivo(sufijo, 'pdf', `${baseSufijo}_salon_${formato.toUpperCase()}`));
+                mostrarToast(
+                    soloMontaje
+                        ? `Plano de montaje PDF generado (${formato.toUpperCase()} ${orientacion === 'landscape' ? 'horizontal' : 'vertical'}).`
+                        : `Plano PDF generado (${formato.toUpperCase()} ${orientacion === 'landscape' ? 'horizontal' : 'vertical'}).`
+                );
             } catch (err) {
                 console.error("Error al exportar PDF:", err);
                 mostrarToast("Error al generar el archivo PDF.", true);
@@ -11811,6 +11995,21 @@
             } catch (err) {
                 console.warn("Error al restaurar autoguardado:", err);
             }
+			
+			try {
+				 const formatoGuardado = localStorage.getItem(PDF_FORMAT_STORAGE_KEY);
+				 const selFormato = document.getElementById('formatoPlanoPDF');
+				 if (selFormato && (formatoGuardado === 'a4' || formatoGuardado === 'a3')) {
+					 selFormato.value = formatoGuardado;
+				 }
+			 } catch (e) {}
+			 
+			try {
+                const chkMontaje = document.getElementById('chkExportarSoloMontaje');
+                if (chkMontaje) {
+                    chkMontaje.checked = localStorage.getItem(EXPORT_CLEAN_STORAGE_KEY) === '1';
+                }
+            } catch (e) {}
 			
 			cargarPreferenciasImpresion();
 			

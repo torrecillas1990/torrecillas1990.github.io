@@ -1,10 +1,16 @@
 const CACHE_NAME = 'seating-plan-v2';
 
-// Si tu archivo principal no se llama index.html, cambia './index.html' por su nombre exacto
-const PRECACHE_URLS = [
+const CORE_ASSETS = [
     './',
     './index.html',
-    './manifest.json',
+    './manifest.json'
+];
+
+const EXTRA_ASSETS = [
+    '../recursos/favicon_2.ico',
+    '../recursos/icon-180.png',
+    '../recursos/icon-192.png',
+    '../recursos/icon-512.png',
     'https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
@@ -12,11 +18,18 @@ const PRECACHE_URLS = [
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) =>
-            Promise.allSettled(
-                PRECACHE_URLS.map((url) => cache.add(url))
-            )
-        ).then(() => self.skipWaiting())
+        caches.open(CACHE_NAME).then(async (cache) => {
+            await cache.addAll(CORE_ASSETS);
+            // Precarga tolerante a fallos: si falta algún icono o falla una CDN, la PWA sigue instalándose
+            await Promise.allSettled(
+                EXTRA_ASSETS.map(async (url) => {
+                    const response = await fetch(url, { cache: 'reload' });
+                    if (response.ok || response.type === 'opaque') {
+                        await cache.put(url, response);
+                    }
+                })
+            );
+        }).then(() => self.skipWaiting())
     );
 });
 
@@ -33,42 +46,50 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-    if (event.request.method !== 'GET') return;
+    const { request } = event;
+    if (request.method !== 'GET') return;
 
-    const req = event.request;
-    const esNavegacion = req.mode === 'navigate' ||
-        (req.headers.get('accept') || '').includes('text/html');
+    const url = new URL(request.url);
+    const esNavegacion = request.mode === 'navigate'
+        || url.pathname.endsWith('/index.html')
+        || url.pathname.endsWith('/manifest.json');
 
-    // 1. HTML: red primero con respaldo offline en caché
+    // HTML y manifest: red primero para recibir cambios recientes; caché si no hay conexión
     if (esNavegacion) {
         event.respondWith(
-            fetch(req)
-                .then((res) => {
-                    if (res && res.ok) {
-                        const copia = res.clone();
-                        caches.open(CACHE_NAME).then((cache) => cache.put(req, copia));
+            fetch(request)
+                .then((networkResponse) => {
+                    if (networkResponse && networkResponse.ok) {
+                        const copia = networkResponse.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(request, copia));
                     }
-                    return res;
+                    return networkResponse;
                 })
-                .catch(() =>
-                    caches.match(req).then((cached) => cached || caches.match('./index.html'))
-                )
+                .catch(async () => {
+                    const cached = await caches.match(request);
+                    return cached || caches.match('./index.html');
+                })
         );
         return;
     }
 
-    // 2. Librerías, manifest e iconos: caché primero, con refresco en segundo plano
-    event.respondWith(
-        caches.match(req).then((cached) => {
-            if (cached) return cached;
+    // Librerías CDN e iconos locales: caché primero para arranque instantáneo y soporte offline
+    const esMismoOrigen = url.origin === self.location.origin;
+    const esCdnConocida = url.origin === 'https://cdnjs.cloudflare.com';
 
-            return fetch(req).then((res) => {
-                if (res && (res.ok || res.type === 'opaque')) {
-                    const copia = res.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(req, copia));
-                }
-                return res;
-            });
-        })
-    );
+    if (esMismoOrigen || esCdnConocida) {
+        event.respondWith(
+            caches.match(request).then((cached) => {
+                if (cached) return cached;
+
+                return fetch(request).then((networkResponse) => {
+                    if (networkResponse && (networkResponse.ok || networkResponse.type === 'opaque')) {
+                        const copia = networkResponse.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(request, copia));
+                    }
+                    return networkResponse;
+                });
+            })
+        );
+    }
 });

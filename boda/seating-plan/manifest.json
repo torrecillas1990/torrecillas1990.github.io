@@ -1,15 +1,21 @@
 {
-  "name": "Seating Plan — Organizador de mesas",
+  "name": "Seating Plan",
   "short_name": "Seating Plan",
-  "description": "Organizador visual interactivo de mesas e invitados para bodas y eventos.",
+  "description": "Organizador visual de mesas e invitados con exportación a PNG, PDF y Excel.",
+  "lang": "es",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#f8fafc",
   "theme_color": "#0f172a",
-  "lang": "es",
   "icons": [
+    {
+      "src": "../recursos/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "../recursos/icon-192.png",
       "sizes": "192x192",
