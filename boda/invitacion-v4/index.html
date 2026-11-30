@@ -630,7 +630,7 @@
         <a href="#sec-intro" onclick="toggleMenu(false)" class="menu-link">Inicio</a>
         <a href="#sec-ceremonia" onclick="toggleMenu(false)" class="menu-link">La Ceremonia</a>
         <a href="#sec-celebracion" onclick="toggleMenu(false)" class="menu-link">La Celebración</a>
-        <a href="#sec-alojamiento" onclick="toggleMenu(false)" class="menu-link" hidden>Alojamiento</a> <!-- ESTA OCULTO DE MANERA TEMPORAL - QUITAR HIDDEN!-->
+        <a href="#sec-alojamiento" onclick="toggleMenu(false)" class="menu-link" hidden>Alojamiento</a>
         <a href="#sec-cuestionario" onclick="toggleMenu(false)" class="menu-link">Confirmación</a>
         <a href="#sec-regalo" onclick="toggleMenu(false)" class="menu-link">Detalle</a>
         <a href="#sec-musica" onclick="toggleMenu(false)" class="menu-link">Temazos</a>
@@ -720,7 +720,7 @@
             </div>
         </div>
 		
-		<div class="section-container" id="sec-alojamiento" hidden> <!-- ESTA OCULTO DE MANERA TEMPORAL - QUITAR HIDDEN!-->
+		<div class="section-container" id="sec-alojamiento" hidden>
             <img src="../recursos/fotos/foto6.jpeg" class="foto-real" alt="Alojamiento">
             <div class="dynamic-section">
                 <h2>Alojamiento</h2>
@@ -887,6 +887,14 @@
         let experienceStarted = false;
         let loaderFinished = false;
         let loadGeneration = 0;
+		
+		/* Cambia a true cuando el hotel confirme la oferta */
+        const MOSTRAR_ALOJAMIENTO = false;
+
+        if (MOSTRAR_ALOJAMIENTO) {
+            document.getElementById('sec-alojamiento')?.removeAttribute('hidden');
+            document.querySelector('.menu-link[href="#sec-alojamiento"]')?.removeAttribute('hidden');
+        }
 
         function calcularMaxScroll() {
             setTimeout(() => {
@@ -1049,7 +1057,7 @@
         /* Precarga por fases (sin bloquear iOS por el audio ni los iframes) */
         function preload() {
             let criticalLoaded = 0;
-            const domImages = Array.from(document.querySelectorAll('.foto-real, #sec-intro .header-img'));
+			const domImages = Array.from(document.querySelectorAll('.foto-real, #sec-intro .header-img')).filter(img => !img.closest('[hidden]'));
             const TOTAL_CRITICAL = PRELOAD_COUNT + domImages.length;
 
             function finishLoader() {
