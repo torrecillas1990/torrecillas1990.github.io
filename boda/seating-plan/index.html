@@ -3264,18 +3264,6 @@
                 border-radius: 0 !important;
                 padding: 0 !important;
             }
-
-            .print-kitchen-box,
-            .print-kitchen-pill,
-            .print-kitchen-pill-qty,
-            .print-card,
-            .print-unassigned,
-            .protocol-letter-badge,
-            .protocol-table,
-			.print-event-note {
-                -webkit-print-color-adjust: exact !important;
-                print-color-adjust: exact !important;
-            }
 			
 			.sidebar,
             .right-panel,
@@ -4522,8 +4510,6 @@
 		let estadoPrevioPaneles = null;
 		const SCALE_STORAGE_KEY = 'seating_plan_boda_scale_px_m_v1';
         let escalaPxPorMetro = 75; // 75 px = 1 m (mesa redonda de 134 px ≈ 1,79 m)
-		const PRINT_BAND_COLOR_STORAGE_KEY = 'seating_plan_boda_print_band_color_v1';
-        let mostrarColorBandoImprimible = true;
 		const PRINT_PREFS_STORAGE_KEY = 'seating_plan_boda_print_prefs_v1';
         let preferenciasImpresion = {
             mostrarCocina: true,
@@ -5042,25 +5028,21 @@
         function sincronizarUIEvento() {
             const inputTitulo = document.getElementById('tituloEvento');
             const inputFecha = document.getElementById('fechaEvento');
-			const inputNota = document.getElementById('notaEvento');
+            const inputNota = document.getElementById('notaEvento');
             const inputNovio = document.getElementById('nombreNovio');
             const inputNovia = document.getElementById('nombreNovia');
             const h1Sidebar = document.getElementById('tituloSidebar');
             const subSidebar = document.getElementById('subtituloSidebar');
-			const partesSub = [fechaBonita, notaEvento].filter(Boolean);
 
             if (inputTitulo && inputTitulo.value !== tituloEvento) inputTitulo.value = tituloEvento;
             if (inputFecha && inputFecha.value !== fechaEvento) inputFecha.value = fechaEvento;
-			if (inputNota && inputNota.value !== notaEvento) inputNota.value = notaEvento;
+            if (inputNota && inputNota.value !== notaEvento) inputNota.value = notaEvento;
             if (inputNovio && inputNovio.value !== nombreNovio) inputNovio.value = nombreNovio;
             if (inputNovia && inputNovia.value !== nombreNovia) inputNovia.value = nombreNovia;
-			if (inputTitulo) {
+            if (inputTitulo) {
                 const sugerido = construirTituloEventoSugerido(nombreNovio, nombreNovia);
                 inputTitulo.placeholder = sugerido ? `Ej. ${sugerido}` : 'Ej. Boda de Novio y Novia';
             }
-		   if (subSidebar) {
-			   subSidebar.textContent = partesSub.length > 0 ? partesSub.join(' · ') : 'Organizador visual de mesas';
-		   }
 
             const etiquetaNovio = obtenerNombreNovio();
             const etiquetaNovia = obtenerNombreNovia();
@@ -5069,8 +5051,9 @@
             const labelSideNovia = document.getElementById('labelSideNovia');
             const hintNovio = document.getElementById('hintNovio');
             const hintNovia = document.getElementById('hintNovia');
-			const rightFilterNovio = document.getElementById('rightFilterNovio');
+            const rightFilterNovio = document.getElementById('rightFilterNovio');
             const rightFilterNovia = document.getElementById('rightFilterNovia');
+
             if (rightFilterNovio) {
                 rightFilterNovio.textContent = etiquetaNovio;
                 rightFilterNovio.parentElement.title = etiquetaNovio;
@@ -5079,6 +5062,7 @@
                 rightFilterNovia.textContent = etiquetaNovia;
                 rightFilterNovia.parentElement.title = etiquetaNovia;
             }
+
             const datalistLados = document.getElementById('listaLados');
 
             if (labelSideNovio) {
@@ -5101,13 +5085,15 @@
             }
 
             const fechaBonita = formatearFechaEvento(fechaEvento);
+            const partesSub = [fechaBonita, notaEvento].filter(Boolean);
             if (h1Sidebar) {
                 h1Sidebar.textContent = tituloEvento || 'Seating Plan';
             }
             if (subSidebar) {
-                subSidebar.textContent = fechaBonita || 'Organizador visual de mesas';
+                subSidebar.textContent = partesSub.length > 0 ? partesSub.join(' · ') : 'Organizador visual de mesas';
             }
-			const partesDocTitle = [tituloEvento || 'Seating Plan', fechaEvento].filter(Boolean);
+
+            const partesDocTitle = [tituloEvento || 'Seating Plan', fechaEvento].filter(Boolean);
             document.title = partesDocTitle.join(' - ');
         }
 
@@ -9831,18 +9817,6 @@
             renderizarVistaImprimible();
         }
 
-        function cambiarMostrarColorBandoImprimible(activo) {
-            mostrarColorBandoImprimible = Boolean(activo);
-            try {
-                localStorage.setItem(
-                    PRINT_BAND_COLOR_STORAGE_KEY,
-                    mostrarColorBandoImprimible ? '1' : '0'
-                );
-            } catch (e) {}
-            sincronizarUIColorBandoImprimible();
-            renderizarVistaImprimible();
-        }
-
         function renderizarVistaImprimible() {
             if (modoVistaImprimible === 'protocolo') {
                 renderizarProtocoloAlfabetico();
@@ -11761,7 +11735,7 @@
                 if (guardado) {
                     const estado = JSON.parse(guardado);
                     const tieneDatosEvento = Boolean(
-						estado.evento && (estado.evento.titulo || estado.evento.fecha || estado.evento.novio || estado.evento.novia)
+						estado.evento && (estado.evento.titulo || estado.evento.fecha || estado.evento.nota || estado.evento.novio || estado.evento.novia)
 					);
 					const tieneContenido =
 						tieneDatosEvento ||
