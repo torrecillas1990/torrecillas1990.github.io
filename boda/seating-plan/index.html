@@ -2633,6 +2633,200 @@
             background-color: #be123c;
             border-color: #be123c;
         }
+		
+		/* ==================== TUTORIAL / MANUAL DE USUARIO ==================== */
+        .tutorial-overlay {
+            z-index: 95;
+        }
+
+        .tutorial-card {
+            max-width: 560px;
+        }
+
+        .tutorial-progress {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 6px;
+            padding: 12px 20px;
+            background-color: #f8fafc;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .tutorial-step-tab {
+            border: 1px solid var(--border-subtle);
+            background-color: #ffffff;
+            color: var(--text-muted);
+            border-radius: 8px;
+            padding: 6px 4px;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            transition: all 0.14s ease;
+        }
+
+        .tutorial-step-tab:hover {
+            border-color: #94a3b8;
+            color: var(--text-primary);
+        }
+
+        .tutorial-step-tab.active {
+            background-color: #eef2ff;
+            border-color: #818cf8;
+            color: var(--accent-brand-hover);
+            box-shadow: 0 1px 3px rgba(79, 70, 229, 0.12);
+        }
+
+        .tutorial-step-num {
+            font-size: 10px;
+            font-weight: 800;
+            opacity: 0.7;
+        }
+
+        .tutorial-hero {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: var(--radius-md);
+            background-color: #f8fafc;
+            border: 1px solid var(--border-subtle);
+        }
+
+        .tutorial-hero-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
+            background-color: #eef2ff;
+            color: var(--accent-brand);
+            border: 1px solid #c7d2fe;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .tutorial-hero h3 {
+            margin: 0 0 3px;
+            font-size: 14.5px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .tutorial-hero p {
+            margin: 0;
+            font-size: 12.5px;
+            color: var(--text-secondary);
+            line-height: 1.45;
+        }
+
+        .tutorial-list {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .tutorial-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            font-size: 12.8px;
+            line-height: 1.45;
+            color: var(--text-secondary);
+        }
+
+        .tutorial-bullet {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: var(--accent-brand);
+            margin-top: 7px;
+            flex-shrink: 0;
+        }
+
+        .tutorial-list strong {
+            color: var(--text-primary);
+        }
+
+        .tutorial-tip {
+            padding: 9px 12px;
+            border-radius: var(--radius-sm);
+            background-color: #fffbeb;
+            border: 1px solid #fde68a;
+            color: #92400e;
+            font-size: 12px;
+            line-height: 1.45;
+        }
+
+        .tutorial-kbd-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px 12px;
+            padding: 10px 12px;
+            background-color: #f8fafc;
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .tutorial-kbd-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+
+        .tutorial-kbd-grid kbd {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 1px 5px;
+            font-size: 10.5px;
+            font-family: inherit;
+            color: var(--text-primary);
+            white-space: nowrap;
+        }
+
+        .tutorial-dont-show {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--text-muted);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .tutorial-dont-show input {
+            margin: 0;
+            accent-color: var(--accent-brand);
+            cursor: pointer;
+        }
+
+        @media (max-width: 600px) {
+            .tutorial-progress {
+                padding: 10px 12px;
+                gap: 4px;
+            }
+            .tutorial-step-label {
+                display: none;
+            }
+            .tutorial-step-num {
+                font-size: 11.5px;
+                opacity: 1;
+            }
+            .tutorial-kbd-grid {
+                grid-template-columns: 1fr;
+            }
+        }
 
         /* ==================== VISTA IMPRIMIBLE (RESTAURANTE Y PROTOCOLO A-Z) ==================== */
         .print-overlay {
@@ -3771,7 +3965,10 @@
                     <h1 id="tituloSidebar">Seating Plan</h1>
                     <p class="sidebar-subtitle" id="subtituloSidebar">Organizador visual de mesas</p>
                 </div>
-                <button type="button" class="modal-close" style="margin-left: auto;" onclick="toggleSidebar()" title="Ocultar panel izquierdo (Ctrl+B)">
+				<button type="button" class="modal-close" style="margin-left: auto;" onclick="abrirTutorial(0)" title="Abrir guía rápida y manual de uso">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" width="16" height="16"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </button>
+                <button type="button" class="modal-close" onclick="toggleSidebar()" title="Ocultar panel izquierdo (Ctrl+B)">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="16" height="16"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
                 </button>
             </div>
@@ -4065,20 +4262,24 @@
                         </button>
 
                         <div id="cajaAyudaExcel" class="help-box">
-                            <strong>Formato del Excel (.xlsx):</strong><br>
-                            1ª pestaña · Fila 1 cabeceras (se ignora).
-                            <ul>
-                                <li><strong>A:</strong> Nombre <em>(ej. Familia Tía Koke)</em></li>
-                                <li><strong>B:</strong> Lado <em>(Nombre del novio o de la novia)</em></li>
-                                <li><strong>C:</strong> Relación <em>(Familia o Amigos)</em></li>
-                                <li><strong>D:</strong> Origen <em>(Orihuela, Benejúzar...)</em></li>
-                                <li><strong>E:</strong> Edad <em>(Adultos o Niños)</em></li>
-                                <li><strong>F:</strong> De parte de <em>(Madre o Padre)</em></li>
-                                <li><strong>G:</strong> Cantidad <em>(0 para eliminar)</em></li>
-                                <li><strong>H (opcional):</strong> Alergias / Menú <em>(ej. Celíaco, Trona)</em></li>
-                                <li><strong>I (opcional):</strong> Mesa Asignada <em>(ej. Mesa 1, Presidencial o Sin asignar)</em></li>
-                            </ul>
-                        </div>
+							<strong>Formato del Excel (.xlsx):</strong><br>
+							1ª pestaña · Fila 1 cabeceras (se ignora).
+							<ul>
+								<li><strong>A:</strong> Nombre <em>(ej. Familia Tía Koke)</em></li>
+								<li><strong>B:</strong> Lado <em>(Nombre del novio o de la novia)</em></li>
+								<li><strong>C:</strong> Relación <em>(Familia o Amigos)</em></li>
+								<li><strong>D:</strong> Origen <em>(Orihuela, Benejúzar...)</em></li>
+								<li><strong>E:</strong> Edad <em>(Adultos o Niños)</em></li>
+								<li><strong>F:</strong> De parte de <em>(Madre o Padre)</em></li>
+								<li><strong>G:</strong> Cantidad <em>(0 para eliminar)</em></li>
+								<li><strong>H (opcional):</strong> Alergias / Menú <em>(ej. Celíaco, Trona)</em></li>
+								<li><strong>I (opcional):</strong> Mesa Asignada <em>(ej. Mesa 1, Presidencial o Sin asignar)</em></li>
+							</ul>
+							<button type="button" class="btn btn-secondary" style="margin-top: 10px;" onclick="descargarPlantillaExcel()">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 18 15 15"/></svg>
+								Descargar plantilla de ejemplo (.xlsx)
+							</button>
+						</div>
                     </div>
                 </div>
 
@@ -4264,6 +4465,9 @@
                         <div class="hint-help-row"><span>Eliminar seleccionado</span><span><kbd>Supr</kbd></span></div>
                         <div class="hint-help-row"><span>Paneles / Buscar</span><span><kbd>Ctrl+B</kbd> / <kbd>Ctrl+K</kbd></span></div>
 						<div class="hint-help-row"><span>Lienzo completo</span><span><kbd>Ctrl+Shift+F</kbd></span></div>
+						<button type="button" class="btn btn-secondary" style="margin-top: 6px; padding: 5px 8px; font-size: 11.5px;" onclick="abrirTutorial(0)">
+                            Abrir manual completo
+                        </button>
                     </div>
                 </div>
             </div>
@@ -4440,6 +4644,40 @@
             </div>
         </div>
     </div>
+	
+	<!-- MODAL DE TUTORIAL / MANUAL DE USUARIO -->
+    <div id="modalTutorial" class="modal-overlay tutorial-overlay" role="dialog" aria-modal="true" aria-labelledby="tutorialTitulo">
+        <div class="modal-card tutorial-card">
+            <div class="modal-header">
+                <h2 id="tutorialTitulo" class="modal-title">
+                    <span class="dialog-icon is-info">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                    </span>
+                    <span>Guía rápida de uso</span>
+                </h2>
+                <button type="button" class="modal-close" onclick="cerrarTutorial()" title="Cerrar guía (Esc)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="16" height="16"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <!-- Pestañas / progreso navegable -->
+            <div class="tutorial-progress" id="tutorialProgress" role="tablist" aria-label="Pasos de la guía"></div>
+
+            <!-- Contenido dinámico del paso -->
+            <div class="modal-body" id="tutorialContenido"></div>
+
+            <div class="modal-footer">
+                <label class="tutorial-dont-show">
+                    <input type="checkbox" id="chkNoMostrarTutorial" checked>
+                    <span>No mostrar al iniciar</span>
+                </label>
+                <div class="modal-footer-right">
+                    <button type="button" id="btnTutorialAnterior" class="btn btn-secondary" onclick="cambiarPasoTutorial(-1)">Anterior</button>
+                    <button type="button" id="btnTutorialSiguiente" class="btn btn-primary" onclick="cambiarPasoTutorial(1)">Siguiente</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- VISTA IMPRIMIBLE: TARJETAS RESTAURANTE Y PROTOCOLO ALFABÉTICO A-Z -->
     <div id="vistaImprimible" class="print-overlay" role="dialog" aria-modal="true" aria-label="Vista imprimible del listado de mesas y protocolo alfabético">
@@ -4557,6 +4795,7 @@
 		const PDF_FORMAT_STORAGE_KEY = 'seating_plan_boda_pdf_format_v1';
 		const EXPORT_CLEAN_STORAGE_KEY = 'seating_plan_boda_export_clean_v1';
 		const PRINT_PREFS_STORAGE_KEY = 'seating_plan_boda_print_prefs_v1';
+		const TUTORIAL_STORAGE_KEY = 'seating_plan_boda_tutorial_visto_v1';
         const MAX_HISTORIAL = 30;
 		
         let sidebarPlegado = false;
@@ -8185,6 +8424,203 @@
         dialogoOverlay.addEventListener('click', function(e) {
             if (e.target === dialogoOverlay) cerrarDialogoModal(false);
         });
+		
+		// ==================== TUTORIAL / MANUAL DE USUARIO ====================
+        const tutorialOverlay = document.getElementById('modalTutorial');
+        const tutorialProgressEl = document.getElementById('tutorialProgress');
+        const tutorialContenidoEl = document.getElementById('tutorialContenido');
+        const btnTutorialAnterior = document.getElementById('btnTutorialAnterior');
+        const btnTutorialSiguiente = document.getElementById('btnTutorialSiguiente');
+        let pasoTutorialActual = 0;
+
+        const PASOS_TUTORIAL = [
+            {
+                corto: 'Inicio',
+                titulo: 'Bienvenido al Seating Plan',
+                subtitulo: 'Organiza tu salón visualmente en tres zonas pensadas para trabajar sin perder de vista a ningún invitado.',
+                icono: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="5"/><circle cx="12" cy="3" r="1.5"/><circle cx="12" cy="21" r="1.5"/><circle cx="3" cy="12" r="1.5"/><circle cx="21" cy="12" r="1.5"/></svg>`,
+                puntos: [
+                    '<strong>Panel izquierdo:</strong> organizado en 3 pestañas — <em>Sala</em> (mesas y arquitectura), <em>Invitados</em> (altas y auto-organización) y <em>Evento</em> (datos, Excel y copias).',
+                    '<strong>Lienzo central:</strong> arrastra el fondo para desplazarte, usa la rueda (o pellizco con 2 dedos en móvil) para hacer zoom y pulsa <em>Encuadrar</em> para verlo todo.',
+                    '<strong>Panel derecho:</strong> buscador instantáneo, filtros por bando/mesa/alergia y asignación rápida de asientos.'
+                ],
+                tip: 'Todos tus cambios se guardan automáticamente en este navegador y puedes deshacer hasta 30 pasos con Ctrl+Z.'
+            },
+            {
+                corto: 'Sala',
+                titulo: 'Diseña la sala y las mesas',
+                subtitulo: 'Dibuja el contorno real del salón y distribuye mesas redondas, rectangulares o presidenciales.',
+                icono: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="4"/></svg>`,
+                puntos: [
+                    '<strong>Estructura del salón:</strong> añade <em>Perímetro</em>, <em>Paredes</em>, <em>Columnas</em>, <em>Puertas</em>, <em>Ventanales</em>, <em>Escenario</em> o <em>Pista de baile</em>. Haz doble clic en cualquiera para ajustar sus medidas en <strong>metros reales</strong>.',
+                    '<strong>Mesas ordenadas:</strong> usa <em>Cuadrícula</em> para alinear automáticamente todas las mesas (dejando la presidencial centrada arriba) y <em>Renumerar</em> según su posición.',
+                    '<strong>Guías y candado:</strong> activa <em>Guías</em> para alinear al milímetro (mantén <kbd>Alt</kbd> para mover libre) y usa <em>Bloquear</em> cuando ya no quieras mover las mesas por accidente.'
+                ],
+                tip: 'Pulsa R sobre una mesa rectangular/presidencial para cambiar entre horizontal y vertical, o sobre un bloque del salón para rotarlo 15°.'
+            },
+            {
+                corto: 'Invitados',
+                titulo: 'Carga tu Excel o añade invitados',
+                subtitulo: 'Puedes empezar importando una hoja de cálculo ya hecha o añadiendo grupos manualmente.',
+                icono: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+                puntos: [
+                    '<strong>Importación Excel (.xlsx/.csv):</strong> detecta automáticamente los nombres de los novios, actualiza invitados existentes sin duplicarlos, elimina filas con cantidad <strong>0</strong> y crea mesas si rellenas la columna <em>Mesa Asignada</em>.',
+                    '<strong>Auto-Organizar:</strong> sienta de una vez a los pendientes agrupándolos por bando, relación, origen y mesa infantil.',
+                    '<strong>Asignación flexible:</strong> arrastra pastillas sobre cualquier mesa del plano (verás el hueco exacto y el aforo en verde/rojo) o cámbialas desde el desplegable del panel derecho.'
+                ],
+                accionExtra: {
+                    texto: 'Descargar plantilla Excel de ejemplo (.xlsx)',
+                    handler: 'descargarPlantillaExcel()'
+                },
+                tip: 'En la barra superior, haz clic en "Sin mesa" o "Menús esp." para abrir el listado rápido y centrar cualquier invitado al instante.'
+            },
+            {
+                corto: 'Edición',
+                titulo: 'Edición, alergias y atajos clave',
+                subtitulo: 'Todo en el plano es editable con doble clic (o doble toque y barra inferior en móvil).',
+                icono: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`,
+                puntos: [
+                    '<strong>Doble clic en una mesa:</strong> cambia nombre, plazas, forma y reordena, añade o saca invitados uno a uno.',
+                    '<strong>Alergias y menús especiales:</strong> pulsa doble clic en un invitado para añadir etiquetas (ej. <em>2 Celíaco, 1 Trona</em>). Aparecerá un punto naranja y se sumarán automáticamente para cocina.',
+                    '<strong>Filtros visuales:</strong> usa los botones de la barra inferior o <em>Resaltar en plano</em> en el panel derecho para localizar bandos, niños o alergias.'
+                ],
+                atajos: [
+                    ['Deshacer / Rehacer', '<kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd>'],
+                    ['Duplicar mesa o bloque', '<kbd>Ctrl+D</kbd>'],
+                    ['Mover precisión (×10)', '<kbd>↑↓←→</kbd> (+<kbd>Shift</kbd>)'],
+                    ['Rotar / Cambiar capa', '<kbd>R</kbd> · <kbd>Re/AvPág</kbd>'],
+                    ['Buscar invitado', '<kbd>Ctrl+K</kbd>'],
+                    ['Ocultar panel / Completo', '<kbd>Ctrl+B</kbd> · <kbd>Ctrl+Shift+F</kbd>']
+                ]
+            },
+            {
+                corto: 'Exportar',
+                titulo: 'Entregas para restaurante e imprenta',
+                subtitulo: 'Cuando el plano esté listo, genera todos los documentos desde el pie del panel izquierdo.',
+                icono: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`,
+                puntos: [
+                    '<strong>Listado sala / Protocolo A–Z:</strong> tarjetas imprimibles por mesa con totales de cocina y listado alfabético para la entrada del salón.',
+                    '<strong>Plano PNG y PDF (A4 / A3):</strong> incluye cabecera del evento, leyenda, nota de versión y escala en metros. Marca <em>Solo sala y mesas (montaje)</em> para entregar un plano limpio sin nombres.',
+                    '<strong>Excel y copia .json:</strong> exporta el listado actualizado con pestaña <em>Resumen Catering</em> o guarda una copia completa en <code>.json</code> para abrirla en otro dispositivo.'
+                ],
+                tip: 'Puedes volver a abrir esta guía en cualquier momento pulsando el icono ? en la parte superior del panel izquierdo.'
+            }
+        ];
+
+        function abrirTutorial(paso = 0) {
+            ocultarTooltip();
+            limpiarGuiasActivas();
+            limpiarResaltadoMesaDestino();
+
+            pasoTutorialActual = Math.max(0, Math.min(paso, PASOS_TUTORIAL.length - 1));
+
+            const chkNoMostrar = document.getElementById('chkNoMostrarTutorial');
+            if (chkNoMostrar) {
+                const yaVisto = localStorage.getItem(TUTORIAL_STORAGE_KEY) === '1';
+                chkNoMostrar.checked = yaVisto || true;
+            }
+
+            renderizarPasoTutorial();
+            tutorialOverlay.classList.add('open');
+        }
+
+        function cerrarTutorial() {
+            const chkNoMostrar = document.getElementById('chkNoMostrarTutorial');
+            try {
+                if (!chkNoMostrar || chkNoMostrar.checked) {
+                    localStorage.setItem(TUTORIAL_STORAGE_KEY, '1');
+                } else {
+                    localStorage.removeItem(TUTORIAL_STORAGE_KEY);
+                }
+            } catch (e) {}
+
+            tutorialOverlay.classList.remove('open');
+        }
+
+        function irAPasoTutorial(indice) {
+            if (indice < 0 || indice >= PASOS_TUTORIAL.length) return;
+            pasoTutorialActual = indice;
+            renderizarPasoTutorial();
+        }
+
+        function cambiarPasoTutorial(delta) {
+            const siguiente = pasoTutorialActual + delta;
+            if (siguiente >= PASOS_TUTORIAL.length) {
+                cerrarTutorial();
+                return;
+            }
+            if (siguiente < 0) return;
+            pasoTutorialActual = siguiente;
+            renderizarPasoTutorial();
+        }
+
+        function renderizarPasoTutorial() {
+            const paso = PASOS_TUTORIAL[pasoTutorialActual];
+            if (!paso) return;
+
+            tutorialProgressEl.innerHTML = PASOS_TUTORIAL.map((p, idx) => `
+                <button
+                    type="button"
+                    class="tutorial-step-tab ${idx === pasoTutorialActual ? 'active' : ''}"
+                    role="tab"
+                    aria-selected="${idx === pasoTutorialActual ? 'true' : 'false'}"
+                    onclick="irAPasoTutorial(${idx})"
+                >
+                    <span class="tutorial-step-num">${idx + 1}/${PASOS_TUTORIAL.length}</span>
+                    <span class="tutorial-step-label">${p.corto}</span>
+                </button>
+            `).join('');
+
+            const puntosHTML = paso.puntos.map(texto => `
+                <li>
+                    <span class="tutorial-bullet"></span>
+                    <span>${texto}</span>
+                </li>
+            `).join('');
+
+            const atajosHTML = paso.atajos ? `
+                <div class="tutorial-kbd-grid">
+                    ${paso.atajos.map(([lbl, keys]) => `
+                        <div class="tutorial-kbd-item">
+                            <span>${lbl}</span>
+                            <span>${keys}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            ` : '';
+
+            const accionHTML = paso.accionExtra ? `
+                <button type="button" class="btn btn-secondary" onclick="${paso.accionExtra.handler}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><polyline points="9 15 12 18 15 15"/></svg>
+                    ${paso.accionExtra.texto}
+                </button>
+            ` : '';
+
+            const tipHTML = paso.tip ? `<div class="tutorial-tip"><strong>Consejo:</strong> ${paso.tip}</div>` : '';
+
+            tutorialContenidoEl.innerHTML = `
+                <div class="tutorial-hero">
+                    <span class="tutorial-hero-icon">${paso.icono}</span>
+                    <div>
+                        <h3>${paso.titulo}</h3>
+                        <p>${paso.subtitulo}</p>
+                    </div>
+                </div>
+                <ul class="tutorial-list">${puntosHTML}</ul>
+                ${atajosHTML}
+                ${accionHTML}
+                ${tipHTML}
+            `;
+
+            btnTutorialAnterior.style.visibility = pasoTutorialActual === 0 ? 'hidden' : 'visible';
+            btnTutorialSiguiente.textContent = pasoTutorialActual === PASOS_TUTORIAL.length - 1
+                ? 'Empezar a organizar'
+                : 'Siguiente →';
+        }
+
+        tutorialOverlay.addEventListener('click', function(e) {
+            if (e.target === tutorialOverlay) cerrarTutorial();
+        });
 
         canvas.on('mouse:dblclick', function(opt) {
             if (opt.target && !opt.target.esTemporal) {
@@ -10423,6 +10859,110 @@
             caja.style.display = caja.style.display === 'block' ? 'none' : 'block';
         }
 		
+		function descargarPlantillaExcel() {
+            if (typeof XLSX === 'undefined') {
+                mostrarToast("No se pudo cargar la librería de Excel.", true);
+                return;
+            }
+
+            const novio = obtenerNombreNovio().replace(/"/g, '');
+            const novia = obtenerNombreNovia().replace(/"/g, '');
+
+            // ==================== HOJA 1: INVITADOS (LISTA PARA IMPORTAR) ====================
+            const datosInvitados = [
+                ["Nombre", "Lado", "Relación", "Origen", "Edad", "De parte de", "Cantidad", "Alergias / Menú", "Mesa Asignada"],
+                ["Novios", "General", "Familia", "Torrevieja", "Adultos", "General", 2, "", "Mesa Presidencial"],
+                ["Padres del Novio", novio, "Familia", "Orihuela", "Adultos", "Padre", 2, "Sin lactosa", "Mesa Presidencial"],
+                ["Padres de la Novia", novia, "Familia", "Torrevieja", "Adultos", "Madre", 2, "", "Mesa Presidencial"],
+                ["Familia Tío Juan", novio, "Familia", "Orihuela", "Adultos", "Padre", 4, "1 Celíaco, 1 Trona", "Mesa 1"],
+                ["Familia Tía Carmen", novio, "Familia", "Benejúzar", "Adultos", "Madre", 3, "Sin marisco", "Mesa 1"],
+                ["Primos Alicante", novia, "Familia", "Alicante", "Adultos", "Padre", 4, "2x Vegetariano", 2],
+                ["Tíos Torrevieja", novia, "Familia", "Torrevieja", "Adultos", "Madre", 4, "Sin frutos secos", 2],
+                ["Amigos Universidad", novio, "Amigos", "Murcia", "Adultos", "General", 5, "Vegano (2)", "Mesa 3"],
+                ["Compañeras Colegio", novia, "Trabajo", "Torrevieja", "Adultos", "General", 4, "Celíaco", "Mesa 3"],
+                ["Primos Pequeños", novio, "Familia", "Orihuela", "Niños", "Madre", 3, "3 Menú infantil", "Mesa Infantil"],
+                ["Sobrinos", novia, "Familia", "Torrevieja", "Niños", "Padre", 2, "2 Menú infantil, 1 Trona", "Mesa Infantil"],
+                ["Grupo Amigos Comunes", "General", "Amigos", "Murcia", "Adultos", "General", 4, "Sin lactosa", "Sin asignar"],
+                ["Vecinos Puerto", novia, "Amigos", "Torrevieja", "Adultos", "General", 2, "", ""],
+                ["Invitado Baja Prueba", novio, "Amigos", "Orihuela", "Adultos", "General", 0, "", ""]
+            ];
+
+            const wsInvitados = XLSX.utils.aoa_to_sheet(datosInvitados);
+            wsInvitados['!cols'] = [
+                { wch: 28 }, // A: Nombre
+                { wch: 14 }, // B: Lado
+                { wch: 15 }, // C: Relación
+                { wch: 16 }, // D: Origen
+                { wch: 13 }, // E: Edad
+                { wch: 15 }, // F: De parte de
+                { wch: 12 }, // G: Cantidad
+                { wch: 28 }, // H: Alergias / Menú
+                { wch: 22 }  // I: Mesa Asignada
+            ];
+            wsInvitados['!rows'] = [{ hpt: 24 }];
+            wsInvitados['!autofilter'] = { ref: 'A1:I50' };
+
+            // Formato numérico en columna Cantidad (G2:G15)
+            for (let r = 2; r <= datosInvitados.length; r++) {
+                const celda = wsInvitados[`G${r}`];
+                if (celda) celda.z = '#,##0';
+            }
+
+            // ==================== HOJA 2: RESUMEN Y GUÍA (CON FÓRMULAS EN VIVO) ====================
+            const fNum = (formula) => ({ t: 'n', f: formula, z: '#,##0' });
+            const fPct = (formula) => ({ t: 'n', f: formula, z: '0.0%' });
+
+            const datosResumen = [
+                ["PLANTILLA DE IMPORTACIÓN — SEATING PLAN", "", "", "", ""],
+                ["La app importa únicamente la 1ª pestaña ('Invitados'). Esta hoja se recalcula automáticamente.", "", "", "", ""],
+                [],
+                ["Indicador", "Valor", "Detalle / Regla aplicada", "", ""],
+                ["Total asistentes activos", fNum('SUMIF(Invitados!$G$2:$G$50,">0")'), "Suma de personas con Cantidad > 0", "", ""],
+                ["Grupos / entradas activas", fNum('COUNTIF(Invitados!$G$2:$G$50,">0")'), "Filas con invitado activo en el plano", "", ""],
+                ["Adultos", fNum('SUMIFS(Invitados!$G$2:$G$50,Invitados!$E$2:$E$50,"<>Niños",Invitados!$G$2:$G$50,">0")'), "Asistentes con Edad distinta de Niños", "", ""],
+                ["Niños (Infantil)", fNum('SUMIFS(Invitados!$G$2:$G$50,Invitados!$E$2:$E$50,"Niños",Invitados!$G$2:$G$50,">0")'), "Asistentes marcados como Niños", "", ""],
+                ["Asistentes con mesa asignada", fNum('SUMIFS(Invitados!$G$2:$G$50,Invitados!$I$2:$I$50,"<>",Invitados!$G$2:$G$50,">0")-SUMIFS(Invitados!$G$2:$G$50,Invitados!$I$2:$I$50,"Sin asignar",Invitados!$G$2:$G$50,">0")'), "Incluye mesas con nombre y números sueltos (ej. 2)", "", ""],
+                ["Pendientes / Sin mesa", fNum('B5-B9'), "Filas con 'Sin asignar' o columna Mesa vacía", "", ""],
+                ["Notas de alergias / menú esp.", fNum('COUNTIFS(Invitados!$H$2:$H$50,"<>",Invitados!$G$2:$G$50,">0")'), "Grupos activos con texto en columna H", "", ""],
+                ["Bajas marcadas (Cantidad = 0)", fNum('COUNTIFS(Invitados!$A$2:$A$50,"<>",Invitados!$G$2:$G$50,0)'), "Se ignoran o eliminan del plano al importar", "", ""],
+                [],
+                ["Bando", "Personas", "% del Total", "Grupos", "Criterio en la app"],
+                [novio, fNum(`SUMIFS(Invitados!$G$2:$G$50,Invitados!$B$2:$B$50,"${novio}",Invitados!$E$2:$E$50,"<>Niños",Invitados!$G$2:$G$50,">0")`), fPct('IF($B$19>0,B15/$B$19,0)'), fNum(`COUNTIFS(Invitados!$B$2:$B$50,"${novio}",Invitados!$E$2:$E$50,"<>Niños",Invitados!$G$2:$G$50,">0")`), "Punto azul (adultos)"],
+                [novia, fNum(`SUMIFS(Invitados!$G$2:$G$50,Invitados!$B$2:$B$50,"${novia}",Invitados!$E$2:$E$50,"<>Niños",Invitados!$G$2:$G$50,">0")`), fPct('IF($B$19>0,B16/$B$19,0)'), fNum(`COUNTIFS(Invitados!$B$2:$B$50,"${novia}",Invitados!$E$2:$E$50,"<>Niños",Invitados!$G$2:$G$50,">0")`), "Punto rosa (adultos)"],
+                ["General", fNum('SUMIFS(Invitados!$G$2:$G$50,Invitados!$B$2:$B$50,"General",Invitados!$E$2:$E$50,"<>Niños",Invitados!$G$2:$G$50,">0")'), fPct('IF($B$19>0,B17/$B$19,0)'), fNum('COUNTIFS(Invitados!$B$2:$B$50,"General",Invitados!$E$2:$E$50,"<>Niños",Invitados!$G$2:$G$50,">0")'), "Sin bando específico"],
+                ["Infantil", fNum('SUMIFS(Invitados!$G$2:$G$50,Invitados!$E$2:$E$50,"Niños",Invitados!$G$2:$G$50,">0")'), fPct('IF($B$19>0,B18/$B$19,0)'), fNum('COUNTIFS(Invitados!$E$2:$E$50,"Niños",Invitados!$G$2:$G$50,">0")'), "Punto amarillo (niños)"],
+                ["TOTAL", fNum('SUM(B15:B18)'), { t: 'n', f: 'SUM(C15:C18)', z: '0%' }, fNum('SUM(D15:D18)'), "Coincide con el total de asistentes activos"],
+                [],
+                ["Col.", "Campo", "Formato y notas de importación", "", ""],
+                ["A", "Nombre", "Obligatoria. Si el nombre ya existe en el plano, actualiza sus datos sin duplicarlo.", "", ""],
+                ["B", "Lado", "Los 2 bandos más frecuentes configuran automáticamente los nombres y colores de los novios.", "", ""],
+                ["C", "Relación", "Familia, Amigos, Trabajo o General. Usado en Auto-Organizar mesas.", "", ""],
+                ["D", "Origen", "Ciudad o grupo (Orihuela, Torrevieja, Murcia...). Buscable desde el panel derecho.", "", ""],
+                ["E", "Edad", "Adultos o Niños (textos con 'niñ', 'infantil' o 'bebé' pasan al bloque Infantil).", "", ""],
+                ["F", "De parte de", "Madre, Padre o General. Se usa como subtítulo de mesa en Auto-Organizar.", "", ""],
+                ["G", "Cantidad", "Número de personas del grupo. Si pones 0, elimina al invitado si ya existía.", "", ""],
+                ["H", "Alergias / Menú", "Opcional. Separa con comas y cantidades ('2x Vegetariano', 'Vegano (2)', '1 Celíaco, 1 Trona').", "", ""],
+                ["I", "Mesa Asignada", "Opcional. Nombre ('Mesa Presidencial', 'Mesa 1'), número ('2' → Mesa 2), 'Sin asignar' o vacío.", "", ""]
+            ];
+
+            const wsResumen = XLSX.utils.aoa_to_sheet(datosResumen);
+            wsResumen['!cols'] = [
+                { wch: 28 }, { wch: 16 }, { wch: 15 }, { wch: 13 }, { wch: 40 }
+            ];
+            wsResumen['!merges'] = [
+                { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
+                { s: { r: 1, c: 0 }, e: { r: 1, c: 4 } },
+                ...Array.from({ length: 9 }, (_, i) => ({ s: { r: 3 + i, c: 2 }, e: { r: 3 + i, c: 4 } })),
+                ...Array.from({ length: 10 }, (_, i) => ({ s: { r: 20 + i, c: 2 }, e: { r: 20 + i, c: 4 } }))
+            ];
+
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, wsInvitados, "Invitados");
+            XLSX.utils.book_append_sheet(workbook, wsResumen, "Resumen y Guía");
+            XLSX.writeFile(workbook, "plantilla_seating_plan.xlsx");
+            mostrarToast("Plantilla Excel (.xlsx) descargada.");
+        }
+		
 		function crearBarraEscalaPNG(anchoPlano, fuenteUI) {
             const pxPorMetro = Number(escalaPxPorMetro) || 75;
             const maxAnchoBarra = Math.min(520, Math.max(100, anchoPlano * 0.26));
@@ -10612,6 +11152,12 @@
             const valor = formato === 'a3' ? 'a3' : 'a4';
             try {
                 localStorage.setItem(PDF_FORMAT_STORAGE_KEY, valor);
+            } catch (e) {}
+        }
+		
+		function guardarModoExportacionPlano(activo) {
+            try {
+                localStorage.setItem(EXPORT_CLEAN_STORAGE_KEY, activo ? '1' : '0');
             } catch (e) {}
         }
 
@@ -11815,6 +12361,20 @@
                 return;
             }
 			
+			if (tutorialOverlay.classList.contains('open')) {
+                if (evento.key === 'Escape') {
+                    evento.preventDefault();
+                    cerrarTutorial();
+                } else if (evento.key === 'ArrowRight') {
+                    evento.preventDefault();
+                    cambiarPasoTutorial(1);
+                } else if (evento.key === 'ArrowLeft') {
+                    evento.preventDefault();
+                    cambiarPasoTutorial(-1);
+                }
+                return;
+            }
+			
 			if (printOverlay.classList.contains('open')) {
 				if (evento.key === 'Escape') cerrarVistaImprimible();
 				return;
@@ -12021,6 +12581,13 @@
             actualizarContadorTotal();
 			sincronizarUIEvento();
             registrarCambio({ guardarLocal: restaurado });
+			
+			try {
+                const tutorialVisto = localStorage.getItem(TUTORIAL_STORAGE_KEY) === '1';
+                if (!tutorialVisto && !restaurado) {
+                    setTimeout(() => abrirTutorial(0), 260);
+                }
+            } catch (e) {}
         })();
 		
 		// ==================== REGISTRO PWA Y MODO OFFLINE ====================
