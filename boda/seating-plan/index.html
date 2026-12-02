@@ -45,7 +45,7 @@
             --shadow-modal: 0 24px 48px -12px rgba(15, 23, 42, 0.25);
         }
 		
-        * { box-sizing: border-box; }
+		* { box-sizing: border-box; }
 
         body {
             display: flex;
@@ -61,7 +61,6 @@
             overflow: hidden;
             -webkit-font-smoothing: antialiased;
         }
-		
 
         /* ==================== SIDEBAR ==================== */
         .sidebar {
@@ -2784,16 +2783,17 @@
             gap: 6px;
         }
 
-        .tutorial-kbd-grid kbd {
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
-            border-radius: 4px;
-            padding: 1px 5px;
-            font-size: 10.5px;
-            font-family: inherit;
-            color: var(--text-primary);
-            white-space: nowrap;
-        }
+        .tutorial-card kbd,
+		.tutorial-card code {
+			background: #f1f5f9;
+			border: 1px solid #cbd5e1;
+			border-radius: 4px;
+			padding: 1px 5px;
+			font-size: 11px;
+			font-family: inherit;
+			color: var(--text-primary);
+			white-space: nowrap;
+		}
 
         .tutorial-dont-show {
             display: inline-flex;
@@ -8508,21 +8508,21 @@
         ];
 
         function abrirTutorial(paso = 0) {
-            ocultarTooltip();
-            limpiarGuiasActivas();
-            limpiarResaltadoMesaDestino();
+			  ocultarTooltip();
+			  limpiarGuiasActivas();
+			  limpiarResaltadoMesaDestino();
+			  if (esPantallaMovil()) cerrarPanelesMovil();
 
-            pasoTutorialActual = Math.max(0, Math.min(paso, PASOS_TUTORIAL.length - 1));
+			  pasoTutorialActual = Math.max(0, Math.min(paso, PASOS_TUTORIAL.length - 1));
 
-            const chkNoMostrar = document.getElementById('chkNoMostrarTutorial');
-            if (chkNoMostrar) {
-                const yaVisto = localStorage.getItem(TUTORIAL_STORAGE_KEY) === '1';
-                chkNoMostrar.checked = yaVisto || true;
-            }
+			  const chkNoMostrar = document.getElementById('chkNoMostrarTutorial');
+			  if (chkNoMostrar) {
+				  chkNoMostrar.checked = true;
+			  }
 
-            renderizarPasoTutorial();
-            tutorialOverlay.classList.add('open');
-        }
+			  renderizarPasoTutorial();
+			  tutorialOverlay.classList.add('open');
+		  }
 
         function cerrarTutorial() {
             const chkNoMostrar = document.getElementById('chkNoMostrarTutorial');
