@@ -984,7 +984,9 @@ export class Renderer2D {
     ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
     ctx.lineWidth = lw;
     ctx.setLineDash([0.06, 0.04]);
-    if (preview.type === 'box') {
+    if (preview.type === 'prefab' && preview.prefab) {
+      this.drawPrefabPreview(ctx, preview);
+    } else if (preview.type === 'box') {
       ctx.beginPath(); ctx.rect(preview.x - preview.width / 2, preview.y - preview.height / 2, preview.width, preview.height); ctx.fill(); ctx.stroke();
     } else if (preview.type === 'circle') {
       ctx.beginPath(); ctx.arc(preview.x, preview.y, preview.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -1193,9 +1195,81 @@ export class Renderer2D {
     this.drawMiniLabel(ctx, em.enabled ? f.name : 'OFF', 0, -0.17, em.enabled ? f.color : '#94a3b8');
     ctx.restore();
   }
+  
+  drawPrefabPreview(ctx, preview) {
+    const { prefab, x, y, angle } = preview;
+    const { bodies = [], components = [], wires = [], emitters = [] } = prefab.data || {};
+    const lw = 1.6 / this.camera.zoom;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle || 0);
+    ctx.globalAlpha = 0.58;
+
+    // Caja envolvente guía
+    const bw = prefab.bounds?.width || 1.2;
+    const bh = prefab.bounds?.height || 1.2;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+    ctx.lineWidth = lw;
+    ctx.setLineDash([0.07, 0.05]);
+    ctx.beginPath();
+    ctx.rect(-bw * 0.5, -bh * 0.5, bw, bh);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Siluetas de piezas mecánicas
+    for (const b of bodies) {
+      this.drawBody(ctx, { ...b, radius: b.type === 'gear' ? (b.teeth * b.module) / 2 : (b.radius || 0.4) }, false);
+    }
+
+    // Cables internos (referenciando posiciones locales del prefab)
+    const compMap = new Map(components.map((c) => [c.id, c]));
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = lw * 1.2;
+    for (const w of wires) {
+      const cA = compMap.get(w.fromCompId);
+      const cB = compMap.get(w.toCompId);
+      if (!cA || !cB) continue;
+      const pA = getPrefabPinLocal(cA, w.fromPin);
+      const pB = getPrefabPinLocal(cB, w.toPin);
+      ctx.beginPath();
+      ctx.moveTo(pA.x, pA.y);
+      ctx.lineTo(pB.x, pB.y);
+      ctx.stroke();
+    }
+
+    // Siluetas de componentes eléctricos
+    for (const c of components) {
+      this.drawComponent(ctx, {
+        ...c,
+        voltageDrop: 0, current: 0, brightness: 0, temperature: 25,
+        vOut: 0, logicOut: 0, rotorAngle: 0, rotorOmega: 0, axialForce: 0, magneticMoment: 0
+      }, false, null);
+    }
+
+    // Emisores
+    for (const em of emitters) {
+      this.drawEmitter(ctx, em, false);
+    }
+
+    ctx.restore();
+  }
 }
 
 function formatOhms(r) {
   if (r >= 1000) return `${(r / 1000).toFixed(r % 1000 === 0 ? 0 : 1)}kΩ`;
   return `${Math.round(r)}Ω`;
+}
+
+function getPrefabPinLocal(comp, pinIdx) {
+  const offs = getPinOffsets(comp.type);
+  const loc = offs[pinIdx] || offs[0];
+  const c = Math.cos(comp.angle || 0);
+  const s = Math.sin(comp.angle || 0);
+  return {
+    x: comp.x + loc.x * c - loc.y * s,
+    y: comp.y + loc.x * s + loc.y * c
+  };
 }

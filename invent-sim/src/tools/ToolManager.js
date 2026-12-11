@@ -35,6 +35,9 @@ export class ToolManager {
 	this.defaultFluid = 'water';
     this.lastBrushTime = 0;
 	
+	this.activePrefab = null;
+    this.prefabAngle = 0;
+	
     this.bindEvents();
   }
 
@@ -43,7 +46,26 @@ export class ToolManager {
     this.preview = null;
     this.linkStart = null;
     this.wireStartPin = null;
+    if (tool !== 'prefab_stamp') {
+      this.activePrefab = null;
+    }
     this.canvas.style.cursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair';
+  }
+
+  setPrefabStamp(prefab) {
+    this.activePrefab = prefab;
+    this.prefabAngle = 0;
+    this.activeTool = 'prefab_stamp';
+    this.preview = { type: 'prefab', prefab, x: this.camera.x, y: this.camera.y, angle: 0 };
+    this.canvas.style.cursor = 'copy';
+  }
+
+  rotatePrefabStamp() {
+    if (this.activeTool !== 'prefab_stamp' || !this.activePrefab) return;
+    this.prefabAngle = (this.prefabAngle + Math.PI / 2) % (Math.PI * 2);
+    if (this.preview?.type === 'prefab') {
+      this.preview.angle = this.prefabAngle;
+    }
   }
 
   bindEvents() {
@@ -74,11 +96,23 @@ export class ToolManager {
     this.didDrag = false;
     this.startScreen = screen;
     this.startWorld = snapped;
+	
+	if (this.activeTool === 'prefab_stamp' && e.button === 2) {
+      this.isPointerDown = false;
+      this.callbacks.onExitPrefabStamp?.();
+      return;
+    }
 
     if (e.button === 2 || e.button === 1 || this.activeTool === 'pan') {
       this.isPanning = true;
       this.camStart = { x: this.camera.x, y: this.camera.y };
       this.canvas.style.cursor = 'grabbing';
+      return;
+    }
+	
+	if (this.activeTool === 'prefab_stamp' && this.activePrefab) {
+      this.callbacks.onStampPrefab?.(this.activePrefab, snapped.x, snapped.y, this.prefabAngle);
+      this.isPointerDown = false;
       return;
     }
 
@@ -228,6 +262,17 @@ export class ToolManager {
     this.hoveredPin = this.activeTool === 'wire'
       ? this.world.hitTestPin(rawWorld.x, rawWorld.y, 0.14)
       : null;
+	  
+	if (this.activeTool === 'prefab_stamp' && this.activePrefab) {
+      this.preview = {
+        type: 'prefab',
+        prefab: this.activePrefab,
+        x: this.camera.snap(rawWorld.x),
+        y: this.camera.snap(rawWorld.y),
+        angle: this.prefabAngle
+      };
+      return;
+    }
 
     if (!this.isPointerDown) return;
 

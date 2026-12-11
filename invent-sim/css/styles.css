@@ -276,24 +276,161 @@ input[type="number"], input[type="text"] {
 }
 
 /* --- FASE 2: Mini-Osciloscopio flotante --- */
+/* --- OSCILOSCOPIO DSO 2 CANALES --- */
 .scope-panel {
   position: absolute;
   right: 12px;
-  bottom: 46px;
-  width: 296px;
-  background: rgba(15, 23, 42, 0.92);
+  bottom: 44px;
+  width: 356px;
+  background: rgba(15, 23, 42, 0.94);
   backdrop-filter: blur(6px);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .scope-panel.hidden {
   display: none;
+}
+
+.scope-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.scope-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scope-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.scope-pill.trig {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.45);
+}
+
+.scope-pill.armed {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.scope-pill.paused {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.5);
+}
+
+.scope-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.btn-mini {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-mini:hover, .btn-mini.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.scope-ch-bar, .scope-trig-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ch-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 4px;
+  min-width: 30px;
+  text-align: center;
+}
+
+.ch-tag.ch1 { background: rgba(56, 189, 248, 0.18); color: #38bdf8; }
+.ch-tag.ch2 { background: rgba(245, 158, 11, 0.18); color: #f59e0b; }
+
+.scope-sel, .scope-sel-sm, .scope-sel-xs, .scope-lvl {
+  padding: 2px 4px;
+  font-size: 11px;
+  height: 23px;
+}
+
+.scope-sel { flex: 1; min-width: 0; }
+.scope-sel-sm { flex: 1; min-width: 0; }
+.scope-sel-xs { width: 48px; }
+.scope-lvl { width: 52px !important; text-align: right; }
+
+#scope-canvas {
+  width: 100%;
+  height: 135px;
+  border-radius: 4px;
+  border: 1px solid rgba(51, 65, 85, 0.75);
+}
+
+.scope-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scope-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.scope-ch-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scope-ch-line small {
+  opacity: 0.75;
+}
+
+.scope-v { color: #38bdf8; }
+.scope-i { color: #f59e0b; }
+
+.scope-freeze-opt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--text-muted);
+  cursor: pointer;
 }
 
 .scope-header {
@@ -355,4 +492,109 @@ input[type="number"], input[type="text"] {
   width: 100%;
   accent-color: var(--accent);
   cursor: pointer;
+}
+
+/* --- PANEL FLOTANTE DE PREFABS --- */
+.prefab-panel {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  width: 310px;
+  max-height: calc(100% - 64px);
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 15;
+}
+
+.prefab-panel.hidden, .prefab-banner.hidden {
+  display: none;
+}
+
+.prefab-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.prefab-save-row {
+  display: flex;
+  gap: 6px;
+}
+
+.prefab-save-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.prefab-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  font-size: 11px;
+  color: #bae6fd;
+}
+
+.prefab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.prefab-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.prefab-card.active {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.prefab-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.prefab-meta strong {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prefab-meta span {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.prefab-card-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
 }

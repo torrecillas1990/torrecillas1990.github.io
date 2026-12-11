@@ -284,24 +284,161 @@ input[type="number"], input[type="text"] {
 }
 
 /* --- FASE 2: Mini-Osciloscopio flotante --- */
+/* --- OSCILOSCOPIO DSO 2 CANALES --- */
 .scope-panel {
   position: absolute;
   right: 12px;
-  bottom: 46px;
-  width: 296px;
-  background: rgba(15, 23, 42, 0.92);
+  bottom: 44px;
+  width: 356px;
+  background: rgba(15, 23, 42, 0.94);
   backdrop-filter: blur(6px);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .scope-panel.hidden {
   display: none;
+}
+
+.scope-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.scope-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scope-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.scope-pill.trig {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.45);
+}
+
+.scope-pill.armed {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.scope-pill.paused {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.5);
+}
+
+.scope-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.btn-mini {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-mini:hover, .btn-mini.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.scope-ch-bar, .scope-trig-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ch-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 4px;
+  min-width: 30px;
+  text-align: center;
+}
+
+.ch-tag.ch1 { background: rgba(56, 189, 248, 0.18); color: #38bdf8; }
+.ch-tag.ch2 { background: rgba(245, 158, 11, 0.18); color: #f59e0b; }
+
+.scope-sel, .scope-sel-sm, .scope-sel-xs, .scope-lvl {
+  padding: 2px 4px;
+  font-size: 11px;
+  height: 23px;
+}
+
+.scope-sel { flex: 1; min-width: 0; }
+.scope-sel-sm { flex: 1; min-width: 0; }
+.scope-sel-xs { width: 48px; }
+.scope-lvl { width: 52px !important; text-align: right; }
+
+#scope-canvas {
+  width: 100%;
+  height: 135px;
+  border-radius: 4px;
+  border: 1px solid rgba(51, 65, 85, 0.75);
+}
+
+.scope-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scope-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.scope-ch-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scope-ch-line small {
+  opacity: 0.75;
+}
+
+.scope-v { color: #38bdf8; }
+.scope-i { color: #f59e0b; }
+
+.scope-freeze-opt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--text-muted);
+  cursor: pointer;
 }
 
 .scope-header {
@@ -364,6 +501,111 @@ input[type="number"], input[type="text"] {
   accent-color: var(--accent);
   cursor: pointer;
 }
+
+/* --- PANEL FLOTANTE DE PREFABS --- */
+.prefab-panel {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  width: 310px;
+  max-height: calc(100% - 64px);
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 15;
+}
+
+.prefab-panel.hidden, .prefab-banner.hidden {
+  display: none;
+}
+
+.prefab-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.prefab-save-row {
+  display: flex;
+  gap: 6px;
+}
+
+.prefab-save-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.prefab-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  font-size: 11px;
+  color: #bae6fd;
+}
+
+.prefab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.prefab-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.prefab-card.active {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.prefab-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.prefab-meta strong {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prefab-meta span {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.prefab-card-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
 </style>
 </head>
 <body>
@@ -388,6 +630,7 @@ input[type="number"], input[type="text"] {
       <button id="btn-vectors" class="btn" title="Vectores de velocidad">Vectores</button>
       <button id="btn-scope" class="btn active" title="Mostrar/ocultar osciloscopio">📈 Scope</button>
 	  <button id="btn-magfield" class="btn active" title="Mostrar líneas de campo magnético B">🧲 Campo B</button>
+	  <button id="btn-prefabs" class="btn" title="Abrir librería de sub-ensamblajes">📦 Prefabs</button>
     </div>
 
     <div class="file-controls">
@@ -486,18 +729,105 @@ input[type="number"], input[type="text"] {
 
     <section class="viewport-wrap">
       <canvas id="sim-canvas"></canvas>
+	  
+	  <!-- Librería flotante de Prefabs / Sub-ensamblajes -->
+     <div class="prefab-panel hidden" id="prefab-panel">
+       <div class="prefab-header">
+         <strong>LIBRERÍA DE PREFABS</strong>
+         <div class="scope-actions">
+           <button id="btn-prefab-exp" class="btn-mini" title="Exportar librería de prefabs (.json)">Exportar</button>
+           <button id="btn-prefab-imp" class="btn-mini" title="Importar librería (.json)">Importar</button>
+           <button id="btn-prefab-close" class="btn-mini">✕</button>
+           <input type="file" id="file-prefab-import" accept=".json" hidden />
+         </div>
+       </div>
+
+       <div class="prefab-save-row">
+         <input type="text" id="inp-prefab-name" placeholder="Nombre del sub-ensamblaje..." />
+         <button id="btn-prefab-save" class="btn btn-primary">Guardar escena</button>
+       </div>
+
+       <div id="prefab-stamp-banner" class="prefab-banner hidden">
+         <span id="prefab-stamp-label">Estampando...</span>
+         <div>
+           <button id="btn-prefab-rot" class="btn-mini">↻ 90° (E)</button>
+           <button id="btn-prefab-cancel" class="btn-mini">Salir</button>
+         </div>
+       </div>
+
+       <div id="prefab-list" class="prefab-list"></div>
+     </div>
 
       <!-- Mini-Osciloscopio flotante -->
+      <!-- Osciloscopio DSO de 2 canales -->
       <div class="scope-panel" id="scope-panel">
         <div class="scope-header">
-          <strong>OSCILOSCOPIO</strong>
+          <div class="scope-title-wrap">
+            <strong>OSCILOSCOPIO 2CH</strong>
+            <span id="scope-status" class="scope-pill">AUTO</span>
+          </div>
           <div class="scope-actions">
+            <button id="btn-scope-single" class="btn-mini" title="Armar disparo único con pausa automática">🎯 Single</button>
             <button id="btn-scope-pause" class="btn-mini">Pausar</button>
             <button id="btn-scope-clear" class="btn-mini">Limpiar</button>
           </div>
         </div>
-        <canvas id="scope-canvas" width="280" height="115"></canvas>
-        <div class="scope-readout" id="scope-readout"></div>
+
+        <div class="scope-ch-bar">
+          <span class="ch-tag ch1">CH1</span>
+          <select id="scope-ch1-comp" class="scope-sel"></select>
+          <select id="scope-ch1-metric" class="scope-sel-xs">
+            <option value="v" selected>V</option>
+            <option value="i">mA</option>
+          </select>
+          <button id="btn-ch1-lock" class="btn-mini" title="Auto-seguir selección / Fijar CH1">Auto</button>
+        </div>
+
+        <div class="scope-ch-bar">
+          <span class="ch-tag ch2">CH2</span>
+          <select id="scope-ch2-comp" class="scope-sel"></select>
+          <select id="scope-ch2-metric" class="scope-sel-xs">
+            <option value="v">V</option>
+            <option value="i" selected>mA</option>
+          </select>
+          <button id="btn-ch2-from-sel" class="btn-mini" title="Asignar componente seleccionado a CH2">← Sel</button>
+        </div>
+
+        <div class="scope-trig-bar">
+          <select id="scope-timebase" class="scope-sel-sm" title="Base de tiempos">
+            <option value="0.05">50ms/d</option>
+            <option value="0.1">100ms/d</option>
+            <option value="0.25" selected>250ms/d</option>
+            <option value="0.5">500ms/d</option>
+            <option value="1.0">1.0s/d</option>
+            <option value="2.0">2.0s/d</option>
+          </select>
+          <select id="scope-trig-mode" class="scope-sel-sm" title="Modo de disparo">
+            <option value="auto" selected>Auto</option>
+            <option value="normal">Normal</option>
+            <option value="single">Single (Auto-pausa)</option>
+          </select>
+          <select id="scope-trig-slope" class="scope-sel-xs" title="Flanco de disparo">
+            <option value="off">Off</option>
+            <option value="rising" selected>↑</option>
+            <option value="falling">↓</option>
+          </select>
+          <select id="scope-trig-src" class="scope-sel-xs" title="Fuente de trigger">
+            <option value="0" selected>CH1</option>
+            <option value="1">CH2</option>
+          </select>
+          <input type="number" id="scope-trig-lvl" class="scope-lvl" step="0.5" value="0" title="Nivel de disparo (V o mA)" />
+        </div>
+
+        <canvas id="scope-canvas" width="340" height="135"></canvas>
+
+        <div class="scope-footer">
+          <div class="scope-readout" id="scope-readout"></div>
+          <label class="scope-freeze-opt" title="Congelar también la simulación física/eléctrica al disparar en modo Single">
+            <input type="checkbox" id="chk-scope-freeze-sim" />
+            <span>Pausar sim. al capturar</span>
+          </label>
+        </div>
       </div>
 
       <div class="hud-bottom">
@@ -1225,6 +1555,360 @@ function pointToSegmentDist(px, py, x1, y1, x2, y2) {
   let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
   t = Math.max(0, Math.min(1, t));
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+// ===== src/core/PrefabManager.js =====
+// Gestor de Prefabs / Sub-ensamblajes con persistencia en localStorage,
+// centrado geométrico automático, rotación y remapeo completo de IDs.
+
+const PREFAB_STORAGE_KEY = 'inventlab_prefabs_v1';
+
+const BUILTIN_PREFABS = [
+  {
+    id: 'builtin_gearbox_2to1',
+    name: 'Reductor 2:1 (12Z → 24Z)',
+    builtin: true,
+    counts: { bodies: 2, joints: 2, components: 0, wires: 0, emitters: 0 },
+    bounds: { width: 2.16, height: 1.44 },
+    data: {
+      bodies: [
+        { id: 1, type: 'gear', name: 'Piñón 12Z', x: -0.54, y: 0, angle: 0, teeth: 12, module: 0.06, materialId: 'brass', isStatic: false, collisionLayer: 1 },
+        { id: 2, type: 'gear', name: 'Corona 24Z', x: 0.54, y: 0, angle: Math.PI / 24, teeth: 24, module: 0.06, materialId: 'steel', isStatic: false, collisionLayer: 1 }
+      ],
+      joints: [
+        { id: 3, type: 'pin', bodyAId: 1, bodyBId: null, localA: { x: 0, y: 0 }, localB: { x: -0.54, y: 0 } },
+        { id: 4, type: 'pin', bodyAId: 2, bodyBId: null, localA: { x: 0, y: 0 }, localB: { x: 0.54, y: 0 } }
+      ],
+      components: [],
+      wires: [],
+      emitters: []
+    }
+  },
+  {
+    id: 'builtin_zener_5v1',
+    name: 'Regulador Zener 5.1V',
+    builtin: true,
+    counts: { bodies: 0, joints: 0, components: 3, wires: 2, emitters: 0 },
+    bounds: { width: 1.25, height: 1.25 },
+    data: {
+      bodies: [],
+      joints: [],
+      components: [
+        { id: 1, type: 'resistor', name: 'R serie 100Ω', x: -0.5, y: -0.5, angle: 0, resistance: 100 },
+        { id: 2, type: 'zener', name: 'Zener 5.1V', x: 0.25, y: 0, angle: -Math.PI / 2, vz: 5.1, rZener: 6.0 },
+        { id: 3, type: 'gnd', name: 'GND', x: 0.25, y: 0.75, angle: 0 }
+      ],
+      wires: [
+        { id: 4, fromCompId: 1, fromPin: 1, toCompId: 2, toPin: 1, resistance: 0.01 },
+        { id: 5, fromCompId: 2, fromPin: 0, toCompId: 3, toPin: 0, resistance: 0.01 }
+      ],
+      emitters: []
+    }
+  },
+  {
+    id: 'builtin_schmitt_clock',
+    name: 'Módulo Reloj Schmitt (~1.6Hz)',
+    builtin: true,
+    counts: { bodies: 0, joints: 0, components: 4, wires: 4, emitters: 0 },
+    bounds: { width: 1.25, height: 1.5 },
+    data: {
+      bodies: [],
+      joints: [],
+      components: [
+        { id: 1, type: 'logic_not', name: 'NOT Schmitt', x: 0.25, y: 0, angle: 0, vdd: 5.0, schmitt: true },
+        { id: 2, type: 'resistor', name: 'R realim. 1kΩ', x: 0.25, y: -0.75, angle: 0, resistance: 1000 },
+        { id: 3, type: 'capacitor', name: 'C 500µF', x: -0.5, y: 0.25, angle: Math.PI / 2, capacitance: 0.0005 },
+        { id: 4, type: 'gnd', name: 'GND', x: -0.5, y: 0.75, angle: 0 }
+      ],
+      wires: [
+        { id: 5, fromCompId: 1, fromPin: 1, toCompId: 2, toPin: 1, resistance: 0.01 },
+        { id: 6, fromCompId: 2, fromPin: 0, toCompId: 1, toPin: 0, resistance: 0.01 },
+        { id: 7, fromCompId: 1, fromPin: 0, toCompId: 3, toPin: 0, resistance: 0.01 },
+        { id: 8, fromCompId: 3, fromPin: 1, toCompId: 4, toPin: 0, resistance: 0.01 }
+      ],
+      emitters: []
+    }
+  }
+];
+class PrefabManager {
+  constructor() {
+    this.customPrefabs = this.loadCustomFromStorage();
+  }
+
+  loadCustomFromStorage() {
+    try {
+      const raw = localStorage.getItem(PREFAB_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  persistCustom() {
+    try {
+      localStorage.setItem(PREFAB_STORAGE_KEY, JSON.stringify(this.customPrefabs));
+      return true;
+    } catch {
+      alert('No se pudo guardar en localStorage (cuota llena o modo privado).');
+      return false;
+    }
+  }
+
+  getAll() {
+    return [...this.customPrefabs, ...BUILTIN_PREFABS];
+  }
+
+  getById(id) {
+    return this.getAll().find((p) => p.id === id) || null;
+  }
+
+  // Captura la escena actual de World, la centra en (0, 0) y la guarda como prefab
+  captureFromWorld(world, name) {
+    const cleanName = (name || '').trim() || `Módulo ${this.customPrefabs.length + 1}`;
+    const snap = world.toJSON();
+
+    const bodies = snap.bodies || [];
+    const joints = snap.joints || [];
+    const components = snap.components || [];
+    const wires = snap.wires || [];
+    const emitters = snap.emitters || [];
+
+    if (bodies.length === 0 && components.length === 0 && emitters.length === 0) {
+      return null;
+    }
+
+    const bounds = prefabComputeBounds(bodies, components, emitters);
+    // Alinear el centro del prefab a la rejilla de 0.25 m para conservar pines alineados
+    const cx = Math.round(bounds.cx / 0.25) * 0.25;
+    const cy = Math.round(bounds.cy / 0.25) * 0.25;
+
+    const normBodies = bodies.map((b) => ({
+      ...b,
+      x: +(b.x - cx).toFixed(4),
+      y: +(b.y - cy).toFixed(4)
+    }));
+
+    const normJoints = joints.map((j) => ({
+      ...j,
+      localA: { ...j.localA },
+      localB: j.bodyBId == null
+        ? { x: +(j.localB.x - cx).toFixed(4), y: +(j.localB.y - cy).toFixed(4) }
+        : { ...j.localB }
+    }));
+
+    const normComponents = components.map((c) => ({
+      ...c,
+      x: +(c.x - cx).toFixed(4),
+      y: +(c.y - cy).toFixed(4),
+      blown: false
+    }));
+
+    const normEmitters = emitters.map((e) => ({
+      ...e,
+      x: +(e.x - cx).toFixed(4),
+      y: +(e.y - cy).toFixed(4)
+    }));
+
+    const prefab = {
+      id: `pf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      builtin: false,
+      createdAt: new Date().toISOString(),
+      counts: {
+        bodies: normBodies.length,
+        joints: normJoints.length,
+        components: normComponents.length,
+        wires: wires.length,
+        emitters: normEmitters.length
+      },
+      bounds: {
+        width: +Math.max(0.5, bounds.width).toFixed(2),
+        height: +Math.max(0.5, bounds.height).toFixed(2)
+      },
+      data: {
+        bodies: normBodies,
+        joints: normJoints,
+        components: normComponents,
+        wires: wires.map((w) => ({ ...w })),
+        emitters: normEmitters
+      }
+    };
+
+    this.customPrefabs.unshift(prefab);
+    this.persistCustom();
+    return prefab;
+  }
+
+  deleteCustom(id) {
+    const prevLen = this.customPrefabs.length;
+    this.customPrefabs = this.customPrefabs.filter((p) => p.id !== id);
+    if (this.customPrefabs.length !== prevLen) {
+      this.persistCustom();
+      return true;
+    }
+    return false;
+  }
+
+  // Inserta una copia independiente del prefab en (targetX, targetY) rotada angleOffset rad
+  instantiate(world, prefab, targetX, targetY, angleOffset = 0) {
+    if (!prefab || !prefab.data) return null;
+
+    const { bodies = [], joints = [], components = [], wires = [], emitters = [] } = prefab.data;
+    const bodyIdMap = new Map();
+    const compIdMap = new Map();
+    const created = { bodyIds: [], jointIds: [], compIds: [], wireIds: [], emitterIds: [] };
+
+    // 1. Cuerpos mecánicos
+    for (const b of bodies) {
+      const pos = prefabTransformPoint(b.x, b.y, angleOffset, targetX, targetY);
+      const copy = { ...b };
+      delete copy.id;
+      const newBody = world.addBody({
+        ...copy,
+        x: pos.x,
+        y: pos.y,
+        angle: (b.angle || 0) + angleOffset
+      });
+      bodyIdMap.set(b.id, newBody.id);
+      created.bodyIds.push(newBody.id);
+    }
+
+    // 2. Uniones mecánicas (con remapeo de cuerpos y transformación de anclajes al mundo)
+    for (const j of joints) {
+      const newBodyAId = bodyIdMap.get(j.bodyAId);
+      if (newBodyAId == null) continue;
+
+      let newBodyBId = null;
+      let newLocalB;
+      if (j.bodyBId != null) {
+        newBodyBId = bodyIdMap.get(j.bodyBId);
+        if (newBodyBId == null) continue;
+        newLocalB = { ...j.localB };
+      } else {
+        newLocalB = prefabTransformPoint(j.localB.x, j.localB.y, angleOffset, targetX, targetY);
+      }
+
+      const copy = { ...j };
+      delete copy.id;
+      const newJoint = world.addJoint({
+        ...copy,
+        bodyAId: newBodyAId,
+        bodyBId: newBodyBId,
+        localA: { ...j.localA },
+        localB: newLocalB
+      });
+      created.jointIds.push(newJoint.id);
+    }
+
+    // 3. Componentes eléctricos y electromecánicos (remapeando linkedBodyId)
+    for (const c of components) {
+      const pos = prefabTransformPoint(c.x, c.y, angleOffset, targetX, targetY);
+      const copy = { ...c };
+      delete copy.id;
+      const mappedLink = c.linkedBodyId != null ? (bodyIdMap.get(c.linkedBodyId) ?? null) : null;
+      const newComp = world.addComponent({
+        ...copy,
+        x: pos.x,
+        y: pos.y,
+        angle: (c.angle || 0) + angleOffset,
+        linkedBodyId: mappedLink
+      });
+      compIdMap.set(c.id, newComp.id);
+      created.compIds.push(newComp.id);
+    }
+
+    // 4. Cables internos del prefab
+    for (const w of wires) {
+      const fromId = compIdMap.get(w.fromCompId);
+      const toId = compIdMap.get(w.toCompId);
+      if (fromId == null || toId == null) continue;
+      const newWire = world.addWire({
+        fromCompId: fromId,
+        fromPin: w.fromPin,
+        toCompId: toId,
+        toPin: w.toPin,
+        resistance: w.resistance ?? 0.01
+      });
+      if (newWire) created.wireIds.push(newWire.id);
+    }
+
+    // 5. Emisores de fluido
+    for (const em of emitters) {
+      const pos = prefabTransformPoint(em.x, em.y, angleOffset, targetX, targetY);
+      const copy = { ...em };
+      delete copy.id;
+      const newEm = world.addEmitter({
+        ...copy,
+        x: pos.x,
+        y: pos.y,
+        angle: (em.angle || 0) + angleOffset
+      });
+      created.emitterIds.push(newEm.id);
+    }
+
+    return created;
+  }
+
+  exportLibraryJSON() {
+    return JSON.stringify({ version: 1, prefabs: this.customPrefabs }, null, 2);
+  }
+
+  importLibraryJSON(jsonText) {
+    const parsed = JSON.parse(jsonText);
+    const list = Array.isArray(parsed) ? parsed : parsed.prefabs;
+    if (!Array.isArray(list)) throw new Error('Formato de librería inválido');
+
+    let added = 0;
+    for (const item of list) {
+      if (!item || !item.name || !item.data) continue;
+      const imported = {
+        ...item,
+        id: `pf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        builtin: false
+      };
+      this.customPrefabs.unshift(imported);
+      added++;
+    }
+    if (added > 0) this.persistCustom();
+    return added;
+  }
+}
+
+function prefabTransformPoint(lx, ly, angle, tx, ty) {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return {
+    x: tx + lx * c - ly * s,
+    y: ty + lx * s + ly * c
+  };
+}
+
+function prefabComputeBounds(bodies, components, emitters) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const expand = (x, y, padX = 0.25, padY = 0.25) => {
+    if (x - padX < minX) minX = x - padX;
+    if (x + padX > maxX) maxX = x + padX;
+    if (y - padY < minY) minY = y - padY;
+    if (y + padY > maxY) maxY = y + padY;
+  };
+
+  for (const b of bodies) {
+    const rx = b.type === 'box' ? (b.width || 1) * 0.5 : (b.radius || 0.4);
+    const ry = b.type === 'box' ? (b.height || 0.4) * 0.5 : (b.radius || 0.4);
+    expand(b.x, b.y, rx, ry);
+  }
+  for (const c of components) expand(c.x, c.y, 0.3, 0.3);
+  for (const e of emitters) expand(e.x, e.y, 0.2, 0.2);
+
+  if (!Number.isFinite(minX)) return { cx: 0, cy: 0, width: 1, height: 1 };
+  return {
+    cx: (minX + maxX) * 0.5,
+    cy: (minY + maxY) * 0.5,
+    width: maxX - minX,
+    height: maxY - minY
+  };
 }
 
 // ===== src/solvers/PhysicsEngine.js =====
@@ -4444,7 +5128,9 @@ class Renderer2D {
     ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
     ctx.lineWidth = lw;
     ctx.setLineDash([0.06, 0.04]);
-    if (preview.type === 'box') {
+    if (preview.type === 'prefab' && preview.prefab) {
+      this.drawPrefabPreview(ctx, preview);
+    } else if (preview.type === 'box') {
       ctx.beginPath(); ctx.rect(preview.x - preview.width / 2, preview.y - preview.height / 2, preview.width, preview.height); ctx.fill(); ctx.stroke();
     } else if (preview.type === 'circle') {
       ctx.beginPath(); ctx.arc(preview.x, preview.y, preview.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -4653,6 +5339,67 @@ class Renderer2D {
     this.drawMiniLabel(ctx, em.enabled ? f.name : 'OFF', 0, -0.17, em.enabled ? f.color : '#94a3b8');
     ctx.restore();
   }
+  
+  drawPrefabPreview(ctx, preview) {
+    const { prefab, x, y, angle } = preview;
+    const { bodies = [], components = [], wires = [], emitters = [] } = prefab.data || {};
+    const lw = 1.6 / this.camera.zoom;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle || 0);
+    ctx.globalAlpha = 0.58;
+
+    // Caja envolvente guía
+    const bw = prefab.bounds?.width || 1.2;
+    const bh = prefab.bounds?.height || 1.2;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+    ctx.lineWidth = lw;
+    ctx.setLineDash([0.07, 0.05]);
+    ctx.beginPath();
+    ctx.rect(-bw * 0.5, -bh * 0.5, bw, bh);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Siluetas de piezas mecánicas
+    for (const b of bodies) {
+      this.drawBody(ctx, { ...b, radius: b.type === 'gear' ? (b.teeth * b.module) / 2 : (b.radius || 0.4) }, false);
+    }
+
+    // Cables internos (referenciando posiciones locales del prefab)
+    const compMap = new Map(components.map((c) => [c.id, c]));
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = lw * 1.2;
+    for (const w of wires) {
+      const cA = compMap.get(w.fromCompId);
+      const cB = compMap.get(w.toCompId);
+      if (!cA || !cB) continue;
+      const pA = getPrefabPinLocal(cA, w.fromPin);
+      const pB = getPrefabPinLocal(cB, w.toPin);
+      ctx.beginPath();
+      ctx.moveTo(pA.x, pA.y);
+      ctx.lineTo(pB.x, pB.y);
+      ctx.stroke();
+    }
+
+    // Siluetas de componentes eléctricos
+    for (const c of components) {
+      this.drawComponent(ctx, {
+        ...c,
+        voltageDrop: 0, current: 0, brightness: 0, temperature: 25,
+        vOut: 0, logicOut: 0, rotorAngle: 0, rotorOmega: 0, axialForce: 0, magneticMoment: 0
+      }, false, null);
+    }
+
+    // Emisores
+    for (const em of emitters) {
+      this.drawEmitter(ctx, em, false);
+    }
+
+    ctx.restore();
+  }
 }
 
 function formatOhms(r) {
@@ -4660,136 +5407,479 @@ function formatOhms(r) {
   return `${Math.round(r)}Ω`;
 }
 
+function getPrefabPinLocal(comp, pinIdx) {
+  const offs = getPinOffsets(comp.type);
+  const loc = offs[pinIdx] || offs[0];
+  const c = Math.cos(comp.angle || 0);
+  const s = Math.sin(comp.angle || 0);
+  return {
+    x: comp.x + loc.x * c - loc.y * s,
+    y: comp.y + loc.x * s + loc.y * c
+  };
+}
+
 // ===== src/render/Oscilloscope.js =====
+// Osciloscopio Digital (DSO) de 2 canales con búfer circular,
+// trigger por flanco con interpolación sub-muestra, pausa automática (Single)
+// y selector de base de tiempos.
+
+const SCOPE_BUF_CAP = 1440; // 24 s a 60 Hz
+const SCOPE_DIVS_X = 8;
+const SCOPE_DIVS_Y = 4;
+const SCOPE_PRE_TRIG = 0.2; // Punto de trigger al 20% desde la izquierda
 class Oscilloscope {
-  constructor(canvas, readoutEl) {
+  constructor(canvas, readoutEl, callbacks = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.readoutEl = readoutEl;
+    this.onStatusChange = callbacks.onStatusChange || null;
+    this.onAutoPause = callbacks.onAutoPause || null;
 
-    this.maxSamples = 220;
-    this.samples = []; // { v, iMa, pMw }
-    this.targetCompId = null;
+    this.sampleRate = 60;
+    this.secPerDiv = 0.25; // 250 ms/div -> ventana de 2.0 s
+
+    this.channels = [
+      { id: 'ch1', compId: null, metric: 'v', color: '#38bdf8', enabled: true, autoFollow: true },
+      { id: 'ch2', compId: null, metric: 'i', color: '#f59e0b', enabled: true, autoFollow: false }
+    ];
+
+    // Trigger y captura
+    this.triggerMode = 'auto';      // 'auto' | 'normal' | 'single'
+    this.triggerSlope = 'rising';   // 'off' | 'rising' | 'falling'
+    this.triggerSource = 0;         // 0 = CH1, 1 = CH2
+    this.triggerLevel = 0.0;        // En V o mA según el canal fuente
+
     this.paused = false;
+    this.singleState = 'idle';      // 'idle' | 'armed' | 'captured'
+    this.armedAt = 0;
+    this.pendingTrigger = null;     // { idx, frac }
+    this.capturedTrigger = null;    // { idx, frac }
+    this.lastNormalTrigger = null;  // { idx, frac }
+    this.status = 'AUTO';
+
+    // Búfer circular sin asignaciones por frame
+    this.buf = [
+      new Float32Array(SCOPE_BUF_CAP),
+      new Float32Array(SCOPE_BUF_CAP)
+    ];
+    this.totalSamples = 0;
   }
 
+  // Compatible con llamadas previas (sigue selección en CH1 si autoFollow está activo)
   setTarget(compId) {
-    if (this.targetCompId !== compId) {
-      this.targetCompId = compId;
-      this.samples = [];
+    if (!this.channels[0].autoFollow) return;
+    if (this.channels[0].compId !== compId) {
+      this.channels[0].compId = compId;
+      this.clear();
     }
   }
 
+  configureChannel(chIndex, { compId, metric, enabled, autoFollow } = {}) {
+    const ch = this.channels[chIndex];
+    if (!ch) return;
+    if (compId !== undefined) ch.compId = compId;
+    if (metric !== undefined) ch.metric = metric;
+    if (enabled !== undefined) ch.enabled = enabled;
+    if (autoFollow !== undefined) ch.autoFollow = autoFollow;
+    this.clear();
+  }
+
+  setTimebase(secPerDiv) {
+    this.secPerDiv = Math.max(0.05, Math.min(2.0, secPerDiv));
+  }
+
+  setTrigger({ mode, slope, source, level } = {}) {
+    if (slope !== undefined) this.triggerSlope = slope;
+    if (source !== undefined) this.triggerSource = source === 1 ? 1 : 0;
+    if (level !== undefined && Number.isFinite(level)) this.triggerLevel = level;
+    if (mode !== undefined) {
+      this.triggerMode = mode;
+      if (mode === 'single') {
+        if (this.triggerSlope === 'off') this.triggerSlope = 'rising';
+        this.armSingle();
+      } else {
+        this.singleState = 'idle';
+        this.pendingTrigger = null;
+        this.capturedTrigger = null;
+        this.paused = false;
+      }
+    }
+    this.emitStatus();
+  }
+
+  armSingle() {
+    if (this.triggerSlope === 'off') this.triggerSlope = 'rising';
+    this.triggerMode = 'single';
+    this.singleState = 'armed';
+    this.armedAt = this.totalSamples;
+    this.pendingTrigger = null;
+    this.capturedTrigger = null;
+    this.paused = false;
+    this.status = 'ARMADO';
+    this.emitStatus();
+  }
+
+  togglePause() {
+    if (this.triggerMode === 'single' && this.singleState === 'captured') {
+      this.armSingle();
+      return;
+    }
+    this.paused = !this.paused;
+    this.status = this.paused ? 'PAUSA' : this.triggerMode.toUpperCase();
+    this.emitStatus();
+  }
+
   clear() {
-    this.samples = [];
+    this.totalSamples = 0;
+    this.pendingTrigger = null;
+    this.capturedTrigger = null;
+    this.lastNormalTrigger = null;
+    if (this.triggerMode === 'single') {
+      this.singleState = 'armed';
+      this.armedAt = 0;
+      this.paused = false;
+      this.status = 'ARMADO';
+    } else {
+      this.status = this.paused ? 'PAUSA' : this.triggerMode.toUpperCase();
+    }
+    this.emitStatus();
+  }
+
+  emitStatus() {
+    if (this.onStatusChange) {
+      this.onStatusChange({
+        status: this.status,
+        paused: this.paused,
+        triggerMode: this.triggerMode,
+        singleState: this.singleState
+      });
+    }
+  }
+
+  getWindowSamples() {
+    return Math.max(12, Math.min(SCOPE_BUF_CAP - 4, Math.round(this.secPerDiv * SCOPE_DIVS_X * this.sampleRate)));
+  }
+
+  readChannelValue(world, ch) {
+    if (!ch.enabled || ch.compId == null) return 0;
+    const comp = world.getComponent(ch.compId);
+    if (!comp) return 0;
+    return ch.metric === 'i' ? (comp.current || 0) * 1000 : (comp.voltageDrop || 0);
+  }
+
+  checkEdge(srcIdx, k) {
+    const vPrev = this.buf[srcIdx][(k - 1) % SCOPE_BUF_CAP];
+    const vCurr = this.buf[srcIdx][k % SCOPE_BUF_CAP];
+    const lvl = this.triggerLevel;
+
+    if (this.triggerSlope === 'rising' && vPrev < lvl && vCurr >= lvl) {
+      const denom = vCurr - vPrev;
+      return denom > 1e-9 ? (lvl - vPrev) / denom : 0;
+    }
+    if (this.triggerSlope === 'falling' && vPrev > lvl && vCurr <= lvl) {
+      const denom = vCurr - vPrev;
+      return Math.abs(denom) > 1e-9 ? (lvl - vPrev) / denom : 0;
+    }
+    return null;
   }
 
   sample(world) {
     if (this.paused) return;
-    const comp = this.targetCompId != null ? world.getComponent(this.targetCompId) : null;
-    if (!comp) return;
 
-    this.samples.push({
-      v: comp.voltageDrop || 0,
-      iMa: (comp.current || 0) * 1000,
-      pMw: (comp.power || 0) * 1000
-    });
-    if (this.samples.length > this.maxSamples) {
-      this.samples.shift();
+    const v0 = this.readChannelValue(world, this.channels[0]);
+    const v1 = this.readChannelValue(world, this.channels[1]);
+
+    const idx = this.totalSamples;
+    const slot = idx % SCOPE_BUF_CAP;
+    this.buf[0][slot] = v0;
+    this.buf[1][slot] = v1;
+    this.totalSamples++;
+
+    // Gestión de disparo y pausa automática en modo Single
+    if (this.triggerMode === 'single' && this.singleState === 'armed' && this.triggerSlope !== 'off') {
+      const srcIdx = this.triggerSource;
+      if (this.pendingTrigger === null && idx > this.armedAt && idx > 0) {
+        const frac = this.checkEdge(srcIdx, idx);
+        if (frac !== null) {
+          this.pendingTrigger = { idx, frac };
+          this.status = 'CAPTURANDO';
+          this.emitStatus();
+        }
+      }
+
+      if (this.pendingTrigger !== null) {
+        const winN = this.getWindowSamples();
+        const postN = winN - Math.floor(winN * SCOPE_PRE_TRIG);
+        if (this.totalSamples - 1 >= this.pendingTrigger.idx + postN - 1) {
+          this.capturedTrigger = { ...this.pendingTrigger };
+          this.pendingTrigger = null;
+          this.singleState = 'captured';
+          this.paused = true;
+          this.status = 'AUTO-PAUSA';
+          this.emitStatus();
+          if (this.onAutoPause) this.onAutoPause();
+        }
+      }
     }
+  }
+
+  resolveViewWindow() {
+    const winN = this.getWindowSamples();
+    const preN = Math.floor(winN * SCOPE_PRE_TRIG);
+    const postN = winN - preN;
+    const oldest = Math.max(0, this.totalSamples - SCOPE_BUF_CAP);
+    const newest = this.totalSamples - 1;
+
+    if (this.totalSamples < 2) {
+      return { startIdx: 0, count: 0, winN, frac: 0, triggered: false };
+    }
+
+    // 1. Ventana congelada de captura Single (permite zoom de base de tiempos post-disparo)
+    if (this.triggerMode === 'single' && this.capturedTrigger) {
+      const idealStart = this.capturedTrigger.idx - preN;
+      const startIdx = Math.max(oldest, Math.min(idealStart, Math.max(oldest, newest - winN + 1)));
+      const count = Math.min(winN, newest - startIdx + 1);
+      return { startIdx, count, winN, frac: this.capturedTrigger.frac, triggered: true };
+    }
+
+    // 2. Sin trigger o pausado manualmente -> vista libre más reciente
+    if (this.triggerSlope === 'off' || (this.paused && this.triggerMode !== 'normal')) {
+      const count = Math.min(winN, this.totalSamples - oldest);
+      const startIdx = newest - count + 1;
+      if (!this.paused) this.status = 'ROLL';
+      return { startIdx, count, winN, frac: 0, triggered: false };
+    }
+
+    // 3. Búsqueda de flanco más reciente con margen completo [preN, postN]
+    const minT = Math.max(oldest + preN, oldest + 1);
+    const maxT = newest - postN + 1;
+    let found = null;
+
+    if (maxT >= minT) {
+      const srcIdx = this.triggerSource;
+      for (let k = maxT; k >= minT; k--) {
+        const frac = this.checkEdge(srcIdx, k);
+        if (frac !== null) {
+          found = { idx: k, frac };
+          break;
+        }
+      }
+    }
+
+    if (found) {
+      this.lastNormalTrigger = found;
+      if (this.triggerMode !== 'single') this.status = 'TRIG';
+      return { startIdx: found.idx - preN, count: winN, winN, frac: found.frac, triggered: true };
+    }
+
+    // 4. Si no hay flanco todavía
+    if (this.triggerMode === 'normal') {
+      this.status = 'ESPERANDO';
+      if (this.lastNormalTrigger && this.lastNormalTrigger.idx - preN >= oldest) {
+        const startIdx = this.lastNormalTrigger.idx - preN;
+        const count = Math.min(winN, newest - startIdx + 1);
+        return { startIdx, count, winN, frac: this.lastNormalTrigger.frac, triggered: true };
+      }
+      return { startIdx: oldest, count: 0, winN, frac: 0, triggered: false };
+    }
+
+    // Modo Auto o Single esperando: mostrar rodaje en vivo
+    if (this.triggerMode === 'auto') this.status = 'AUTO';
+    const count = Math.min(winN, this.totalSamples - oldest);
+    return { startIdx: newest - count + 1, count, winN, frac: 0, triggered: false };
   }
 
   render(world) {
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
-    const comp = this.targetCompId != null ? world.getComponent(this.targetCompId) : null;
+    const halfH = h * 0.5;
+    const usableHalfH = h * 0.44;
 
     ctx.fillStyle = '#070d19';
     ctx.fillRect(0, 0, w, h);
 
-    // Rejilla tipo osciloscopio
+    // Rejilla 8×4 divisiones
     ctx.strokeStyle = 'rgba(51, 65, 85, 0.45)';
     ctx.lineWidth = 1;
-    const cols = 8;
-    const rows = 4;
-    for (let i = 1; i < cols; i++) {
-      const x = Math.round((w / cols) * i) + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
-      ctx.stroke();
+    for (let i = 1; i < SCOPE_DIVS_X; i++) {
+      const x = Math.round((w / SCOPE_DIVS_X) * i) + 0.5;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
     }
-    for (let j = 1; j < rows; j++) {
-      const y = Math.round((h / rows) * j) + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
+    for (let j = 1; j < SCOPE_DIVS_Y; j++) {
+      const y = Math.round((h / SCOPE_DIVS_Y) * j) + 0.5;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
     }
 
-    // Línea de 0
-    const midY = Math.round(h / 2) + 0.5;
+    // Eje central 0
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-    ctx.beginPath();
-    ctx.moveTo(0, midY);
-    ctx.lineTo(w, midY);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, Math.round(halfH) + 0.5); ctx.lineTo(w, Math.round(halfH) + 0.5); ctx.stroke();
 
-    if (!comp) {
-      this.readoutEl.innerHTML = '<span style="color:#94a3b8">Selecciona un componente eléctrico</span>';
+    const ch0 = this.channels[0];
+    const ch1 = this.channels[1];
+    const c0 = ch0.enabled && ch0.compId != null ? world.getComponent(ch0.compId) : null;
+    const c1 = ch1.enabled && ch1.compId != null ? world.getComponent(ch1.compId) : null;
+
+    const view = this.resolveViewWindow();
+    const { startIdx, count, winN, frac, triggered } = view;
+
+    // Estadísticas por canal sobre la ventana visible
+    const stats = [
+      this.computeStats(0, startIdx, count, c0),
+      this.computeStats(1, startIdx, count, c1)
+    ];
+
+    // Auto-escala vertical (compartida si ambos canales miden la misma magnitud)
+    const sameUnit = Boolean(c0 && c1 && ch0.metric === ch1.metric);
+    const trigMargin = (idx) => (this.triggerSlope !== 'off' && this.triggerSource === idx)
+      ? Math.abs(this.triggerLevel) * 1.15 : 0;
+
+    let maxVal0 = Math.max(ch0.metric === 'i' ? 5 : 1, stats[0].peak, trigMargin(0));
+    let maxVal1 = Math.max(ch1.metric === 'i' ? 5 : 1, stats[1].peak, trigMargin(1));
+
+    if (sameUnit) {
+      const shared = scopeNiceRange(Math.max(maxVal0, maxVal1));
+      maxVal0 = shared;
+      maxVal1 = shared;
+    } else {
+      maxVal0 = scopeNiceRange(maxVal0);
+      maxVal1 = scopeNiceRange(maxVal1);
+    }
+
+    const ranges = [maxVal0, maxVal1];
+
+    // Guías visuales de Trigger (posición horizontal y nivel umbral)
+    if (this.triggerSlope !== 'off') {
+      const srcIdx = this.triggerSource;
+      const srcCh = this.channels[srcIdx];
+      const trigX = Math.round(w * SCOPE_PRE_TRIG) + 0.5;
+      const normY = Math.max(-1, Math.min(1, this.triggerLevel / ranges[srcIdx]));
+      const trigY = Math.round(halfH - normY * usableHalfH) + 0.5;
+
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+
+      // Línea vertical de instante T=0
+      ctx.strokeStyle = triggered ? 'rgba(34, 197, 94, 0.55)' : 'rgba(148, 163, 184, 0.35)';
+      ctx.beginPath(); ctx.moveTo(trigX, 0); ctx.lineTo(trigX, h); ctx.stroke();
+
+      // Línea horizontal de umbral de disparo
+      ctx.strokeStyle = srcCh.color;
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath(); ctx.moveTo(0, trigY); ctx.lineTo(w, trigY); ctx.stroke();
+      ctx.restore();
+
+      // Triángulo indicador en el borde izquierdo
+      ctx.fillStyle = srcCh.color;
+      ctx.beginPath();
+      ctx.moveTo(0, trigY - 4);
+      ctx.lineTo(7, trigY);
+      ctx.lineTo(0, trigY + 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Dibujar trazas CH1 y CH2
+    if (count >= 2) {
+      const stepX = w / (winN - 1);
+      const xOffset = triggered ? -frac * stepX : (winN - count) * stepX;
+
+      [0, 1].forEach((chIdx) => {
+        const comp = chIdx === 0 ? c0 : c1;
+        if (!comp) return;
+        const ch = this.channels[chIdx];
+        const maxV = ranges[chIdx];
+
+        ctx.beginPath();
+        for (let i = 0; i < count; i++) {
+          const val = this.buf[chIdx][(startIdx + i) % SCOPE_BUF_CAP];
+          const x = xOffset + i * stepX;
+          const norm = Math.max(-1.05, Math.min(1.05, val / maxV));
+          const y = halfH - norm * usableHalfH;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = ch.color;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      });
+    }
+
+    // Etiquetas de escala sobre el canvas
+    ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
+    if (c0) {
+      const u0 = ch0.metric === 'i' ? 'mA' : 'V';
+      ctx.fillStyle = ch0.color;
+      ctx.textAlign = 'left';
+      ctx.fillText(`CH1 ${(ranges[0] / 2).toFixed(ranges[0] < 4 ? 2 : 1)}${u0}/div`, 10, 12);
+    }
+    if (c1) {
+      const u1 = ch1.metric === 'i' ? 'mA' : 'V';
+      ctx.fillStyle = ch1.color;
+      ctx.textAlign = 'right';
+      ctx.fillText(`CH2 ${(ranges[1] / 2).toFixed(ranges[1] < 4 ? 2 : 1)}${u1}/div`, w - 6, 12);
+    }
+
+    // Base de tiempos en esquina inferior derecha
+    const tbTxt = this.secPerDiv < 1
+      ? `${Math.round(this.secPerDiv * 1000)}ms/div`
+      : `${this.secPerDiv.toFixed(1)}s/div`;
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'right';
+    ctx.fillText(tbTxt, w - 6, h - 5);
+
+    // Lecturas numéricas inferiores
+    this.renderReadout(c0, c1, stats);
+    this.emitStatus();
+  }
+
+  computeStats(chIdx, startIdx, count, comp) {
+    if (!comp || count === 0) return { last: 0, min: 0, max: 0, vpp: 0, peak: 0 };
+    let min = Infinity;
+    let max = -Infinity;
+    let last = 0;
+    for (let i = 0; i < count; i++) {
+      const v = this.buf[chIdx][(startIdx + i) % SCOPE_BUF_CAP];
+      if (v < min) min = v;
+      if (v > max) max = v;
+      last = v;
+    }
+    return { last, min, max, vpp: max - min, peak: Math.max(Math.abs(min), Math.abs(max)) };
+  }
+
+  renderReadout(c0, c1, stats) {
+    if (!c0 && !c1) {
+      this.readoutEl.innerHTML = '<span style="color:#94a3b8">Asigna al menos un componente en CH1 o CH2</span>';
       return;
     }
-
-    const last = this.samples[this.samples.length - 1] || {
-      v: comp.voltageDrop || 0,
-      iMa: (comp.current || 0) * 1000,
-      pMw: (comp.power || 0) * 1000
+    const fmtRow = (idx, comp) => {
+      if (!comp) return '';
+      const ch = this.channels[idx];
+      const st = stats[idx];
+      const unit = ch.metric === 'i' ? 'mA' : 'V';
+      const dec = ch.metric === 'i' ? 1 : 2;
+      const cls = idx === 0 ? 'scope-v' : 'scope-i';
+      return `
+        <div class="scope-ch-line ${cls}">
+          <span>CH${idx + 1} · ${comp.name}</span>
+          <span>${st.last.toFixed(dec)}${unit} <small>(pp ${st.vpp.toFixed(dec)})</small></span>
+        </div>`;
     };
-
-    this.readoutEl.innerHTML = `
-      <span class="scope-name">${comp.name}</span>
-      <span class="scope-v">V: ${last.v.toFixed(2)} V</span>
-      <span class="scope-i">I: ${last.iMa.toFixed(1)} mA</span>
-      <span class="scope-p">P: ${last.pMw.toFixed(0)} mW</span>
-    `;
-
-    if (this.samples.length < 2) return;
-
-    // Auto-escala independiente por canal
-    let maxV = 1.0;
-    let maxI = 5.0;
-    for (const s of this.samples) {
-      maxV = Math.max(maxV, Math.abs(s.v) * 1.25);
-      maxI = Math.max(maxI, Math.abs(s.iMa) * 1.25);
-    }
-
-    const drawTrace = (getter, maxVal, color) => {
-      ctx.beginPath();
-      const stepX = w / (this.maxSamples - 1);
-      const offset = this.maxSamples - this.samples.length;
-      for (let i = 0; i < this.samples.length; i++) {
-        const x = (i + offset) * stepX;
-        const norm = Math.max(-1, Math.min(1, getter(this.samples[i]) / maxVal));
-        const y = h / 2 - norm * (h * 0.44);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-    };
-
-    drawTrace((s) => s.v, maxV, '#38bdf8');
-    drawTrace((s) => s.iMa, maxI, '#f59e0b');
-
-    // Etiquetas de escala
-    ctx.font = '10px ui-monospace, monospace';
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText(`±${maxV.toFixed(1)}V`, 6, 12);
-    ctx.fillStyle = '#f59e0b';
-    ctx.fillText(`±${maxI.toFixed(0)}mA`, 6, h - 5);
+    this.readoutEl.innerHTML = fmtRow(0, c0) + fmtRow(1, c1);
   }
+}
+
+// Redondeo limpio a pasos 1-2-5 para lectura tipo osciloscopio real
+function scopeNiceRange(rawMax) {
+  const target = Math.max(0.2, rawMax * 1.15);
+  const exp = Math.floor(Math.log10(target));
+  const base = Math.pow(10, exp);
+  const norm = target / base;
+  if (norm <= 1) return 1 * base;
+  if (norm <= 2) return 2 * base;
+  if (norm <= 5) return 5 * base;
+  return 10 * base;
 }
 
 // ===== src/tools/Blueprints.js =====
@@ -5245,6 +6335,9 @@ class ToolManager {
 	this.defaultFluid = 'water';
     this.lastBrushTime = 0;
 	
+	this.activePrefab = null;
+    this.prefabAngle = 0;
+	
     this.bindEvents();
   }
 
@@ -5253,7 +6346,26 @@ class ToolManager {
     this.preview = null;
     this.linkStart = null;
     this.wireStartPin = null;
+    if (tool !== 'prefab_stamp') {
+      this.activePrefab = null;
+    }
     this.canvas.style.cursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair';
+  }
+
+  setPrefabStamp(prefab) {
+    this.activePrefab = prefab;
+    this.prefabAngle = 0;
+    this.activeTool = 'prefab_stamp';
+    this.preview = { type: 'prefab', prefab, x: this.camera.x, y: this.camera.y, angle: 0 };
+    this.canvas.style.cursor = 'copy';
+  }
+
+  rotatePrefabStamp() {
+    if (this.activeTool !== 'prefab_stamp' || !this.activePrefab) return;
+    this.prefabAngle = (this.prefabAngle + Math.PI / 2) % (Math.PI * 2);
+    if (this.preview?.type === 'prefab') {
+      this.preview.angle = this.prefabAngle;
+    }
   }
 
   bindEvents() {
@@ -5284,11 +6396,23 @@ class ToolManager {
     this.didDrag = false;
     this.startScreen = screen;
     this.startWorld = snapped;
+	
+	if (this.activeTool === 'prefab_stamp' && e.button === 2) {
+      this.isPointerDown = false;
+      this.callbacks.onExitPrefabStamp?.();
+      return;
+    }
 
     if (e.button === 2 || e.button === 1 || this.activeTool === 'pan') {
       this.isPanning = true;
       this.camStart = { x: this.camera.x, y: this.camera.y };
       this.canvas.style.cursor = 'grabbing';
+      return;
+    }
+	
+	if (this.activeTool === 'prefab_stamp' && this.activePrefab) {
+      this.callbacks.onStampPrefab?.(this.activePrefab, snapped.x, snapped.y, this.prefabAngle);
+      this.isPointerDown = false;
       return;
     }
 
@@ -5438,6 +6562,17 @@ class ToolManager {
     this.hoveredPin = this.activeTool === 'wire'
       ? this.world.hitTestPin(rawWorld.x, rawWorld.y, 0.14)
       : null;
+	  
+	if (this.activeTool === 'prefab_stamp' && this.activePrefab) {
+      this.preview = {
+        type: 'prefab',
+        prefab: this.activePrefab,
+        x: this.camera.snap(rawWorld.x),
+        y: this.camera.snap(rawWorld.y),
+        angle: this.prefabAngle
+      };
+      return;
+    }
 
     if (!this.isPointerDown) return;
 
@@ -5636,7 +6771,6 @@ const world = new World();
 const engine = new PhysicsEngine();
 const circuitSolver = new CircuitMNA();
 const renderer = new Renderer2D(canvas, camera);
-const scope = new Oscilloscope(scopeCanvas, scopeReadout);
 
 const magnetism = new MagnetismEngine();
 const btnMagField = document.getElementById('btn-magfield');
@@ -5662,8 +6796,6 @@ const btnGravity = document.getElementById('btn-gravity');
 const btnSnap = document.getElementById('btn-snap');
 const btnVectors = document.getElementById('btn-vectors');
 const btnScope = document.getElementById('btn-scope');
-const btnScopePause = document.getElementById('btn-scope-pause');
-const btnScopeClear = document.getElementById('btn-scope-clear');
 const selectTimescale = document.getElementById('select-timescale');
 const selectBlueprint = document.getElementById('select-blueprint');
 const selectDefaultMat = document.getElementById('select-default-material');
@@ -5679,6 +6811,8 @@ for (const mat of Object.values(MATERIALS)) {
   selectDefaultMat.appendChild(opt);
 }
 
+const prefabManager = new PrefabManager();
+
 const tools = new ToolManager(canvas, camera, world, engine, {
   isRunning: () => isRunning,
   onCursorMove: (wx, wy) => {
@@ -5687,8 +6821,230 @@ const tools = new ToolManager(canvas, camera, world, engine, {
   onSelectionChange: (sel) => {
     if (sel?.kind === 'component') scope.setTarget(sel.id);
     renderInspector(sel);
+  },
+  onStampPrefab: (prefab, wx, wy, angle) => {
+    const res = prefabManager.instantiate(world, prefab, wx, wy, angle);
+    if (res) {
+      syncScopeSelectors(true);
+      if (res.compIds.length > 0) tools.select({ kind: 'component', id: res.compIds[0] });
+      else if (res.bodyIds.length > 0) tools.select({ kind: 'body', id: res.bodyIds[0] });
+    }
+  },
+  onExitPrefabStamp: () => exitPrefabStamp()
+});
+
+const scopeStatusEl = document.getElementById('scope-status');
+const btnScopeSingle = document.getElementById('btn-scope-single');
+const btnScopePause = document.getElementById('btn-scope-pause');
+const btnScopeClear = document.getElementById('btn-scope-clear');
+const selCh1Comp = document.getElementById('scope-ch1-comp');
+const selCh1Metric = document.getElementById('scope-ch1-metric');
+const btnCh1Lock = document.getElementById('btn-ch1-lock');
+const selCh2Comp = document.getElementById('scope-ch2-comp');
+const selCh2Metric = document.getElementById('scope-ch2-metric');
+const btnCh2FromSel = document.getElementById('btn-ch2-from-sel');
+const selTimebase = document.getElementById('scope-timebase');
+const selTrigMode = document.getElementById('scope-trig-mode');
+const selTrigSlope = document.getElementById('scope-trig-slope');
+const selTrigSrc = document.getElementById('scope-trig-src');
+const inpTrigLvl = document.getElementById('scope-trig-lvl');
+const chkFreezeSim = document.getElementById('chk-scope-freeze-sim');
+
+const scope = new Oscilloscope(scopeCanvas, scopeReadout, {
+  onStatusChange: ({ status, paused, triggerMode, singleState }) => {
+    scopeStatusEl.textContent = status;
+    scopeStatusEl.className = 'scope-pill';
+    if (status === 'TRIG') scopeStatusEl.classList.add('trig');
+    else if (status === 'ARMADO' || status === 'CAPTURANDO') scopeStatusEl.classList.add('armed');
+    else if (paused || status === 'AUTO-PAUSA') scopeStatusEl.classList.add('paused');
+
+    btnScopePause.textContent = (triggerMode === 'single' && singleState === 'captured')
+      ? 'Re-armar'
+      : paused ? 'Reanudar' : 'Pausar';
+    selTrigMode.value = triggerMode;
+  },
+  onAutoPause: () => {
+    if (chkFreezeSim.checked) {
+      isRunning = false;
+      updatePlayButton();
+    }
   }
 });
+
+const btnPrefabs = document.getElementById('btn-prefabs');
+const prefabPanel = document.getElementById('prefab-panel');
+const inpPrefabName = document.getElementById('inp-prefab-name');
+const prefabListEl = document.getElementById('prefab-list');
+const prefabBanner = document.getElementById('prefab-stamp-banner');
+const prefabStampLabel = document.getElementById('prefab-stamp-label');
+
+function exitPrefabStamp() {
+  prefabBanner.classList.add('hidden');
+  document.querySelector('.tool-btn[data-tool="select"]')?.click();
+  renderPrefabList();
+}
+
+function renderPrefabList() {
+  const list = prefabManager.getAll();
+  prefabListEl.innerHTML = '';
+
+  for (const pf of list) {
+    const c = pf.counts || {};
+    const summary = [
+      c.bodies ? `${c.bodies}⚙` : '',
+      c.components ? `${c.components}⚡` : '',
+      c.emitters ? `${c.emitters}💧` : ''
+    ].filter(Boolean).join(' · ') || 'Vacío';
+
+    const isActive = tools.activeTool === 'prefab_stamp' && tools.activePrefab?.id === pf.id;
+    const card = document.createElement('div');
+    card.className = `prefab-card${isActive ? ' active' : ''}`;
+    card.innerHTML = `
+      <div class="prefab-meta">
+        <strong>${pf.name}</strong>
+        <span>${summary}${pf.builtin ? ' · Base' : ''}</span>
+      </div>
+      <div class="prefab-card-actions">
+        <button class="btn-mini btn-pf-insert">${isActive ? 'Activo' : 'Insertar'}</button>
+        ${pf.builtin ? '' : '<button class="btn-mini btn-pf-del" title="Eliminar">🗑</button>'}
+      </div>`;
+
+    card.querySelector('.btn-pf-insert').onclick = () => {
+      document.querySelectorAll('.tool-btn').forEach((b) => b.classList.remove('active'));
+      tools.setPrefabStamp(pf);
+      prefabStampLabel.textContent = `Estampando: ${pf.name}`;
+      prefabBanner.classList.remove('hidden');
+      renderPrefabList();
+    };
+
+    const delBtn = card.querySelector('.btn-pf-del');
+    if (delBtn) {
+      delBtn.onclick = () => {
+        if (tools.activePrefab?.id === pf.id) exitPrefabStamp();
+        prefabManager.deleteCustom(pf.id);
+        renderPrefabList();
+      };
+    }
+    prefabListEl.appendChild(card);
+  }
+}
+
+btnPrefabs.addEventListener('click', () => {
+  prefabPanel.classList.toggle('hidden');
+  btnPrefabs.classList.toggle('active', !prefabPanel.classList.contains('hidden'));
+  if (!prefabPanel.classList.contains('hidden')) renderPrefabList();
+});
+
+document.getElementById('btn-prefab-close').addEventListener('click', () => {
+  prefabPanel.classList.add('hidden');
+  btnPrefabs.classList.remove('active');
+});
+
+document.getElementById('btn-prefab-save').addEventListener('click', () => {
+  const pf = prefabManager.captureFromWorld(world, inpPrefabName.value);
+  if (!pf) {
+    alert('No hay piezas ni componentes en la escena para guardar.');
+    return;
+  }
+  inpPrefabName.value = '';
+  renderPrefabList();
+});
+
+document.getElementById('btn-prefab-rot').addEventListener('click', () => tools.rotatePrefabStamp());
+document.getElementById('btn-prefab-cancel').addEventListener('click', () => exitPrefabStamp());
+
+document.getElementById('btn-prefab-exp').addEventListener('click', () => {
+  const blob = new Blob([prefabManager.exportLibraryJSON()], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `inventlab-prefabs-${Date.now()}.json`;
+  a.click();
+});
+
+const filePrefabImp = document.getElementById('file-prefab-import');
+document.getElementById('btn-prefab-imp').addEventListener('click', () => filePrefabImp.click());
+filePrefabImp.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const n = prefabManager.importLibraryJSON(await file.text());
+    renderPrefabList();
+    alert(`Se importaron ${n} prefabs a tu librería.`);
+  } catch {
+    alert('Archivo de prefabs no válido.');
+  }
+  filePrefabImp.value = '';
+});
+
+let lastScopeSig = '';
+
+function syncScopeSelectors(force = false) {
+  const sig = world.components.map((c) => `${c.id}:${c.name}`).join('|');
+  if (!force && sig === lastScopeSig) return;
+  lastScopeSig = sig;
+
+  const opts = '<option value="">— Off —</option>' +
+    world.components
+      .filter((c) => c.type !== 'gnd')
+      .map((c) => `<option value="${c.id}">${c.name}</option>`)
+      .join('');
+
+  selCh1Comp.innerHTML = opts;
+  selCh2Comp.innerHTML = opts;
+  selCh1Comp.value = scope.channels[0].compId ?? '';
+  selCh2Comp.value = scope.channels[1].compId ?? '';
+  selCh1Metric.value = scope.channels[0].metric;
+  selCh2Metric.value = scope.channels[1].metric;
+}
+
+selCh1Comp.addEventListener('change', (e) => {
+  const id = e.target.value ? parseInt(e.target.value, 10) : null;
+  scope.configureChannel(0, { compId: id, enabled: id != null, autoFollow: false });
+  btnCh1Lock.textContent = 'Fijo';
+  btnCh1Lock.classList.add('active');
+});
+
+selCh1Metric.addEventListener('change', (e) => {
+  scope.configureChannel(0, { metric: e.target.value });
+});
+
+btnCh1Lock.addEventListener('click', () => {
+  const nextAuto = !scope.channels[0].autoFollow;
+  scope.channels[0].autoFollow = nextAuto;
+  btnCh1Lock.textContent = nextAuto ? 'Auto' : 'Fijo';
+  btnCh1Lock.classList.toggle('active', !nextAuto);
+});
+
+selCh2Comp.addEventListener('change', (e) => {
+  const id = e.target.value ? parseInt(e.target.value, 10) : null;
+  scope.configureChannel(1, { compId: id, enabled: id != null });
+});
+
+selCh2Metric.addEventListener('change', (e) => {
+  scope.configureChannel(1, { metric: e.target.value });
+});
+
+btnCh2FromSel.addEventListener('click', () => {
+  if (tools.selection?.kind === 'component') {
+    const id = tools.selection.id;
+    scope.configureChannel(1, { compId: id, enabled: true });
+    selCh2Comp.value = id;
+  }
+});
+
+selTimebase.addEventListener('change', (e) => scope.setTimebase(parseFloat(e.target.value)));
+selTrigMode.addEventListener('change', (e) => scope.setTrigger({ mode: e.target.value }));
+selTrigSlope.addEventListener('change', (e) => scope.setTrigger({ slope: e.target.value }));
+selTrigSrc.addEventListener('change', (e) => scope.setTrigger({ source: parseInt(e.target.value, 10) }));
+inpTrigLvl.addEventListener('input', (e) => scope.setTrigger({ level: parseFloat(e.target.value) || 0 }));
+
+btnScopeSingle.addEventListener('click', () => {
+  if (selTrigSlope.value === 'off') selTrigSlope.value = 'rising';
+  scope.armSingle();
+});
+
+btnScopePause.addEventListener('click', () => scope.togglePause());
+btnScopeClear.addEventListener('click', () => scope.clear());
 
 function resizeCanvas() {
   const wrap = canvas.parentElement;
@@ -5706,7 +7062,7 @@ function loadBlueprint(name) {
   const fn = BLUEPRINTS[name];
   if (!fn) return;
   const focusCompId = fn(world);
-  scope.clear();
+  applyScopePreset(name, focusCompId);
   if (focusCompId != null) {
     tools.select({ kind: 'component', id: focusCompId });
   } else {
@@ -5749,11 +7105,6 @@ btnScope.addEventListener('click', () => {
   scopePanel.classList.toggle('hidden');
   btnScope.classList.toggle('active', !scopePanel.classList.contains('hidden'));
 });
-btnScopePause.addEventListener('click', () => {
-  scope.paused = !scope.paused;
-  btnScopePause.textContent = scope.paused ? 'Reanudar' : 'Pausar';
-});
-btnScopeClear.addEventListener('click', () => scope.clear());
 selectBlueprint.addEventListener('change', (e) => loadBlueprint(e.target.value));
 
 document.querySelectorAll('.tool-btn').forEach((btn) => {
@@ -5801,6 +7152,14 @@ window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'e' && tools.selection?.kind === 'emitter') {
     const em = world.getEmitter(tools.selection.id);
     if (em) em.angle = (em.angle + Math.PI / 12) % (Math.PI * 2);
+    return;
+  }
+  if (e.key === 'Escape' && tools.activeTool === 'prefab_stamp') {
+    exitPrefabStamp();
+    return;
+  }
+  if (e.key.toLowerCase() === 'e' && tools.activeTool === 'prefab_stamp') {
+    tools.rotatePrefabStamp();
     return;
   }
   const map = { v: 'select', w: 'wire', b: 'box', c: 'circle', g: 'gear', p: 'pin', r: 'rod', s: 'spring', x: 'delete' };
@@ -6292,6 +7651,53 @@ function loop(now) {
 }
 
 requestAnimationFrame(loop);
+
+function applyScopePreset(name, focusCompId) {
+  const byType = (t) => world.components.filter((c) => c.type === t);
+
+  if (name === 'opamp_amp') {
+    const ac = byType('ac_source')[0];
+    const op = byType('opamp')[0];
+    scope.configureChannel(0, { compId: ac?.id ?? null, metric: 'v', enabled: true, autoFollow: false });
+    scope.configureChannel(1, { compId: op?.id ?? null, metric: 'v', enabled: true });
+    scope.setTrigger({ mode: 'auto', slope: 'rising', source: 0, level: 0 });
+    scope.setTimebase(0.25);
+  } else if (name === 'zener_regulator') {
+    const ac = byType('ac_source')[0];
+    const loads = byType('resistor');
+    const rl = loads[loads.length - 1];
+    scope.configureChannel(0, { compId: ac?.id ?? null, metric: 'v', enabled: true, autoFollow: false });
+    scope.configureChannel(1, { compId: rl?.id ?? null, metric: 'v', enabled: true });
+    scope.setTrigger({ mode: 'auto', slope: 'rising', source: 0, level: 10 });
+    scope.setTimebase(0.25);
+  } else if (name === 'rlc_resonance') {
+    const ac = byType('ac_source')[0];
+    const cap = byType('capacitor')[0];
+    scope.configureChannel(0, { compId: ac?.id ?? null, metric: 'v', enabled: true, autoFollow: false });
+    scope.configureChannel(1, { compId: cap?.id ?? null, metric: 'v', enabled: true });
+    scope.setTrigger({ mode: 'auto', slope: 'rising', source: 0, level: 0 });
+    scope.setTimebase(0.1);
+  } else if (name === 'motor_generator') {
+    const motors = byType('dc_motor');
+    scope.configureChannel(0, { compId: motors[0]?.id ?? null, metric: 'v', enabled: true, autoFollow: false });
+    scope.configureChannel(1, { compId: motors[1]?.id ?? null, metric: 'v', enabled: true });
+    scope.setTrigger({ mode: 'auto', slope: 'off', source: 0, level: 0 });
+    scope.setTimebase(0.5);
+  } else {
+    scope.configureChannel(0, { compId: focusCompId, metric: 'v', enabled: focusCompId != null, autoFollow: true });
+    scope.configureChannel(1, { compId: focusCompId, metric: 'i', enabled: focusCompId != null });
+    scope.setTrigger({ mode: 'auto', slope: 'off', source: 0, level: 0 });
+    scope.setTimebase(0.25);
+  }
+
+  btnCh1Lock.textContent = scope.channels[0].autoFollow ? 'Auto' : 'Fijo';
+  btnCh1Lock.classList.toggle('active', !scope.channels[0].autoFollow);
+  selTimebase.value = String(scope.secPerDiv);
+  selTrigSlope.value = scope.triggerSlope;
+  selTrigSrc.value = String(scope.triggerSource);
+  inpTrigLvl.value = String(scope.triggerLevel);
+  syncScopeSelectors(true);
+}
 })();
 </script>
 </body>

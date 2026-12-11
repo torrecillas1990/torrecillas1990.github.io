@@ -30,6 +30,7 @@
       <button id="btn-vectors" class="btn" title="Vectores de velocidad">Vectores</button>
       <button id="btn-scope" class="btn active" title="Mostrar/ocultar osciloscopio">📈 Scope</button>
 	  <button id="btn-magfield" class="btn active" title="Mostrar líneas de campo magnético B">🧲 Campo B</button>
+	  <button id="btn-prefabs" class="btn" title="Abrir librería de sub-ensamblajes">📦 Prefabs</button>
     </div>
 
     <div class="file-controls">
@@ -128,18 +129,105 @@
 
     <section class="viewport-wrap">
       <canvas id="sim-canvas"></canvas>
+	  
+	  <!-- Librería flotante de Prefabs / Sub-ensamblajes -->
+     <div class="prefab-panel hidden" id="prefab-panel">
+       <div class="prefab-header">
+         <strong>LIBRERÍA DE PREFABS</strong>
+         <div class="scope-actions">
+           <button id="btn-prefab-exp" class="btn-mini" title="Exportar librería de prefabs (.json)">Exportar</button>
+           <button id="btn-prefab-imp" class="btn-mini" title="Importar librería (.json)">Importar</button>
+           <button id="btn-prefab-close" class="btn-mini">✕</button>
+           <input type="file" id="file-prefab-import" accept=".json" hidden />
+         </div>
+       </div>
+
+       <div class="prefab-save-row">
+         <input type="text" id="inp-prefab-name" placeholder="Nombre del sub-ensamblaje..." />
+         <button id="btn-prefab-save" class="btn btn-primary">Guardar escena</button>
+       </div>
+
+       <div id="prefab-stamp-banner" class="prefab-banner hidden">
+         <span id="prefab-stamp-label">Estampando...</span>
+         <div>
+           <button id="btn-prefab-rot" class="btn-mini">↻ 90° (E)</button>
+           <button id="btn-prefab-cancel" class="btn-mini">Salir</button>
+         </div>
+       </div>
+
+       <div id="prefab-list" class="prefab-list"></div>
+     </div>
 
       <!-- Mini-Osciloscopio flotante -->
+      <!-- Osciloscopio DSO de 2 canales -->
       <div class="scope-panel" id="scope-panel">
         <div class="scope-header">
-          <strong>OSCILOSCOPIO</strong>
+          <div class="scope-title-wrap">
+            <strong>OSCILOSCOPIO 2CH</strong>
+            <span id="scope-status" class="scope-pill">AUTO</span>
+          </div>
           <div class="scope-actions">
+            <button id="btn-scope-single" class="btn-mini" title="Armar disparo único con pausa automática">🎯 Single</button>
             <button id="btn-scope-pause" class="btn-mini">Pausar</button>
             <button id="btn-scope-clear" class="btn-mini">Limpiar</button>
           </div>
         </div>
-        <canvas id="scope-canvas" width="280" height="115"></canvas>
-        <div class="scope-readout" id="scope-readout"></div>
+
+        <div class="scope-ch-bar">
+          <span class="ch-tag ch1">CH1</span>
+          <select id="scope-ch1-comp" class="scope-sel"></select>
+          <select id="scope-ch1-metric" class="scope-sel-xs">
+            <option value="v" selected>V</option>
+            <option value="i">mA</option>
+          </select>
+          <button id="btn-ch1-lock" class="btn-mini" title="Auto-seguir selección / Fijar CH1">Auto</button>
+        </div>
+
+        <div class="scope-ch-bar">
+          <span class="ch-tag ch2">CH2</span>
+          <select id="scope-ch2-comp" class="scope-sel"></select>
+          <select id="scope-ch2-metric" class="scope-sel-xs">
+            <option value="v">V</option>
+            <option value="i" selected>mA</option>
+          </select>
+          <button id="btn-ch2-from-sel" class="btn-mini" title="Asignar componente seleccionado a CH2">← Sel</button>
+        </div>
+
+        <div class="scope-trig-bar">
+          <select id="scope-timebase" class="scope-sel-sm" title="Base de tiempos">
+            <option value="0.05">50ms/d</option>
+            <option value="0.1">100ms/d</option>
+            <option value="0.25" selected>250ms/d</option>
+            <option value="0.5">500ms/d</option>
+            <option value="1.0">1.0s/d</option>
+            <option value="2.0">2.0s/d</option>
+          </select>
+          <select id="scope-trig-mode" class="scope-sel-sm" title="Modo de disparo">
+            <option value="auto" selected>Auto</option>
+            <option value="normal">Normal</option>
+            <option value="single">Single (Auto-pausa)</option>
+          </select>
+          <select id="scope-trig-slope" class="scope-sel-xs" title="Flanco de disparo">
+            <option value="off">Off</option>
+            <option value="rising" selected>↑</option>
+            <option value="falling">↓</option>
+          </select>
+          <select id="scope-trig-src" class="scope-sel-xs" title="Fuente de trigger">
+            <option value="0" selected>CH1</option>
+            <option value="1">CH2</option>
+          </select>
+          <input type="number" id="scope-trig-lvl" class="scope-lvl" step="0.5" value="0" title="Nivel de disparo (V o mA)" />
+        </div>
+
+        <canvas id="scope-canvas" width="340" height="135"></canvas>
+
+        <div class="scope-footer">
+          <div class="scope-readout" id="scope-readout"></div>
+          <label class="scope-freeze-opt" title="Congelar también la simulación física/eléctrica al disparar en modo Single">
+            <input type="checkbox" id="chk-scope-freeze-sim" />
+            <span>Pausar sim. al capturar</span>
+          </label>
+        </div>
       </div>
 
       <div class="hud-bottom">

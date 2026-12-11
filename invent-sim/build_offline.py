@@ -8,6 +8,7 @@ OUTPUT = ROOT / "inventlab-offline.html"
 JS_FILES = [
     "src/core/Materials.js",
     "src/core/World.js",
+    "src/core/PrefabManager.js",
     "src/solvers/PhysicsEngine.js",
     "src/solvers/CircuitMNA.js",
     "src/solvers/Magnetism.js",

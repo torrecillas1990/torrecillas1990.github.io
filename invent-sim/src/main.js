@@ -9,6 +9,7 @@ import { ToolManager } from './tools/ToolManager.js';
 import { BLUEPRINTS } from './tools/Blueprints.js';
 import { MagnetismEngine } from './solvers/Magnetism.js';
 import { FluidPBF, FLUID_TYPES } from './solvers/FluidPBF.js';
+import { PrefabManager } from './core/PrefabManager.js';
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -26,7 +27,6 @@ const world = new World();
 const engine = new PhysicsEngine();
 const circuitSolver = new CircuitMNA();
 const renderer = new Renderer2D(canvas, camera);
-const scope = new Oscilloscope(scopeCanvas, scopeReadout);
 
 const magnetism = new MagnetismEngine();
 const btnMagField = document.getElementById('btn-magfield');
@@ -52,8 +52,6 @@ const btnGravity = document.getElementById('btn-gravity');
 const btnSnap = document.getElementById('btn-snap');
 const btnVectors = document.getElementById('btn-vectors');
 const btnScope = document.getElementById('btn-scope');
-const btnScopePause = document.getElementById('btn-scope-pause');
-const btnScopeClear = document.getElementById('btn-scope-clear');
 const selectTimescale = document.getElementById('select-timescale');
 const selectBlueprint = document.getElementById('select-blueprint');
 const selectDefaultMat = document.getElementById('select-default-material');
@@ -69,6 +67,8 @@ for (const mat of Object.values(MATERIALS)) {
   selectDefaultMat.appendChild(opt);
 }
 
+const prefabManager = new PrefabManager();
+
 const tools = new ToolManager(canvas, camera, world, engine, {
   isRunning: () => isRunning,
   onCursorMove: (wx, wy) => {
@@ -77,8 +77,230 @@ const tools = new ToolManager(canvas, camera, world, engine, {
   onSelectionChange: (sel) => {
     if (sel?.kind === 'component') scope.setTarget(sel.id);
     renderInspector(sel);
+  },
+  onStampPrefab: (prefab, wx, wy, angle) => {
+    const res = prefabManager.instantiate(world, prefab, wx, wy, angle);
+    if (res) {
+      syncScopeSelectors(true);
+      if (res.compIds.length > 0) tools.select({ kind: 'component', id: res.compIds[0] });
+      else if (res.bodyIds.length > 0) tools.select({ kind: 'body', id: res.bodyIds[0] });
+    }
+  },
+  onExitPrefabStamp: () => exitPrefabStamp()
+});
+
+const scopeStatusEl = document.getElementById('scope-status');
+const btnScopeSingle = document.getElementById('btn-scope-single');
+const btnScopePause = document.getElementById('btn-scope-pause');
+const btnScopeClear = document.getElementById('btn-scope-clear');
+const selCh1Comp = document.getElementById('scope-ch1-comp');
+const selCh1Metric = document.getElementById('scope-ch1-metric');
+const btnCh1Lock = document.getElementById('btn-ch1-lock');
+const selCh2Comp = document.getElementById('scope-ch2-comp');
+const selCh2Metric = document.getElementById('scope-ch2-metric');
+const btnCh2FromSel = document.getElementById('btn-ch2-from-sel');
+const selTimebase = document.getElementById('scope-timebase');
+const selTrigMode = document.getElementById('scope-trig-mode');
+const selTrigSlope = document.getElementById('scope-trig-slope');
+const selTrigSrc = document.getElementById('scope-trig-src');
+const inpTrigLvl = document.getElementById('scope-trig-lvl');
+const chkFreezeSim = document.getElementById('chk-scope-freeze-sim');
+
+const scope = new Oscilloscope(scopeCanvas, scopeReadout, {
+  onStatusChange: ({ status, paused, triggerMode, singleState }) => {
+    scopeStatusEl.textContent = status;
+    scopeStatusEl.className = 'scope-pill';
+    if (status === 'TRIG') scopeStatusEl.classList.add('trig');
+    else if (status === 'ARMADO' || status === 'CAPTURANDO') scopeStatusEl.classList.add('armed');
+    else if (paused || status === 'AUTO-PAUSA') scopeStatusEl.classList.add('paused');
+
+    btnScopePause.textContent = (triggerMode === 'single' && singleState === 'captured')
+      ? 'Re-armar'
+      : paused ? 'Reanudar' : 'Pausar';
+    selTrigMode.value = triggerMode;
+  },
+  onAutoPause: () => {
+    if (chkFreezeSim.checked) {
+      isRunning = false;
+      updatePlayButton();
+    }
   }
 });
+
+const btnPrefabs = document.getElementById('btn-prefabs');
+const prefabPanel = document.getElementById('prefab-panel');
+const inpPrefabName = document.getElementById('inp-prefab-name');
+const prefabListEl = document.getElementById('prefab-list');
+const prefabBanner = document.getElementById('prefab-stamp-banner');
+const prefabStampLabel = document.getElementById('prefab-stamp-label');
+
+function exitPrefabStamp() {
+  prefabBanner.classList.add('hidden');
+  document.querySelector('.tool-btn[data-tool="select"]')?.click();
+  renderPrefabList();
+}
+
+function renderPrefabList() {
+  const list = prefabManager.getAll();
+  prefabListEl.innerHTML = '';
+
+  for (const pf of list) {
+    const c = pf.counts || {};
+    const summary = [
+      c.bodies ? `${c.bodies}⚙` : '',
+      c.components ? `${c.components}⚡` : '',
+      c.emitters ? `${c.emitters}💧` : ''
+    ].filter(Boolean).join(' · ') || 'Vacío';
+
+    const isActive = tools.activeTool === 'prefab_stamp' && tools.activePrefab?.id === pf.id;
+    const card = document.createElement('div');
+    card.className = `prefab-card${isActive ? ' active' : ''}`;
+    card.innerHTML = `
+      <div class="prefab-meta">
+        <strong>${pf.name}</strong>
+        <span>${summary}${pf.builtin ? ' · Base' : ''}</span>
+      </div>
+      <div class="prefab-card-actions">
+        <button class="btn-mini btn-pf-insert">${isActive ? 'Activo' : 'Insertar'}</button>
+        ${pf.builtin ? '' : '<button class="btn-mini btn-pf-del" title="Eliminar">🗑</button>'}
+      </div>`;
+
+    card.querySelector('.btn-pf-insert').onclick = () => {
+      document.querySelectorAll('.tool-btn').forEach((b) => b.classList.remove('active'));
+      tools.setPrefabStamp(pf);
+      prefabStampLabel.textContent = `Estampando: ${pf.name}`;
+      prefabBanner.classList.remove('hidden');
+      renderPrefabList();
+    };
+
+    const delBtn = card.querySelector('.btn-pf-del');
+    if (delBtn) {
+      delBtn.onclick = () => {
+        if (tools.activePrefab?.id === pf.id) exitPrefabStamp();
+        prefabManager.deleteCustom(pf.id);
+        renderPrefabList();
+      };
+    }
+    prefabListEl.appendChild(card);
+  }
+}
+
+btnPrefabs.addEventListener('click', () => {
+  prefabPanel.classList.toggle('hidden');
+  btnPrefabs.classList.toggle('active', !prefabPanel.classList.contains('hidden'));
+  if (!prefabPanel.classList.contains('hidden')) renderPrefabList();
+});
+
+document.getElementById('btn-prefab-close').addEventListener('click', () => {
+  prefabPanel.classList.add('hidden');
+  btnPrefabs.classList.remove('active');
+});
+
+document.getElementById('btn-prefab-save').addEventListener('click', () => {
+  const pf = prefabManager.captureFromWorld(world, inpPrefabName.value);
+  if (!pf) {
+    alert('No hay piezas ni componentes en la escena para guardar.');
+    return;
+  }
+  inpPrefabName.value = '';
+  renderPrefabList();
+});
+
+document.getElementById('btn-prefab-rot').addEventListener('click', () => tools.rotatePrefabStamp());
+document.getElementById('btn-prefab-cancel').addEventListener('click', () => exitPrefabStamp());
+
+document.getElementById('btn-prefab-exp').addEventListener('click', () => {
+  const blob = new Blob([prefabManager.exportLibraryJSON()], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `inventlab-prefabs-${Date.now()}.json`;
+  a.click();
+});
+
+const filePrefabImp = document.getElementById('file-prefab-import');
+document.getElementById('btn-prefab-imp').addEventListener('click', () => filePrefabImp.click());
+filePrefabImp.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const n = prefabManager.importLibraryJSON(await file.text());
+    renderPrefabList();
+    alert(`Se importaron ${n} prefabs a tu librería.`);
+  } catch {
+    alert('Archivo de prefabs no válido.');
+  }
+  filePrefabImp.value = '';
+});
+
+let lastScopeSig = '';
+
+function syncScopeSelectors(force = false) {
+  const sig = world.components.map((c) => `${c.id}:${c.name}`).join('|');
+  if (!force && sig === lastScopeSig) return;
+  lastScopeSig = sig;
+
+  const opts = '<option value="">— Off —</option>' +
+    world.components
+      .filter((c) => c.type !== 'gnd')
+      .map((c) => `<option value="${c.id}">${c.name}</option>`)
+      .join('');
+
+  selCh1Comp.innerHTML = opts;
+  selCh2Comp.innerHTML = opts;
+  selCh1Comp.value = scope.channels[0].compId ?? '';
+  selCh2Comp.value = scope.channels[1].compId ?? '';
+  selCh1Metric.value = scope.channels[0].metric;
+  selCh2Metric.value = scope.channels[1].metric;
+}
+
+selCh1Comp.addEventListener('change', (e) => {
+  const id = e.target.value ? parseInt(e.target.value, 10) : null;
+  scope.configureChannel(0, { compId: id, enabled: id != null, autoFollow: false });
+  btnCh1Lock.textContent = 'Fijo';
+  btnCh1Lock.classList.add('active');
+});
+
+selCh1Metric.addEventListener('change', (e) => {
+  scope.configureChannel(0, { metric: e.target.value });
+});
+
+btnCh1Lock.addEventListener('click', () => {
+  const nextAuto = !scope.channels[0].autoFollow;
+  scope.channels[0].autoFollow = nextAuto;
+  btnCh1Lock.textContent = nextAuto ? 'Auto' : 'Fijo';
+  btnCh1Lock.classList.toggle('active', !nextAuto);
+});
+
+selCh2Comp.addEventListener('change', (e) => {
+  const id = e.target.value ? parseInt(e.target.value, 10) : null;
+  scope.configureChannel(1, { compId: id, enabled: id != null });
+});
+
+selCh2Metric.addEventListener('change', (e) => {
+  scope.configureChannel(1, { metric: e.target.value });
+});
+
+btnCh2FromSel.addEventListener('click', () => {
+  if (tools.selection?.kind === 'component') {
+    const id = tools.selection.id;
+    scope.configureChannel(1, { compId: id, enabled: true });
+    selCh2Comp.value = id;
+  }
+});
+
+selTimebase.addEventListener('change', (e) => scope.setTimebase(parseFloat(e.target.value)));
+selTrigMode.addEventListener('change', (e) => scope.setTrigger({ mode: e.target.value }));
+selTrigSlope.addEventListener('change', (e) => scope.setTrigger({ slope: e.target.value }));
+selTrigSrc.addEventListener('change', (e) => scope.setTrigger({ source: parseInt(e.target.value, 10) }));
+inpTrigLvl.addEventListener('input', (e) => scope.setTrigger({ level: parseFloat(e.target.value) || 0 }));
+
+btnScopeSingle.addEventListener('click', () => {
+  if (selTrigSlope.value === 'off') selTrigSlope.value = 'rising';
+  scope.armSingle();
+});
+
+btnScopePause.addEventListener('click', () => scope.togglePause());
+btnScopeClear.addEventListener('click', () => scope.clear());
 
 function resizeCanvas() {
   const wrap = canvas.parentElement;
@@ -96,7 +318,7 @@ function loadBlueprint(name) {
   const fn = BLUEPRINTS[name];
   if (!fn) return;
   const focusCompId = fn(world);
-  scope.clear();
+  applyScopePreset(name, focusCompId);
   if (focusCompId != null) {
     tools.select({ kind: 'component', id: focusCompId });
   } else {
@@ -139,11 +361,6 @@ btnScope.addEventListener('click', () => {
   scopePanel.classList.toggle('hidden');
   btnScope.classList.toggle('active', !scopePanel.classList.contains('hidden'));
 });
-btnScopePause.addEventListener('click', () => {
-  scope.paused = !scope.paused;
-  btnScopePause.textContent = scope.paused ? 'Reanudar' : 'Pausar';
-});
-btnScopeClear.addEventListener('click', () => scope.clear());
 selectBlueprint.addEventListener('change', (e) => loadBlueprint(e.target.value));
 
 document.querySelectorAll('.tool-btn').forEach((btn) => {
@@ -191,6 +408,14 @@ window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'e' && tools.selection?.kind === 'emitter') {
     const em = world.getEmitter(tools.selection.id);
     if (em) em.angle = (em.angle + Math.PI / 12) % (Math.PI * 2);
+    return;
+  }
+  if (e.key === 'Escape' && tools.activeTool === 'prefab_stamp') {
+    exitPrefabStamp();
+    return;
+  }
+  if (e.key.toLowerCase() === 'e' && tools.activeTool === 'prefab_stamp') {
+    tools.rotatePrefabStamp();
     return;
   }
   const map = { v: 'select', w: 'wire', b: 'box', c: 'circle', g: 'gear', p: 'pin', r: 'rod', s: 'spring', x: 'delete' };
@@ -682,3 +907,50 @@ function loop(now) {
 }
 
 requestAnimationFrame(loop);
+
+function applyScopePreset(name, focusCompId) {
+  const byType = (t) => world.components.filter((c) => c.type === t);
+
+  if (name === 'opamp_amp') {
+    const ac = byType('ac_source')[0];
+    const op = byType('opamp')[0];
+    scope.configureChannel(0, { compId: ac?.id ?? null, metric: 'v', enabled: true, autoFollow: false });
+    scope.configureChannel(1, { compId: op?.id ?? null, metric: 'v', enabled: true });
+    scope.setTrigger({ mode: 'auto', slope: 'rising', source: 0, level: 0 });
+    scope.setTimebase(0.25);
+  } else if (name === 'zener_regulator') {
+    const ac = byType('ac_source')[0];
+    const loads = byType('resistor');
+    const rl = loads[loads.length - 1];
+    scope.configureChannel(0, { compId: ac?.id ?? null, metric: 'v', enabled: true, autoFollow: false });
+    scope.configureChannel(1, { compId: rl?.id ?? null, metric: 'v', enabled: true });
+    scope.setTrigger({ mode: 'auto', slope: 'rising', source: 0, level: 10 });
+    scope.setTimebase(0.25);
+  } else if (name === 'rlc_resonance') {
+    const ac = byType('ac_source')[0];
+    const cap = byType('capacitor')[0];
+    scope.configureChannel(0, { compId: ac?.id ?? null, metric: 'v', enabled: true, autoFollow: false });
+    scope.configureChannel(1, { compId: cap?.id ?? null, metric: 'v', enabled: true });
+    scope.setTrigger({ mode: 'auto', slope: 'rising', source: 0, level: 0 });
+    scope.setTimebase(0.1);
+  } else if (name === 'motor_generator') {
+    const motors = byType('dc_motor');
+    scope.configureChannel(0, { compId: motors[0]?.id ?? null, metric: 'v', enabled: true, autoFollow: false });
+    scope.configureChannel(1, { compId: motors[1]?.id ?? null, metric: 'v', enabled: true });
+    scope.setTrigger({ mode: 'auto', slope: 'off', source: 0, level: 0 });
+    scope.setTimebase(0.5);
+  } else {
+    scope.configureChannel(0, { compId: focusCompId, metric: 'v', enabled: focusCompId != null, autoFollow: true });
+    scope.configureChannel(1, { compId: focusCompId, metric: 'i', enabled: focusCompId != null });
+    scope.setTrigger({ mode: 'auto', slope: 'off', source: 0, level: 0 });
+    scope.setTimebase(0.25);
+  }
+
+  btnCh1Lock.textContent = scope.channels[0].autoFollow ? 'Auto' : 'Fijo';
+  btnCh1Lock.classList.toggle('active', !scope.channels[0].autoFollow);
+  selTimebase.value = String(scope.secPerDiv);
+  selTrigSlope.value = scope.triggerSlope;
+  selTrigSrc.value = String(scope.triggerSource);
+  inpTrigLvl.value = String(scope.triggerLevel);
+  syncScopeSelectors(true);
+}
