@@ -138,10 +138,10 @@ const proyectos = [
         ruta: 'aethelgard/index.html'
     },
     {
-        categoria: 'simulador',
+        categoria: 'invent-sim',
         titulo: 'Simulador fisicas',
         descripcion: 'Simulador fisicas.',
-        ruta: 'invent/index.html'
+        ruta: 'invent-sim/index.html'
     }
 ];
 
