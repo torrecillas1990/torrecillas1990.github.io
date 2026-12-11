@@ -136,6 +136,12 @@ const proyectos = [
         titulo: 'Juego RPG 3D index',
         descripcion: 'Juego RPG 3D.',
         ruta: 'aethelgard/index.html'
+    },
+    {
+        categoria: 'simulador',
+        titulo: 'Simulador fisicas',
+        descripcion: 'Simulador fisicas.',
+        ruta: 'invent/index.html'
     }
 ];
 

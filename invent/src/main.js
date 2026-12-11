@@ -201,6 +201,12 @@ function renderInspector(sel) {
     const c = world.getComponent(sel.id);
     if (!c) return renderInspector(null);
 
+    // Helper para desplegable de piezas vinculables
+    const bodyOptions = `<option value="">— Ninguna (libre) —</option>` +
+      world.bodies.filter((b) => !b.isStatic)
+        .map((b) => `<option value="${b.id}" ${c.linkedBodyId === b.id ? 'selected' : ''}>${b.name} (#${b.id})</option>`)
+        .join('');
+		
     let specificHtml = '';
     if (c.type === 'battery') {
       specificHtml = `
@@ -292,7 +298,34 @@ function renderInspector(sel) {
         <label class="check-row"><input type="checkbox" id="inp-schmitt" ${c.schmitt ? 'checked' : ''} /><span>Trigger Schmitt (histéresis)</span></label>`;
     } else if (c.type === 'gnd') {
       specificHtml = `<div class="prop-row"><label>Nodo de referencia global: 0.00 V</label></div>`;
-    }
+    } else if (c.type === 'dc_motor') {
+      specificHtml = `
+        <div class="prop-row"><label>Pieza mecánica vinculada</label><select id="inp-link">${bodyOptions}</select></div>
+        <div class="prop-grid-2">
+          <div class="prop-row"><label>Const. Ke/Kt</label><input type="number" id="inp-ke" min="0.1" step="0.1" value="${c.ke}" /></div>
+          <div class="prop-row"><label>R armadura (Ω)</label><input type="number" id="inp-ra" min="0.5" step="0.5" value="${c.rArmature}" /></div>
+        </div>`;
+    } else if (c.type === 'relay') {
+      specificHtml = `
+        <div class="prop-grid-2">
+          <div class="prop-row"><label>R bobina (Ω)</label><input type="number" id="inp-rcoil" min="5" step="10" value="${c.rCoil}" /></div>
+          <div class="prop-row"><label>I disparo (mA)</label><input type="number" id="inp-ipull" min="5" step="5" value="${Math.round(c.pullCurrent * 1000)}" /></div>
+        </div>
+        <label class="check-row"><input type="checkbox" id="inp-nc" ${c.normallyClosed ? 'checked' : ''} /><span>Contacto Normalmente Cerrado (NC)</span></label>`;
+    } else if (c.type === 'solenoid') {
+      specificHtml = `
+        <div class="prop-row"><label>Pistón / pieza vinculada</label><select id="inp-link">${bodyOptions}</select></div>
+        <div class="prop-grid-2">
+          <div class="prop-row"><label>Fuerza Kf (N/A)</label><input type="number" id="inp-kf" min="1" step="2" value="${c.forceConstant}" /></div>
+          <div class="prop-row"><label>R bobina (Ω)</label><input type="number" id="inp-rcoil" min="1" step="2" value="${c.rCoil}" /></div>
+        </div>`;
+    } else if (c.type === 'electromagnet') {
+      specificHtml = `
+        <div class="prop-row"><label>Montar sobre pieza</label><select id="inp-link">${bodyOptions}</select></div>
+        <div class="prop-grid-2">
+          <div class="prop-row"><label>Factor mag. Km</label><input type="number" id="inp-kmag" min="0.2" step="0.3" value="${c.kMag}" /></div>
+          <div class="prop-row"><label>R bobina (Ω)</label><input type="number" id="inp-rcoil" min="1" step="2" value="${c.rCoil}" /></div>
+        </div>`;
 
     inspectorContent.innerHTML = `
       <div class="prop-group">
@@ -361,7 +394,26 @@ function renderInspector(sel) {
       if (selG) selG.onchange = (e) => { c.gateType = e.target.value; };
       document.getElementById('inp-vdd').oninput = (e) => { c.vdd = Math.max(1.8, parseFloat(e.target.value) || 5); };
       document.getElementById('inp-schmitt').onchange = (e) => { c.schmitt = e.target.checked; };
-    }
+    } else if (c.type === 'dc_motor') {
+      document.getElementById('inp-link').onchange = (e) => { c.linkedBodyId = e.target.value ? parseInt(e.target.value, 10) : null; };
+      document.getElementById('inp-ke').oninput = (e) => { c.ke = Math.max(0.1, parseFloat(e.target.value) || 0.8); };
+      document.getElementById('inp-ra').oninput = (e) => { c.rArmature = Math.max(0.2, parseFloat(e.target.value) || 4); };
+    } else if (c.type === 'relay') {
+      document.getElementById('inp-rcoil').oninput = (e) => { c.rCoil = Math.max(5, parseFloat(e.target.value) || 100); };
+      document.getElementById('inp-ipull').oninput = (e) => {
+        c.pullCurrent = Math.max(0.005, (parseFloat(e.target.value) || 30) / 1000);
+        c.dropCurrent = c.pullCurrent * 0.5;
+      };
+      document.getElementById('inp-nc').onchange = (e) => { c.normallyClosed = e.target.checked; };
+    } else if (c.type === 'solenoid') {
+      document.getElementById('inp-link').onchange = (e) => { c.linkedBodyId = e.target.value ? parseInt(e.target.value, 10) : null; };
+      document.getElementById('inp-kf').oninput = (e) => { c.forceConstant = Math.max(1, parseFloat(e.target.value) || 18); };
+      document.getElementById('inp-rcoil').oninput = (e) => { c.rCoil = Math.max(1, parseFloat(e.target.value) || 12); };
+    } else if (c.type === 'electromagnet') {
+      document.getElementById('inp-link').onchange = (e) => { c.linkedBodyId = e.target.value ? parseInt(e.target.value, 10) : null; };
+      document.getElementById('inp-kmag').oninput = (e) => { c.kMag = Math.max(0.2, parseFloat(e.target.value) || 2.5); };
+      document.getElementById('inp-rcoil').oninput = (e) => { c.rCoil = Math.max(1, parseFloat(e.target.value) || 10); };
+	}
 
     document.getElementById('btn-del-sel').onclick = () => { world.removeComponent(c.id); tools.select(null); };
     return;
@@ -389,7 +441,12 @@ function renderInspector(sel) {
         <label class="check-row"><input type="checkbox" id="inp-static" ${b.isStatic ? 'checked' : ''} /><span>Pieza estática</span></label>
         <div class="prop-row"><label>Capa de colisión</label><input type="number" id="inp-layer" min="1" max="5" value="${b.collisionLayer}" /></div>
       </div>
-      ${b.type === 'gear' ? `<div class="prop-group"><div class="prop-row"><label>Dientes (Z)</label><input type="number" id="inp-teeth" min="6" max="60" value="${b.teeth}" /></div></div>` : ''}
+      ${b.type === 'gear' ? `<div class="prop-group"><div class="prop-row"><label>Dientes (Z)</label><input type="number" id="inp-teeth" min="6" max="60" value="${b.teeth}" /></div></div>
+      ${b.materialId === 'neodymium' ? `
+      <div class="prop-group">
+        <div class="prop-row"><label>Fuerza magnética</label><input type="number" id="inp-magstr" step="0.5" value="${b.magnetStrength || 2.5}" /></div>
+        <button id="btn-flip-poles" class="btn">⇄ Invertir polos (N ↔ S)</button>
+      </div>` : ''}
       <div class="prop-group"><div class="telemetry-box" id="live-telemetry"></div></div>
       <button id="btn-del-sel" class="btn btn-danger">Eliminar pieza</button>`;
     document.getElementById('inp-name').oninput = (e) => { b.name = e.target.value; };
@@ -398,6 +455,14 @@ function renderInspector(sel) {
     document.getElementById('inp-layer').onchange = (e) => { b.collisionLayer = parseInt(e.target.value, 10) || 1; };
     const inpTeeth = document.getElementById('inp-teeth');
     if (inpTeeth) inpTeeth.onchange = (e) => { b.teeth = Math.max(6, Math.min(60, parseInt(e.target.value, 10) || 12)); world.recomputeMass(b); renderInspector(sel); };
+	const inpMag = document.getElementById('inp-magstr');
+    if (inpMag) {
+      inpMag.oninput = (e) => { b.magnetStrength = parseFloat(e.target.value) || 0; };
+      document.getElementById('btn-flip-poles').onclick = () => {
+        b.magnetStrength = -(b.magnetStrength || 2.5);
+        renderInspector(sel);
+      };
+    }
     document.getElementById('btn-del-sel').onclick = () => { world.removeBody(b.id); tools.select(null); };
     return;
   }
@@ -442,7 +507,7 @@ function renderInspector(sel) {
 }
 
 function stepSimulation(dt) {
-  engine.step(world, dt);
+  engine.step(world, dt, (w, subDt) => magnetism.applyForces(w, subDt));
   circuitSolver.step(world, dt);
   scope.sample(world);
 }
@@ -468,7 +533,7 @@ function loop(now) {
     }
   }
 
-  renderer.render(world, tools.selection, tools.preview, tools.hoveredPin);
+  renderer.render(world, tools.selection, tools.preview, tools.hoveredPin, magnetism);
   scope.render(world);
 
   const telem = document.getElementById('live-telemetry');
@@ -505,6 +570,25 @@ function loop(now) {
             <div>Salida lógica: <strong>${c.logicOut ? '1 (HIGH)' : '0 (LOW)'}</strong></div>
             <div>${inTxt}</div>
             <div>Vout: ${c.vOut.toFixed(2)}V · Iout: ${(c.current * 1000).toFixed(1)}mA</div>`;
+		} else if (c.type === 'dc_motor') {
+          const rpm = ((c.rotorOmega || 0) * 60) / (Math.PI * 2);
+          telem.innerHTML = `
+            <div>Modo: <strong>${c.region}</strong> · ${rpm.toFixed(1)} RPM</div>
+            <div>ΔV: ${c.voltageDrop.toFixed(2)}V · E (FEM): ${c.backEmf.toFixed(2)}V</div>
+            <div>I: ${(c.current * 1000).toFixed(1)}mA · Par: ${c.emTorque.toFixed(2)} N·m</div>`;
+        } else if (c.type === 'relay') {
+          telem.innerHTML = `
+            <div>Estado: <strong>${c.region}</strong> (${c.normallyClosed ? 'NC' : 'NA'})</div>
+            <div>I bobina: ${(c.current * 1000).toFixed(1)} mA</div>
+            <div>I contacto: ${(c.contactCurrent * 1000).toFixed(1)} mA</div>`;
+        } else if (c.type === 'solenoid') {
+          telem.innerHTML = `
+            <div>Fuerza axial: <strong>${(c.axialForce || 0).toFixed(2)} N</strong></div>
+            <div>I: ${(c.current * 1000).toFixed(1)} mA · ΔV: ${c.voltageDrop.toFixed(2)} V</div>`;
+        } else if (c.type === 'electromagnet') {
+          telem.innerHTML = `
+            <div>Momento m: <strong>${(c.magneticMoment || 0).toFixed(2)} A·m²</strong></div>
+            <div>I: ${(c.current * 1000).toFixed(1)} mA · P: ${(c.power * 1000).toFixed(0)} mW</div>`;
 		} else {
           telem.innerHTML = `
             <div>ΔV: ${c.voltageDrop.toFixed(3)} V (${c.pinVoltages[0].toFixed(2)}V → ${c.pinVoltages[1].toFixed(2)}V)</div>
