@@ -1,4 +1,4 @@
-const CACHE_NAME = 'inventlab-v2-1';
+const CACHE_NAME = 'inventlab-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -13,7 +13,8 @@ const ASSETS = [
   './src/render/Renderer2D.js',
   './src/render/Oscilloscope.js',
   './src/tools/Blueprints.js',
-  './src/tools/ToolManager.js'
+  './src/tools/ToolManager.js',
+  './src/solvers/FluidPBF.js'
 ];
 
 self.addEventListener('install', (event) => {

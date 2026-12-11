@@ -360,7 +360,8 @@ export class CircuitMNA {
           const r2 = nodeRow[pinIndexMap.get(`${c.id}:2`)];
           const r3 = nodeRow[pinIndexMap.get(`${c.id}:3`)];
           const isClosed = c.normallyClosed ? !c.energized : c.energized;
-          stampG(r2, r3, isClosed ? 100 : 1e-8);
+		  stampG(r2, r3, isClosed ? 100 : 1e-8);
+		}
       }
 
       const nextSol = solveLinearSystem(A, z, size);
@@ -436,7 +437,8 @@ export class CircuitMNA {
       const r = nodeRow[idx];
       return r >= 0 ? solution[r] : 0;
     };
-
+	
+	let vIdx = 0;
     for (const c of comps) {
       const pCount = world.getPinCount(c);
       const pv = [];
@@ -637,6 +639,7 @@ export class CircuitMNA {
         c.contactCurrent = isClosed ? vContact * 100 : 0;
         c.power = Math.abs(vd * c.current);
         c.region = c.energized ? 'ACTIVADO' : 'REPOSO';
+	  }
 
       const targetTemp = 25 + Math.min(260, c.power * 55);
       c.temperature += (targetTemp - c.temperature) * Math.min(1, dt * 1.6);

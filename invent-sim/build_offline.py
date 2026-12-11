@@ -11,6 +11,7 @@ JS_FILES = [
     "src/solvers/PhysicsEngine.js",
     "src/solvers/CircuitMNA.js",
     "src/solvers/Magnetism.js",
+    "src/solvers/FluidPBF.js",
     "src/render/Camera.js",
     "src/render/Renderer2D.js",
     "src/render/Oscilloscope.js",

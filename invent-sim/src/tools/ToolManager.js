@@ -31,7 +31,10 @@ export class ToolManager {
     this.dragOffset = null;
     this.linkStart = null;
     this.wireStartPin = null;
-
+	
+	this.defaultFluid = 'water';
+    this.lastBrushTime = 0;
+	
     this.bindEvents();
   }
 
@@ -87,6 +90,8 @@ export class ToolManager {
       if (wire) { this.world.removeWire(wire.id); this.select(null); return; }
       const joint = this.world.hitTestJoint(rawWorld.x, rawWorld.y);
       if (joint) { this.world.removeJoint(joint.id); this.select(null); return; }
+	  const em = this.world.hitTestEmitter(rawWorld.x, rawWorld.y);
+	  if (em) { this.world.removeEmitter(em.id); this.select(null); return; }
       const body = this.world.hitTestBody(rawWorld.x, rawWorld.y);
       if (body) { this.world.removeBody(body.id); this.select(null); }
       return;
@@ -107,6 +112,21 @@ export class ToolManager {
         linkedBodyId
       });
       this.select({ kind: 'component', id: comp.id });
+      return;
+    }
+	
+    if (this.activeTool === 'emitter') {
+      const em = this.world.addEmitter({
+        x: snapped.x, y: snapped.y,
+        angle: Math.PI / 2,
+        fluidType: this.defaultFluid
+      });
+      this.select({ kind: 'emitter', id: em.id });
+      return;
+    }
+
+    if (this.activeTool === 'fluid_brush') {
+      this.paintFluid(rawWorld.x, rawWorld.y);
       return;
     }
 
@@ -135,6 +155,12 @@ export class ToolManager {
       const joint = this.world.hitTestJoint(rawWorld.x, rawWorld.y);
       if (joint) {
         this.select({ kind: 'joint', id: joint.id });
+        return;
+      }
+	  const em = this.world.hitTestEmitter(rawWorld.x, rawWorld.y);
+      if (em) {
+        this.select({ kind: 'emitter', id: em.id });
+        this.dragOffset = { x: em.x - rawWorld.x, y: em.y - rawWorld.y };
         return;
       }
       const body = this.world.hitTestBody(rawWorld.x, rawWorld.y);
@@ -222,7 +248,12 @@ export class ToolManager {
       const targetY = this.hoveredPin ? this.hoveredPin.y : rawWorld.y;
       this.preview = { type: 'line', x1: this.wireStartPin.x, y1: this.wireStartPin.y, x2: targetX, y2: targetY };
       return;
-    }
+    }	
+		
+	if (this.activeTool === 'fluid_brush') {
+      this.paintFluid(rawWorld.x, rawWorld.y);
+      return;
+	}
 
     if (this.activeTool === 'select') {
       if (this.engine.dragTarget) {
@@ -241,7 +272,13 @@ export class ToolManager {
           b.y = this.camera.snap(rawWorld.y + this.dragOffset.y);
           b.vx = 0; b.vy = 0; b.w = 0;
         }
-      }
+      } else if (this.selection?.kind === 'emitter' && this.dragOffset && this.didDrag) {
+        const em = this.world.getEmitter(this.selection.id);
+        if (em) {
+          em.x = this.camera.snap(rawWorld.x + this.dragOffset.x);
+          em.y = this.camera.snap(rawWorld.y + this.dragOffset.y);
+        }
+	  }
       return;
     }
 
@@ -263,6 +300,9 @@ export class ToolManager {
       const rawR = Math.max(0.18, Math.hypot(curr.x - this.startWorld.x, curr.y - this.startWorld.y));
       const teeth = Math.max(8, Math.round((2 * rawR) / this.gearModule));
       this.preview = { type: 'gear', x: this.startWorld.x, y: this.startWorld.y, teeth, module: this.gearModule };
+    } else if (this.activeTool === 'turbine') {
+      const radius = Math.max(0.25, Math.hypot(curr.x - this.startWorld.x, curr.y - this.startWorld.y));
+      this.preview = { type: 'turbine', x: this.startWorld.x, y: this.startWorld.y, radius, bladeCount: 8 };
     } else if ((this.activeTool === 'rod' || this.activeTool === 'spring') && this.linkStart) {
       this.preview = { type: 'line', x1: this.linkStart.worldX, y1: this.linkStart.worldY, x2: rawWorld.x, y2: rawWorld.y };
     }
@@ -312,7 +352,7 @@ export class ToolManager {
 
     // Finalizar creación de cuerpos y uniones mecánicas
     if (this.preview) {
-      if (this.preview.type === 'box' || this.preview.type === 'circle' || this.preview.type === 'gear') {
+      if (this.preview.type === 'box' || this.preview.type === 'circle' || this.preview.type === 'gear' || this.preview.type === 'turbine') {
         const { isMagnet, ...shapeProps } = this.preview;
         const isMag = Boolean(isMagnet);
 
@@ -355,4 +395,16 @@ export class ToolManager {
     this.selection = sel;
     this.callbacks.onSelectionChange(sel);
   }
+
+paintFluid(wx, wy) {
+  const now = performance.now();
+  if (now - this.lastBrushTime < 28) return;
+  this.lastBrushTime = now;
+  for (let k = 0; k < 3; k++) {
+    if (this.world.particles.length >= 650) this.world.particles.shift();
+    const ox = (Math.random() - 0.5) * 0.14;
+    const oy = (Math.random() - 0.5) * 0.14;
+    this.world.addParticle(wx + ox, wy + oy, this.defaultFluid, 0, 0.2, 0);
+  }
+}
 }

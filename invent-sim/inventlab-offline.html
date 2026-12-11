@@ -371,7 +371,7 @@ input[type="number"], input[type="text"] {
     <div class="brand">
       <span class="brand-dot"></span>
       <strong>InventLab</strong>
-      <span class="badge">Fase 3 · Electromecánica + Campo B</span>
+      <span class="badge">Fase 4 · Multifísica + Fluidos PBF</span>
     </div>
 
     <div class="sim-controls">
@@ -404,6 +404,8 @@ input[type="number"], input[type="text"] {
         <option value="ac_rectifier">⚡ Demo: Rectificador AC + Filtro</option>
         <option value="led_circuit">⚡ Demo: LED + Fusible</option>
         <option value="crank_gears">⚙ Demo: Engranajes + Pistón</option>
+		<option value="hydro_turbine">💧⚡ Demo: Turbina Hidroeléctrica + LED</option>
+		<option value="buoyancy_tank">💧 Demo: Flotabilidad Agua + Aceite</option>
         <option value="empty">Escena vacía</option>
       </select>
       <button id="btn-export" class="btn" title="Exportar JSON">Exportar</button>
@@ -459,6 +461,18 @@ input[type="number"], input[type="text"] {
         <button class="tool-btn" data-tool="rod" title="Biela rígida (R)">╱ Biela</button>
         <button class="tool-btn" data-tool="spring" title="Muelle (S)">🌀 Muelle</button>
       </div>
+	  
+	  <div class="tool-group">
+        <span class="group-label">Fluidos (PBF)</span>
+        <button class="tool-btn" data-tool="turbine" title="Turbina de palas paramétrica">🎡 Turbina</button>
+        <button class="tool-btn" data-tool="emitter" title="Emisor continuo de fluido">🚿 Emisor</button>
+        <button class="tool-btn" data-tool="fluid_brush" title="Pintar agua o aceite directamente">💧 Pincel Fluido</button>
+        <select id="select-default-fluid">
+          <option value="water">Agua (ρ=1.00)</option>
+          <option value="oil">Aceite (ρ=0.78)</option>
+        </select>
+        <button id="btn-clear-fluids" class="btn btn-danger">🧹 Vaciar fluido</button>
+	  </div>
 
       <div class="tool-group">
         <span class="group-label">Material sólido</span>
@@ -674,6 +688,8 @@ class World {
     this.gravityEnabled = true;
     this.nextId = 1;
     this.time = 0;
+	this.particles = [];
+    this.emitters = [];
   }
 
   clear() {
@@ -684,6 +700,8 @@ class World {
     this.wires = [];
     this.nextId = 1;
     this.time = 0;
+	this.particles = [];
+    this.emitters = [];
   }
 
   // --- MECÁNICA ---
@@ -709,6 +727,9 @@ class World {
       radius: spec.radius ?? 0.4,
       teeth: spec.teeth ?? 16,
       module: spec.module ?? 0.06,
+	  hubRadius: spec.hubRadius ?? Math.max(0.1, (spec.radius ?? 0.55) * 0.25),
+      bladeCount: spec.bladeCount ?? 8,
+      bladeThickness: spec.bladeThickness ?? 0.045,
       materialId: spec.materialId || 'steel',
       isStatic: Boolean(spec.isStatic),
       collisionLayer: spec.collisionLayer ?? 1,
@@ -750,6 +771,17 @@ class World {
       area = Math.max(0.01, body.width * body.height);
       body.mass = area * mat.density;
       body.inertia = (body.mass * (body.width ** 2 + body.height ** 2)) / 12;
+    } else if (body.type === 'turbine') {
+      const hubR = body.hubRadius || body.radius * 0.25;
+      const bladeLen = Math.max(0.08, body.radius - hubR);
+      const bladeArea = bladeLen * (body.bladeThickness || 0.045);
+      const hubMass = Math.PI * hubR * hubR * mat.density;
+      const oneBladeMass = bladeArea * mat.density;
+      const rMid = hubR + bladeLen * 0.5;
+      body.mass = Math.max(0.02, hubMass + body.bladeCount * oneBladeMass);
+      const iHub = 0.5 * hubMass * hubR * hubR;
+      const iBlades = body.bladeCount * oneBladeMass * ((bladeLen * bladeLen) / 12 + rMid * rMid);
+      body.inertia = Math.max(0.002, iHub + iBlades);
     } else {
       area = Math.max(0.01, Math.PI * body.radius * body.radius);
       body.mass = area * mat.density;
@@ -1076,7 +1108,8 @@ class World {
         teeth: b.teeth, module: b.module,
         materialId: b.materialId, isStatic: b.isStatic,
         collisionLayer: b.collisionLayer, frictionOverride: b.frictionOverride, 
-		magnetStrength: b.magnetStrength
+		magnetStrength: b.magnetStrength, 
+		hubRadius: b.hubRadius, bladeCount: b.bladeCount, bladeThickness: b.bladeThickness
       })),
       joints: this.joints.map((j) => ({
         id: j.id, type: j.type,
@@ -1105,7 +1138,15 @@ class World {
       wires: this.wires.map((w) => ({
         id: w.id, fromCompId: w.fromCompId, fromPin: w.fromPin,
         toCompId: w.toCompId, toPin: w.toPin, resistance: w.resistance
-      }))
+      })),
+	  emitters: this.emitters.map((e) => ({
+        id: e.id, name: e.name, x: e.x, y: e.y, angle: e.angle,
+        fluidType: e.fluidType, speed: e.speed, rate: e.rate,
+        enabled: e.enabled, particleLife: e.particleLife
+      })),
+      particles: this.particles.map((p) => [
+        +p.x.toFixed(3), +p.y.toFixed(3), p.type === 'oil' ? 1 : 0, p.maxLife
+      ])
     };
   }
 
@@ -1117,6 +1158,62 @@ class World {
     (data.joints || []).forEach((j) => this.addJoint(j));
     (data.components || []).forEach((c) => this.addComponent(c));
     (data.wires || []).forEach((w) => this.addWire(w));
+	(data.emitters || []).forEach((e) => this.addEmitter(e));
+	(data.particles || []).forEach((p) => this.addParticle(p[0], p[1], p[2] ? 'oil' : 'water', 0, 0, p[3] || 0));
+  }
+
+// --- FLUIDOS Y EMISORES (Fase 4) ---
+  addEmitter(spec) {
+    const id = spec.id ?? this.nextId++;
+    if (id >= this.nextId) this.nextId = id + 1;
+
+    const emitter = {
+      id,
+      name: spec.name || `Emisor ${id}`,
+      x: spec.x ?? 0,
+      y: spec.y ?? -0.8,
+      angle: spec.angle ?? Math.PI / 2,
+      fluidType: spec.fluidType || 'water',
+      speed: spec.speed ?? 3.4,
+      rate: spec.rate ?? 48,
+      enabled: spec.enabled ?? true,
+      particleLife: spec.particleLife ?? 7.5,
+      accum: 0
+    };
+    this.emitters.push(emitter);
+    return emitter;
+  }
+
+  getEmitter(id) {
+    return id == null ? null : this.emitters.find((e) => e.id === id) || null;
+  }
+
+  removeEmitter(id) {
+    this.emitters = this.emitters.filter((e) => e.id !== id);
+  }
+
+  hitTestEmitter(wx, wy, tolerance = 0.16) {
+    for (let i = this.emitters.length - 1; i >= 0; i--) {
+      const e = this.emitters[i];
+      if (Math.hypot(wx - e.x, wy - e.y) <= tolerance) return e;
+    }
+    return null;
+  }
+
+  addParticle(x, y, fluidType = 'water', vx = 0, vy = 0, maxLife = 0) {
+    const isOil = fluidType === 'oil';
+    this.particles.push({
+      x, y, px: x, py: y, vx, vy,
+      type: isOil ? 'oil' : 'water',
+      density: isOil ? 0.78 : 1.0,
+      viscosity: isOil ? 0.22 : 0.035,
+      life: 0,
+      maxLife
+    });
+  }
+
+  clearFluids() {
+    this.particles = [];
   }
 }
 
@@ -2141,7 +2238,8 @@ class CircuitMNA {
           const r2 = nodeRow[pinIndexMap.get(`${c.id}:2`)];
           const r3 = nodeRow[pinIndexMap.get(`${c.id}:3`)];
           const isClosed = c.normallyClosed ? !c.energized : c.energized;
-          stampG(r2, r3, isClosed ? 100 : 1e-8);
+		  stampG(r2, r3, isClosed ? 100 : 1e-8);
+		}
       }
 
       const nextSol = solveLinearSystem(A, z, size);
@@ -2217,7 +2315,8 @@ class CircuitMNA {
       const r = nodeRow[idx];
       return r >= 0 ? solution[r] : 0;
     };
-
+	
+	let vIdx = 0;
     for (const c of comps) {
       const pCount = world.getPinCount(c);
       const pv = [];
@@ -2418,6 +2517,7 @@ class CircuitMNA {
         c.contactCurrent = isClosed ? vContact * 100 : 0;
         c.power = Math.abs(vd * c.current);
         c.region = c.energized ? 'ACTIVADO' : 'REPOSO';
+	  }
 
       const targetTemp = 25 + Math.min(260, c.power * 55);
       c.temperature += (targetTemp - c.temperature) * Math.min(1, dt * 1.6);
@@ -2844,6 +2944,476 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+// ===== src/solvers/FluidPBF.js =====
+// Solver de fluidos por partículas (Position Based Fluids — PBF 2D)
+// con Spatial Hash Grid sin asignaciones por frame, estratificación agua/aceite
+// y acoplamiento bidireccional con sólidos rígidos y turbinas.
+const FLUID_TYPES = {
+  water: {
+    id: 'water',
+    name: 'Agua',
+    density: 1.0,
+    viscosity: 0.035,
+    color: '#38bdf8',
+    halo: 'rgba(56, 189, 248, 0.34)',
+    highlight: '#e0f2fe'
+  },
+  oil: {
+    id: 'oil',
+    name: 'Aceite',
+    density: 0.78,
+    viscosity: 0.22,
+    color: '#d97706',
+    halo: 'rgba(217, 119, 6, 0.38)',
+    highlight: '#fde68a'
+  }
+};
+function getFluidType(id) {
+  return FLUID_TYPES[id] || FLUID_TYPES.water;
+}
+
+const PBF_H = 0.14;                                   // Radio de suavizado (m)
+const PBF_H2 = PBF_H * PBF_H;
+const PBF_R = 0.032;                                  // Radio físico de partícula (m)
+const PBF_AREA = (PBF_R * 2) * (PBF_R * 2);           // Área efectiva por partícula
+const PBF_N0 = 260.0;                                 // Densidad numérica objetivo (m^-2)
+const PBF_EPS = 45.0;                                 // Relajación de estabilidad
+const PBF_POLY6 = 4 / (Math.PI * Math.pow(PBF_H, 8));
+const PBF_SPIKY_GRAD = -30 / (Math.PI * Math.pow(PBF_H, 5));
+const PBF_MAX_PARTICLES = 650;
+const PBF_HASH_SIZE = 2048;
+class FluidPBF {
+  constructor() {
+    this.substeps = 2;
+    this.iterations = 3;
+    this.maxParticles = PBF_MAX_PARTICLES;
+
+    // Buffers reutilizables (evitan garbage collection a 60 FPS)
+    this.head = new Int32Array(PBF_HASH_SIZE);
+    this.next = new Int32Array(PBF_MAX_PARTICLES);
+    this.lambda = new Float32Array(PBF_MAX_PARTICLES);
+    this.dpX = new Float32Array(PBF_MAX_PARTICLES);
+    this.dpY = new Float32Array(PBF_MAX_PARTICLES);
+    this.dvX = new Float32Array(PBF_MAX_PARTICLES);
+    this.dvY = new Float32Array(PBF_MAX_PARTICLES);
+    this.neighbors = new Int32Array(64);
+  }
+
+  step(world, dt) {
+    // 1. Emisión continua desde emisores activos
+    this.updateEmitters(world, dt);
+
+    const particles = world.particles;
+    if (particles.length === 0) return;
+
+    const subDt = dt / this.substeps;
+
+    for (let s = 0; s < this.substeps; s++) {
+      const n = particles.length;
+
+      // 2. Gravedad, envejecimiento y predicción de posiciones
+      const gx = world.gravityEnabled ? world.gravity.x : 0;
+      const gy = world.gravityEnabled ? world.gravity.y : 0;
+
+      for (let i = 0; i < n; i++) {
+        const p = particles[i];
+        p.life += subDt;
+        p.px = p.x;
+        p.py = p.y;
+        p.vx += gx * subDt;
+        p.vy += gy * subDt;
+        p.x += p.vx * subDt;
+        p.y += p.vy * subDt;
+      }
+
+      // 3. Reconstruir Spatial Hash Grid
+      this.buildGrid(particles, n);
+
+      // 4. Iteraciones PBF (incompresibilidad + colisión bidireccional con sólidos)
+      for (let it = 0; it < this.iterations; it++) {
+        this.computeLambdas(particles, n);
+        this.computePositionDeltas(particles, n);
+
+        for (let i = 0; i < n; i++) {
+          const p = particles[i];
+          p.x += this.dpX[i];
+          p.y += this.dpY[i];
+        }
+
+        this.resolveSolidCollisions(world, particles, n, subDt);
+      }
+
+      // 5. Actualizar velocidades a partir del desplazamiento real
+      const invDt = 1 / subDt;
+      for (let i = 0; i < n; i++) {
+        const p = particles[i];
+        let vx = (p.x - p.px) * invDt;
+        let vy = (p.y - p.py) * invDt;
+        // Límite de seguridad numérica
+        const spd = Math.hypot(vx, vy);
+        if (spd > 14) {
+          const k = 14 / spd;
+          vx *= k;
+          vy *= k;
+        }
+        p.vx = vx;
+        p.vy = vy;
+      }
+
+      // 6. Viscosidad XSPH (diferencia agua ligera vs aceite denso)
+      this.applyViscosity(particles, n);
+    }
+
+    // 7. Eliminar partículas expiradas o fuera de límites del mundo
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      if ((p.maxLife > 0 && p.life > p.maxLife) || p.y > 5.0 || Math.abs(p.x) > 12.0) {
+        particles.splice(i, 1);
+      }
+    }
+  }
+
+  updateEmitters(world, dt) {
+    for (const em of world.emitters) {
+      if (!em.enabled) continue;
+      em.accum = (em.accum || 0) + dt * Math.max(1, em.rate || 40);
+
+      const ux = Math.cos(em.angle);
+      const uy = Math.sin(em.angle);
+      const px = -uy;
+      const py = ux;
+
+      while (em.accum >= 1) {
+        em.accum -= 1;
+        // Si alcanzamos el tope, reciclar la partícula más antigua
+        if (world.particles.length >= this.maxParticles) {
+          world.particles.shift();
+        }
+        const jitter = (Math.random() - 0.5) * 0.055;
+        const speedJit = (em.speed || 3.2) * (0.94 + Math.random() * 0.12);
+        world.addParticle(
+          em.x + ux * 0.14 + px * jitter,
+          em.y + uy * 0.14 + py * jitter,
+          em.fluidType || 'water',
+          ux * speedJit,
+          uy * speedJit,
+          em.particleLife ?? 7.5
+        );
+      }
+    }
+  }
+
+  hashCell(cx, cy) {
+    return ((cx * 73856093) ^ (cy * 19349663)) & (PBF_HASH_SIZE - 1);
+  }
+
+  buildGrid(particles, n) {
+    this.head.fill(-1);
+    const invH = 1 / PBF_H;
+    for (let i = 0; i < n; i++) {
+      const p = particles[i];
+      const cx = Math.floor(p.x * invH);
+      const cy = Math.floor(p.y * invH);
+      const h = this.hashCell(cx, cy);
+      this.next[i] = this.head[h];
+      this.head[h] = i;
+    }
+  }
+
+  queryNeighbors(particles, idx) {
+    const p = particles[idx];
+    const invH = 1 / PBF_H;
+    const cx0 = Math.floor(p.x * invH);
+    const cy0 = Math.floor(p.y * invH);
+    let count = 0;
+
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        let j = this.head[this.hashCell(cx0 + dx, cy0 + dy)];
+        while (j !== -1) {
+          if (j !== idx) {
+            const q = particles[j];
+            const rx = p.x - q.x;
+            const ry = p.y - q.y;
+            if (rx * rx + ry * ry < PBF_H2 && count < this.neighbors.length) {
+              this.neighbors[count++] = j;
+            }
+          }
+          j = this.next[j];
+        }
+      }
+    }
+    return count;
+  }
+
+  computeLambdas(particles, n) {
+    const wSelf = PBF_POLY6 * Math.pow(PBF_H2, 3);
+
+    for (let i = 0; i < n; i++) {
+      const pi = particles[i];
+      const rho0i = pi.density * PBF_N0;
+      const invRho0i = 1 / rho0i;
+      const count = this.queryNeighbors(particles, i);
+
+      let rho = pi.density * wSelf;
+      let gradIx = 0;
+      let gradIy = 0;
+      let sumGrad2 = 0;
+
+      for (let k = 0; k < count; k++) {
+        const j = this.neighbors[k];
+        const pj = particles[j];
+        const rx = pi.x - pj.x;
+        const ry = pi.y - pj.y;
+        const r2 = rx * rx + ry * ry;
+        const diff = PBF_H2 - r2;
+        rho += pj.density * PBF_POLY6 * diff * diff * diff;
+
+        const r = Math.sqrt(r2);
+        if (r > 1e-5) {
+          const factor = (PBF_SPIKY_GRAD * (PBF_H - r) * (PBF_H - r) / r) * pj.density * invRho0i;
+          const gx = rx * factor;
+          const gy = ry * factor;
+          gradIx += gx;
+          gradIy += gy;
+          // Ponderado por masa inversa relativa (1 / density) para flotabilidad entre fluidos
+          sumGrad2 += (gx * gx + gy * gy) / pj.density;
+        }
+      }
+
+      const C = rho * invRho0i - 1;
+      if (C <= 0) {
+        this.lambda[i] = 0;
+      } else {
+        sumGrad2 += (gradIx * gradIx + gradIy * gradIy) / pi.density;
+        this.lambda[i] = -C / (sumGrad2 + PBF_EPS);
+      }
+    }
+  }
+
+  computePositionDeltas(particles, n) {
+    for (let i = 0; i < n; i++) {
+      const pi = particles[i];
+      const li = this.lambda[i];
+      const invRho0i = 1 / (pi.density * PBF_N0);
+      const wi = 1 / pi.density;
+      const count = this.queryNeighbors(particles, i);
+
+      let dx = 0;
+      let dy = 0;
+
+      for (let k = 0; k < count; k++) {
+        const j = this.neighbors[k];
+        const pj = particles[j];
+        const rx = pi.x - pj.x;
+        const ry = pi.y - pj.y;
+        const r = Math.hypot(rx, ry);
+        if (r < 1e-5) continue;
+
+        const invRho0j = 1 / (pj.density * PBF_N0);
+        const symTerm = li * invRho0i * pj.density + this.lambda[j] * invRho0j * pi.density;
+        const gradScale = (PBF_SPIKY_GRAD * (PBF_H - r) * (PBF_H - r)) / r;
+
+        dx += wi * symTerm * gradScale * rx;
+        dy += wi * symTerm * gradScale * ry;
+      }
+
+      // Límite de desplazamiento por iteración
+      const mag = Math.hypot(dx, dy);
+      if (mag > 0.032) {
+        const scale = 0.032 / mag;
+        dx *= scale;
+        dy *= scale;
+      }
+      this.dpX[i] = dx;
+      this.dpY[i] = dy;
+    }
+  }
+
+  applyViscosity(particles, n) {
+    for (let i = 0; i < n; i++) {
+      const pi = particles[i];
+      const count = this.queryNeighbors(particles, i);
+      let vxSum = 0;
+      let vySum = 0;
+
+      for (let k = 0; k < count; k++) {
+        const pj = particles[this.neighbors[k]];
+        const rx = pi.x - pj.x;
+        const ry = pi.y - pj.y;
+        const diff = PBF_H2 - (rx * rx + ry * ry);
+        const w = (PBF_POLY6 * diff * diff * diff) / PBF_N0;
+        vxSum += (pj.vx - pi.vx) * w;
+        vySum += (pj.vy - pi.vy) * w;
+      }
+
+      const c = Math.min(0.45, pi.viscosity);
+      this.dvX[i] = vxSum * c;
+      this.dvY[i] = vySum * c;
+    }
+
+    for (let i = 0; i < n; i++) {
+      particles[i].vx += this.dvX[i];
+      particles[i].vy += this.dvY[i];
+    }
+  }
+
+  // Acoplamiento bidireccional fluido <-> piezas (box, circle, gear, turbine)
+  resolveSolidCollisions(world, particles, n, subDt) {
+    const bodies = world.bodies;
+    if (bodies.length === 0) return;
+
+    for (let bIdx = 0; bIdx < bodies.length; bIdx++) {
+      const b = bodies[bIdx];
+      const boundR = b.type === 'box'
+        ? Math.hypot(b.width * 0.5, b.height * 0.5) + PBF_R
+        : (b.type === 'gear' ? b.radius + b.module : b.radius) + PBF_R;
+
+      const cosA = Math.cos(b.angle);
+      const sinA = Math.sin(b.angle);
+
+      for (let i = 0; i < n; i++) {
+        const p = particles[i];
+        const dx = p.x - b.x;
+        const dy = p.y - b.y;
+        if (dx * dx + dy * dy > boundR * boundR) continue;
+
+        let hit = null;
+        if (b.type === 'box') {
+          hit = collideParticleLocalBox(dx * cosA + dy * sinA, -dx * sinA + dy * cosA, b.width * 0.5, b.height * 0.5, cosA, sinA);
+        } else if (b.type === 'turbine') {
+          hit = collideParticleTurbine(dx * cosA + dy * sinA, -dx * sinA + dy * cosA, b, cosA, sinA);
+        } else {
+          // circle o gear
+          const rad = b.radius + PBF_R;
+          const dist = Math.hypot(dx, dy);
+          if (dist < rad) {
+            const nx = dist > 1e-5 ? dx / dist : 1;
+            const ny = dist > 1e-5 ? dy / dist : 0;
+            hit = { nx, ny, pen: rad - dist };
+          }
+        }
+
+        if (!hit || hit.pen <= 0) continue;
+
+        // Proyectar la partícula fuera del sólido
+        p.x += hit.nx * hit.pen;
+        p.y += hit.ny * hit.pen;
+
+        if (!b.isStatic) {
+          // Transferencia de impulso exacta (conservación de momento + flotabilidad)
+          const pMass = p.density * PBF_AREA;
+          const wPart = 1 / pMass;
+          const cx = p.x - hit.nx * PBF_R;
+          const cy = p.y - hit.ny * PBF_R;
+          const rx = cx - b.x;
+          const ry = cy - b.y;
+          const rCrossN = rx * hit.ny - ry * hit.nx;
+          const wBody = b.invMass + rCrossN * rCrossN * b.invInertia;
+
+          const impulse = (hit.pen / subDt) / (wPart + wBody);
+          b.vx -= impulse * hit.nx * b.invMass;
+          b.vy -= impulse * hit.ny * b.invMass;
+          b.w  -= impulse * rCrossN * b.invInertia;
+
+          // Amortiguación viscosa suave en la interfaz sólido-fluido
+          const vSurfX = b.vx - b.w * ry;
+          const vSurfY = b.vy + b.w * rx;
+          const relVx = p.vx - vSurfX;
+          const relVy = p.vy - vSurfY;
+          const dragK = Math.min(0.12, p.viscosity * 0.45);
+          const jx = (relVx * dragK) / (wPart + wBody);
+          const jy = (relVy * dragK) / (wPart + wBody);
+          b.vx += jx * b.invMass;
+          b.vy += jy * b.invMass;
+          b.w  += (rx * jy - ry * jx) * b.invInertia;
+        }
+      }
+    }
+  }
+}
+
+function collideParticleLocalBox(lx, ly, hw, hh, cosA, sinA) {
+  const cx = Math.max(-hw, Math.min(hw, lx));
+  const cy = Math.max(-hh, Math.min(hh, ly));
+  const dx = lx - cx;
+  const dy = ly - cy;
+  const d2 = dx * dx + dy * dy;
+  if (d2 >= PBF_R * PBF_R) return null;
+
+  let lnx, lny, pen;
+  if (d2 < 1e-9) {
+    const px = hw - Math.abs(lx);
+    const py = hh - Math.abs(ly);
+    if (px < py) {
+      lnx = lx >= 0 ? 1 : -1;
+      lny = 0;
+      pen = px + PBF_R;
+    } else {
+      lnx = 0;
+      lny = ly >= 0 ? 1 : -1;
+      pen = py + PBF_R;
+    }
+  } else {
+    const d = Math.sqrt(d2);
+    lnx = dx / d;
+    lny = dy / d;
+    pen = PBF_R - d;
+  }
+
+  return {
+    nx: lnx * cosA - lny * sinA,
+    ny: lnx * sinA + lny * cosA,
+    pen
+  };
+}
+
+function collideParticleTurbine(lx, ly, b, cosA, sinA) {
+  let best = null;
+
+  // 1. Cubo central
+  const hubLim = (b.hubRadius || 0.14) + PBF_R;
+  const distC = Math.hypot(lx, ly);
+  if (distC < hubLim) {
+    const lnx = distC > 1e-5 ? lx / distC : 1;
+    const lny = distC > 1e-5 ? ly / distC : 0;
+    best = {
+      nx: lnx * cosA - lny * sinA,
+      ny: lnx * sinA + lny * cosA,
+      pen: hubLim - distC
+    };
+  }
+
+  // 2. Palas radiales (cada pala es un rectángulo orientado de hubRadius a radius)
+  const count = b.bladeCount || 8;
+  const hubR = b.hubRadius || 0.14;
+  const bladeLen = Math.max(0.08, b.radius - hubR);
+  const bladeMid = hubR + bladeLen * 0.5;
+  const hw = bladeLen * 0.5;
+  const hh = (b.bladeThickness || 0.045) * 0.5;
+  const step = (Math.PI * 2) / count;
+
+  for (let k = 0; k < count; k++) {
+    const a = k * step;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    // Coordenadas en el marco local de la pala k
+    const bx = lx * ca + ly * sa - bladeMid;
+    const by = -lx * sa + ly * ca;
+
+    const hitLocal = collideParticleLocalBox(bx, by, hw, hh, ca, sa);
+    if (hitLocal && (!best || hitLocal.pen > best.pen)) {
+      best = {
+        nx: hitLocal.nx * cosA - hitLocal.ny * sinA,
+        ny: hitLocal.nx * sinA + hitLocal.ny * cosA,
+        pen: hitLocal.pen
+      };
+    }
+  }
+
+  return best;
+}
+
 // ===== src/render/Camera.js =====
 class Camera {
   constructor() {
@@ -2899,6 +3469,7 @@ class Renderer2D {
     this.camera = camera;
     this.showVectors = false;
     this.flowPhase = 0;
+	this.showMagField = true;
   }
 
   render(world, selection, toolPreview, hoveredPin = null, magnetism = null) {
@@ -2924,11 +3495,17 @@ class Renderer2D {
     if (this.showMagField && magnetism) {
       this.drawMagneticField(ctx, world, magnetism);
     }
+	
+	// 0.5 Partículas de fluido (agua y aceite)
+    if (world.particles.length > 0) {
+      this.drawFluids(ctx, world.particles);
+    }
 
     // 1. Cuerpos mecánicos
 	for (const body of world.bodies) {
       this.drawBody(ctx, body, selection?.kind === 'body' && selection.id === body.id);
     }
+	
 	// 2. Puntos de engrane
     for (const m of world.gearMeshes) {
       ctx.beginPath();
@@ -2936,16 +3513,25 @@ class Renderer2D {
       ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
       ctx.fill();
     }
+	
 	// 3. Uniones mecánicas
     for (const joint of world.joints) {
       this.drawJoint(ctx, world, joint, selection?.kind === 'joint' && selection.id === joint.id);
     }
+	
 	// 3.5 Líneas de acoplamiento mecánico (Motor DC / Solenoide -> pieza vinculada)
 	this.drawMechanicalLinks(ctx, world);
+	
+	// 3.8 Emisores de fluido
+    for (const em of world.emitters) {
+      this.drawEmitter(ctx, em, selection?.kind === 'emitter' && selection.id === em.id);
+    }
+	
 	// 4. Cables eléctricos
     for (const wire of world.wires) {
       this.drawWire(ctx, world, wire, selection?.kind === 'wire' && selection.id === wire.id);
     }
+	
 	// 5. Componentes eléctricos
     for (const comp of world.components) {
       this.drawComponent(ctx, comp, selection?.kind === 'component' && selection.id === comp.id, hoveredPin);
@@ -3715,6 +4301,52 @@ class Renderer2D {
       ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.strokeStyle = mat.stroke; ctx.lineWidth = lw; ctx.stroke();
       ctx.beginPath(); ctx.moveTo(hubR, 0); ctx.lineTo(b.radius * 0.82, 0);
       ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.stroke();
+    } else if (b.type === 'turbine') {
+      const hubR = b.hubRadius || b.radius * 0.25;
+      const count = b.bladeCount || 8;
+      const thick = b.bladeThickness || 0.045;
+      const bladeLen = Math.max(0.08, b.radius - hubR);
+      const step = (Math.PI * 2) / count;
+
+      // Palas radiales
+      for (let i = 0; i < count; i++) {
+        ctx.save();
+        ctx.rotate(i * step);
+        ctx.fillStyle = mat.color;
+        ctx.strokeStyle = isSelected ? '#38bdf8' : mat.stroke;
+        ctx.lineWidth = isSelected ? lw * 1.8 : lw;
+        ctx.beginPath();
+        ctx.roundRect(hubR * 0.85, -thick * 0.5, bladeLen + hubR * 0.15, thick, thick * 0.25);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Aro de referencia sutil
+      ctx.beginPath();
+      ctx.setLineDash([0.05, 0.05]);
+      ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = lw * 0.7;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Cubo central
+      ctx.beginPath();
+      ctx.arc(0, 0, hubR, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      ctx.strokeStyle = isSelected ? '#38bdf8' : mat.stroke;
+      ctx.lineWidth = lw * 1.3;
+      ctx.stroke();
+
+      // Marca de giro
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(hubR * 0.85, 0);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = lw * 1.2;
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -3818,6 +4450,18 @@ class Renderer2D {
       ctx.beginPath(); ctx.arc(preview.x, preview.y, preview.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (preview.type === 'gear') {
       ctx.translate(preview.x, preview.y); this.traceGearPath(ctx, preview.teeth, preview.module); ctx.fill(); ctx.stroke();
+    } else if (preview.type === 'turbine') {
+      ctx.beginPath();
+      ctx.arc(preview.x, preview.y, preview.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(preview.x, preview.y);
+        ctx.lineTo(preview.x + Math.cos(a) * preview.radius, preview.y + Math.sin(a) * preview.radius);
+        ctx.stroke();
+	  }
     } else if (preview.type === 'line') {
       ctx.beginPath(); ctx.moveTo(preview.x1, preview.y1); ctx.lineTo(preview.x2, preview.y2); ctx.stroke();
     }
@@ -3923,7 +4567,93 @@ class Renderer2D {
     }
     ctx.restore();
   }
-} // <-- fin de class Renderer2D
+  
+  // Renderizado por lotes (2 llamadas de relleno por tipo de fluido -> 60 FPS fluidos)
+  drawFluids(ctx, particles) {
+    const haloR = 0.054;
+    const coreR = 0.030;
+
+    for (const typeKey of ['water', 'oil']) {
+      const f = FLUID_TYPES[typeKey];
+
+      // Capa 1: halo cohesionador semitransparente
+      ctx.beginPath();
+      let hasAny = false;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (p.type !== typeKey) continue;
+        hasAny = true;
+        ctx.moveTo(p.x + haloR, p.y);
+        ctx.arc(p.x, p.y, haloR, 0, Math.PI * 2);
+      }
+      if (!hasAny) continue;
+      ctx.fillStyle = f.halo;
+      ctx.fill();
+
+      // Capa 2: núcleo de fluido
+      ctx.beginPath();
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (p.type !== typeKey) continue;
+        ctx.moveTo(p.x + coreR, p.y);
+        ctx.arc(p.x, p.y, coreR, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = f.color;
+      ctx.fill();
+
+      // Capa 3: espuma / brillo en chorros rápidos
+      ctx.beginPath();
+      let hasFast = false;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (p.type !== typeKey) continue;
+        if (p.vx * p.vx + p.vy * p.vy > 4.5) {
+          hasFast = true;
+          ctx.moveTo(p.x + 0.015, p.y);
+          ctx.arc(p.x, p.y, 0.015, 0, Math.PI * 2);
+        }
+      }
+      if (hasFast) {
+        ctx.fillStyle = f.highlight;
+        ctx.fill();
+      }
+    }
+  }
+
+  drawEmitter(ctx, em, isSelected) {
+    const lw = 1.8 / this.camera.zoom;
+    const f = FLUID_TYPES[em.fluidType] || FLUID_TYPES.water;
+
+    ctx.save();
+    ctx.translate(em.x, em.y);
+    ctx.rotate(em.angle);
+
+    // Boquilla de salida
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = isSelected ? '#38bdf8' : (em.enabled ? f.color : '#64748b');
+    ctx.lineWidth = isSelected ? lw * 2 : lw * 1.3;
+
+    ctx.beginPath();
+    ctx.moveTo(-0.14, -0.09);
+    ctx.lineTo(0.06, -0.09);
+    ctx.lineTo(0.15, -0.05);
+    ctx.lineTo(0.15, 0.05);
+    ctx.lineTo(0.06, 0.09);
+    ctx.lineTo(-0.14, 0.09);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Indicador de estado ON/OFF
+    ctx.beginPath();
+    ctx.arc(-0.04, 0, 0.036, 0, Math.PI * 2);
+    ctx.fillStyle = em.enabled ? f.color : '#475569';
+    ctx.fill();
+
+    this.drawMiniLabel(ctx, em.enabled ? f.name : 'OFF', 0, -0.17, em.enabled ? f.color : '#94a3b8');
+    ctx.restore();
+  }
+}
 
 function formatOhms(r) {
   if (r >= 1000) return `${(r / 1000).toFixed(r % 1000 === 0 ? 0 : 1)}kΩ`;
@@ -4389,6 +5119,86 @@ const BLUEPRINTS = {
 
     return em.id;
   },
+  
+  hydro_turbine: (world) => {
+    world.clear();
+    world.gravityEnabled = true;
+
+    // 1. Turbina hidráulica de 8 palas (madera ligera para respuesta ágil)
+    const turbine = world.addBody({
+      type: 'turbine', name: 'Turbina Hidro', x: -0.45, y: 0.20,
+      radius: 0.56, hubRadius: 0.14, bladeCount: 8, bladeThickness: 0.045,
+      materialId: 'wood'
+    });
+    world.addJoint({
+      type: 'pin', bodyAId: turbine.id, bodyBId: null,
+      localA: { x: 0, y: 0 }, localB: { x: turbine.x, y: turbine.y }
+    });
+
+    // 2. Canal de desagüe inclinado bajo la turbina
+    world.addBody({
+      type: 'box', name: 'Desagüe', x: -0.35, y: 1.05, angle: 0.22,
+      width: 1.7, height: 0.12, materialId: 'steel', isStatic: true
+    });
+
+    // 3. Emisor de agua apuntando a las palas superiores derechas (giro horario -> w > 0)
+    world.addEmitter({
+      name: 'Chorro Presa', x: -0.95, y: -0.85, angle: 0.52,
+      fluidType: 'water', speed: 3.4, rate: 54, enabled: true, particleLife: 5.5
+    });
+
+    // 4. Generador DC acoplado al eje de la turbina + Interruptor de carga + R 120Ω + LED Verde
+    const gen = world.addComponent({
+      type: 'dc_motor', name: 'Generador Hidro', x: 0.95, y: -0.25,
+      ke: 0.95, rArmature: 3.5, linkedBodyId: turbine.id
+    });
+    const sw  = world.addComponent({ type: 'switch',   name: 'Carga LED', x: 1.75, y: -0.75, closed: true });
+    const res = world.addComponent({ type: 'resistor', name: 'R limit. 120Ω', x: 2.50, y: -0.75, resistance: 120 });
+    const led = world.addComponent({ type: 'led',      name: 'LED Hidro', x: 3.00, y: 0.0, angle: Math.PI / 2, vf: 2.0, color: '#22c55e', maxCurrent: 0.08 });
+
+    // Con w > 0 el pin 0 del generador es positivo (+) y el pin 1 negativo (-)
+    world.addWire({ fromCompId: gen.id, fromPin: 0, toCompId: sw.id,  toPin: 0 });
+    world.addWire({ fromCompId: sw.id,  fromPin: 1, toCompId: res.id, toPin: 0 });
+    world.addWire({ fromCompId: res.id, fromPin: 1, toCompId: led.id, toPin: 0 });
+    world.addWire({ fromCompId: led.id, fromPin: 1, toCompId: gen.id, toPin: 1 });
+
+    return gen.id;
+  },
+
+  buoyancy_tank: (world) => {
+    world.clear();
+    world.gravityEnabled = true;
+
+    // Depósito rígido
+    world.addBody({ type: 'box', name: 'Fondo tanque', x: 0,     y: 1.15, width: 3.0,  height: 0.18, materialId: 'steel', isStatic: true });
+    world.addBody({ type: 'box', name: 'Pared izq.',   x: -1.41, y: 0.20, width: 0.18, height: 1.90, materialId: 'steel', isStatic: true });
+    world.addBody({ type: 'box', name: 'Pared der.',   x: 1.41,  y: 0.20, width: 0.18, height: 1.90, materialId: 'steel', isStatic: true });
+
+    // Agua abajo (densidad 1.0) y aceite arriba (densidad 0.78)
+    for (let y = 0.56; y <= 0.99; y += 0.070) {
+      for (let x = -1.24; x <= 1.24; x += 0.072) {
+        world.addParticle(x + (Math.random() - 0.5) * 0.01, y, 'water', 0, 0, 0);
+      }
+    }
+    for (let y = 0.28; y <= 0.49; y += 0.072) {
+      for (let x = -1.22; x <= 1.22; x += 0.076) {
+        world.addParticle(x + (Math.random() - 0.5) * 0.01, y, 'oil', 0, 0, 0);
+      }
+    }
+
+    // 3 bloques de distinta densidad: Madera (0.75 flota), Caucho (1.20 se hunde lento), Acero (7.85 se hunde rápido)
+    world.addBody({ type: 'box', name: 'Madera (0.75)', x: -0.78, y: -0.02, width: 0.44, height: 0.24, materialId: 'wood' });
+    world.addBody({ type: 'box', name: 'Caucho (1.20)', x: 0.0,   y: -0.02, width: 0.36, height: 0.24, materialId: 'rubber' });
+    world.addBody({ type: 'box', name: 'Acero (7.85)',  x: 0.78,  y: -0.02, width: 0.34, height: 0.22, materialId: 'steel' });
+
+    // Emisor superior listo para activar y añadir más aceite o agua
+    world.addEmitter({
+      name: 'Grifo superior', x: -0.85, y: -0.95, angle: Math.PI / 2,
+      fluidType: 'oil', speed: 2.2, rate: 36, enabled: false, particleLife: 0
+    });
+
+    return null;
+  },
 
   empty: (world) => {
     world.clear();
@@ -4431,7 +5241,10 @@ class ToolManager {
     this.dragOffset = null;
     this.linkStart = null;
     this.wireStartPin = null;
-
+	
+	this.defaultFluid = 'water';
+    this.lastBrushTime = 0;
+	
     this.bindEvents();
   }
 
@@ -4487,6 +5300,8 @@ class ToolManager {
       if (wire) { this.world.removeWire(wire.id); this.select(null); return; }
       const joint = this.world.hitTestJoint(rawWorld.x, rawWorld.y);
       if (joint) { this.world.removeJoint(joint.id); this.select(null); return; }
+	  const em = this.world.hitTestEmitter(rawWorld.x, rawWorld.y);
+	  if (em) { this.world.removeEmitter(em.id); this.select(null); return; }
       const body = this.world.hitTestBody(rawWorld.x, rawWorld.y);
       if (body) { this.world.removeBody(body.id); this.select(null); }
       return;
@@ -4507,6 +5322,21 @@ class ToolManager {
         linkedBodyId
       });
       this.select({ kind: 'component', id: comp.id });
+      return;
+    }
+	
+    if (this.activeTool === 'emitter') {
+      const em = this.world.addEmitter({
+        x: snapped.x, y: snapped.y,
+        angle: Math.PI / 2,
+        fluidType: this.defaultFluid
+      });
+      this.select({ kind: 'emitter', id: em.id });
+      return;
+    }
+
+    if (this.activeTool === 'fluid_brush') {
+      this.paintFluid(rawWorld.x, rawWorld.y);
       return;
     }
 
@@ -4535,6 +5365,12 @@ class ToolManager {
       const joint = this.world.hitTestJoint(rawWorld.x, rawWorld.y);
       if (joint) {
         this.select({ kind: 'joint', id: joint.id });
+        return;
+      }
+	  const em = this.world.hitTestEmitter(rawWorld.x, rawWorld.y);
+      if (em) {
+        this.select({ kind: 'emitter', id: em.id });
+        this.dragOffset = { x: em.x - rawWorld.x, y: em.y - rawWorld.y };
         return;
       }
       const body = this.world.hitTestBody(rawWorld.x, rawWorld.y);
@@ -4622,7 +5458,12 @@ class ToolManager {
       const targetY = this.hoveredPin ? this.hoveredPin.y : rawWorld.y;
       this.preview = { type: 'line', x1: this.wireStartPin.x, y1: this.wireStartPin.y, x2: targetX, y2: targetY };
       return;
-    }
+    }	
+		
+	if (this.activeTool === 'fluid_brush') {
+      this.paintFluid(rawWorld.x, rawWorld.y);
+      return;
+	}
 
     if (this.activeTool === 'select') {
       if (this.engine.dragTarget) {
@@ -4641,7 +5482,13 @@ class ToolManager {
           b.y = this.camera.snap(rawWorld.y + this.dragOffset.y);
           b.vx = 0; b.vy = 0; b.w = 0;
         }
-      }
+      } else if (this.selection?.kind === 'emitter' && this.dragOffset && this.didDrag) {
+        const em = this.world.getEmitter(this.selection.id);
+        if (em) {
+          em.x = this.camera.snap(rawWorld.x + this.dragOffset.x);
+          em.y = this.camera.snap(rawWorld.y + this.dragOffset.y);
+        }
+	  }
       return;
     }
 
@@ -4663,6 +5510,9 @@ class ToolManager {
       const rawR = Math.max(0.18, Math.hypot(curr.x - this.startWorld.x, curr.y - this.startWorld.y));
       const teeth = Math.max(8, Math.round((2 * rawR) / this.gearModule));
       this.preview = { type: 'gear', x: this.startWorld.x, y: this.startWorld.y, teeth, module: this.gearModule };
+    } else if (this.activeTool === 'turbine') {
+      const radius = Math.max(0.25, Math.hypot(curr.x - this.startWorld.x, curr.y - this.startWorld.y));
+      this.preview = { type: 'turbine', x: this.startWorld.x, y: this.startWorld.y, radius, bladeCount: 8 };
     } else if ((this.activeTool === 'rod' || this.activeTool === 'spring') && this.linkStart) {
       this.preview = { type: 'line', x1: this.linkStart.worldX, y1: this.linkStart.worldY, x2: rawWorld.x, y2: rawWorld.y };
     }
@@ -4712,7 +5562,7 @@ class ToolManager {
 
     // Finalizar creación de cuerpos y uniones mecánicas
     if (this.preview) {
-      if (this.preview.type === 'box' || this.preview.type === 'circle' || this.preview.type === 'gear') {
+      if (this.preview.type === 'box' || this.preview.type === 'circle' || this.preview.type === 'gear' || this.preview.type === 'turbine') {
         const { isMagnet, ...shapeProps } = this.preview;
         const isMag = Boolean(isMagnet);
 
@@ -4755,6 +5605,18 @@ class ToolManager {
     this.selection = sel;
     this.callbacks.onSelectionChange(sel);
   }
+
+paintFluid(wx, wy) {
+  const now = performance.now();
+  if (now - this.lastBrushTime < 28) return;
+  this.lastBrushTime = now;
+  for (let k = 0; k < 3; k++) {
+    if (this.world.particles.length >= 650) this.world.particles.shift();
+    const ox = (Math.random() - 0.5) * 0.14;
+    const oy = (Math.random() - 0.5) * 0.14;
+    this.world.addParticle(wx + ox, wy + oy, this.defaultFluid, 0, 0.2, 0);
+  }
+}
 }
 
 // ===== src/main.js =====
@@ -4781,6 +5643,14 @@ const btnMagField = document.getElementById('btn-magfield');
 btnMagField.addEventListener('click', () => {
   renderer.showMagField = !renderer.showMagField;
   btnMagField.classList.toggle('active', renderer.showMagField);
+});
+
+const fluidSolver = new FluidPBF();
+document.getElementById('select-default-fluid').addEventListener('change', (e) => {
+  tools.defaultFluid = e.target.value;
+});
+document.getElementById('btn-clear-fluids').addEventListener('click', () => {
+  world.clearFluids();
 });
 
 let isRunning = true;
@@ -4850,6 +5720,7 @@ function loadBlueprint(name) {
 
 loadBlueprint('opamp_amp');
 loadBlueprint('motor_generator');
+loadBlueprint('hydro_turbine');
 updatePlayButton();
 
 function updatePlayButton() {
@@ -4927,9 +5798,9 @@ window.addEventListener('keydown', (e) => {
     updatePlayButton();
     return;
   }
-  if (e.key.toLowerCase() === 'e' && tools.selection?.kind === 'component') {
-    const c = world.getComponent(tools.selection.id);
-    if (c) c.angle = (c.angle + Math.PI / 2) % (Math.PI * 2);
+  if (e.key.toLowerCase() === 'e' && tools.selection?.kind === 'emitter') {
+    const em = world.getEmitter(tools.selection.id);
+    if (em) em.angle = (em.angle + Math.PI / 12) % (Math.PI * 2);
     return;
   }
   const map = { v: 'select', w: 'wire', b: 'box', c: 'circle', g: 'gear', p: 'pin', r: 'rod', s: 'spring', x: 'delete' };
@@ -5197,6 +6068,7 @@ function renderInspector(sel) {
         <div class="prop-row"><label>Fuerza magnética</label><input type="number" id="inp-magstr" step="0.5" value="${b.magnetStrength || 2.5}" /></div>
         <button id="btn-flip-poles" class="btn">⇄ Invertir polos (N ↔ S)</button>
       </div>` : ''}
+	  ${b.type === 'turbine' ? `<div class="prop-group"><div class="prop-row"><label>Número de palas</label><input type="number" id="inp-blades" min="4" max="16" value="${b.bladeCount}" /></div></div>` : ''}
       <div class="prop-group"><div class="telemetry-box" id="live-telemetry"></div></div>
       <button id="btn-del-sel" class="btn btn-danger">Eliminar pieza</button>`;
     document.getElementById('inp-name').oninput = (e) => { b.name = e.target.value; };
@@ -5213,6 +6085,12 @@ function renderInspector(sel) {
         renderInspector(sel);
       };
     }
+	const inpBlades = document.getElementById('inp-blades');
+	if (inpBlades) inpBlades.onchange = (e) => {
+	  b.bladeCount = Math.max(4, Math.min(16, parseInt(e.target.value, 10) || 8));
+	  world.recomputeMass(b);
+	  renderInspector(sel);
+	};
     document.getElementById('btn-del-sel').onclick = () => { world.removeBody(b.id); tools.select(null); };
     return;
   }
@@ -5254,10 +6132,51 @@ function renderInspector(sel) {
     document.getElementById('inp-maxstress').oninput = (e) => { j.maxStress = Math.max(10, parseFloat(e.target.value) || 100); };
     document.getElementById('btn-del-sel').onclick = () => { world.removeJoint(j.id); tools.select(null); };
   }
+  
+  if (sel.kind === 'emitter') {
+	const em = world.getEmitter(sel.id);
+	if (!em) return renderInspector(null);
+	const deg = Math.round(((em.angle * 180) / Math.PI + 360) % 360);
+	inspectorContent.innerHTML = `
+		<div class="prop-group">
+		  <div class="prop-row"><label>Nombre</label><input type="text" id="inp-name" value="${em.name}" /></div>
+		  <button id="btn-em-toggle" class="btn ${em.enabled ? 'btn-ok' : ''}">${em.enabled ? 'Emisor: ACTIVO (ON)' : 'Emisor: APAGADO (OFF)'}</button>
+		  <div class="prop-row">
+			<label>Tipo de fluido</label>
+			<select id="inp-em-fluid">
+			  <option value="water" ${em.fluidType === 'water' ? 'selected' : ''}>Agua (ρ=1.0, baja visc.)</option>
+			  <option value="oil" ${em.fluidType === 'oil' ? 'selected' : ''}>Aceite (ρ=0.78, alta visc.)</option>
+			</select>
+		  </div>
+		  <div class="prop-grid-2">
+			<div class="prop-row"><label>Caudal (part/s)</label><input type="number" id="inp-em-rate" min="5" max="90" step="5" value="${em.rate}" /></div>
+			<div class="prop-row"><label>Vel. chorro (m/s)</label><input type="number" id="inp-em-speed" min="0.5" max="8" step="0.3" value="${em.speed}" /></div>
+		  </div>
+		  <div class="prop-row">
+			<label><span>Ángulo boquilla</span><strong id="lbl-em-ang">${deg}°</strong></label>
+			<input type="range" id="inp-em-ang" min="0" max="355" step="5" value="${deg}" class="range-slider" />
+		  </div>
+		</div>
+		<button id="btn-del-sel" class="btn btn-danger">Eliminar emisor</button>`;
+
+	document.getElementById('inp-name').oninput = (e) => { em.name = e.target.value; };
+	document.getElementById('btn-em-toggle').onclick = () => { em.enabled = !em.enabled; renderInspector(sel); };
+	document.getElementById('inp-em-fluid').onchange = (e) => { em.fluidType = e.target.value; };
+	document.getElementById('inp-em-rate').oninput = (e) => { em.rate = Math.max(5, Math.min(90, parseFloat(e.target.value) || 40)); };
+	document.getElementById('inp-em-speed').oninput = (e) => { em.speed = Math.max(0.5, Math.min(8, parseFloat(e.target.value) || 3)); };
+	document.getElementById('inp-em-ang').oninput = (e) => {
+	  const d = parseInt(e.target.value, 10) || 0;
+	  em.angle = (d * Math.PI) / 180;
+	document.getElementById('lbl-em-ang').textContent = `${d}°`;
+	};
+	document.getElementById('btn-del-sel').onclick = () => { world.removeEmitter(em.id); tools.select(null); };
+	return;
+  }
 }
 
 function stepSimulation(dt) {
   engine.step(world, dt, (w, subDt) => magnetism.applyForces(w, subDt));
+  fluidSolver.step(world, dt);
   circuitSolver.step(world, dt);
   scope.sample(world);
 }
@@ -5305,7 +6224,7 @@ function loop(now) {
         } else if (c.type === 'opamp') {
           telem.innerHTML = `
             <div>Estado: <strong>${c.region}</strong></div>
-            <div>V+: ${c.pinVoltages[0].toFixed(2)}V · V−: ${c.pinVoltages[1].toFixed(2)}V</div>
+            <div>V+: ${c.pinVoltages[0].toFixed(2)}V · V−: ${(c.pinVoltages[1] ?? 0).toFixed(2)}V</div>
             <div>Vout: ${c.vOut.toFixed(2)}V · Iout: ${(c.current * 1000).toFixed(1)}mA</div>`;
         } else if (c.type === 'zener') {
           telem.innerHTML = `
@@ -5315,7 +6234,7 @@ function loop(now) {
         } else if (c.type === 'logic_gate' || c.type === 'logic_not') {
           const inTxt = c.type === 'logic_not'
             ? `IN: ${c.pinVoltages[0].toFixed(2)}V`
-            : `A: ${c.pinVoltages[0].toFixed(2)}V · B: ${c.pinVoltages[1].toFixed(2)}V`;
+            : `A: ${c.pinVoltages[0].toFixed(2)}V · B: ${(c.pinVoltages[1] ?? 0).toFixed(2)}V`;
           telem.innerHTML = `
             <div>Salida lógica: <strong>${c.logicOut ? '1 (HIGH)' : '0 (LOW)'}</strong></div>
             <div>${inTxt}</div>
@@ -5341,7 +6260,7 @@ function loop(now) {
             <div>I: ${(c.current * 1000).toFixed(1)} mA · P: ${(c.power * 1000).toFixed(0)} mW</div>`;
 		} else {
           telem.innerHTML = `
-            <div>ΔV: ${c.voltageDrop.toFixed(3)} V (${c.pinVoltages[0].toFixed(2)}V → ${c.pinVoltages[1].toFixed(2)}V)</div>
+            <div>ΔV: ${c.voltageDrop.toFixed(3)} V (${c.pinVoltages[0].toFixed(2)}V → ${(c.pinVoltages[1] ?? 0).toFixed(2)}V)</div>
             <div>I: ${(c.current * 1000).toFixed(2)} mA · P: ${(c.power * 1000).toFixed(1)} mW</div>
             <div>Temp: ${c.temperature.toFixed(1)} °C ${c.blown ? '· ⚠️ FUNDIDO' : ''}</div>`;
         }
@@ -5366,7 +6285,7 @@ function loop(now) {
     currentFps = Math.round((fpsFrames * 1000) / (now - fpsLast));
     fpsFrames = 0;
     fpsLast = now;
-    hudStats.textContent = `Piezas: ${world.bodies.length} · Eléctricos: ${world.components.length} · Cables: ${world.wires.length} · FPS: ${currentFps}`;
+    hudStats.textContent = `Piezas: ${world.bodies.length} · Eléctricos: ${world.components.length} · Cables: ${world.wires.length} · Fluido: ${world.particles.length} · FPS: ${currentFps}`;
   }
 
   requestAnimationFrame(loop);

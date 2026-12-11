@@ -1,5 +1,6 @@
 import { getMaterial } from '../core/Materials.js';
 import { getPinOffsets } from '../core/World.js';
+import { FLUID_TYPES } from '../solvers/FluidPBF.js';
 
 export class Renderer2D {
   constructor(canvas, camera) {
@@ -8,6 +9,7 @@ export class Renderer2D {
     this.camera = camera;
     this.showVectors = false;
     this.flowPhase = 0;
+	this.showMagField = true;
   }
 
   render(world, selection, toolPreview, hoveredPin = null, magnetism = null) {
@@ -33,11 +35,17 @@ export class Renderer2D {
     if (this.showMagField && magnetism) {
       this.drawMagneticField(ctx, world, magnetism);
     }
+	
+	// 0.5 Partículas de fluido (agua y aceite)
+    if (world.particles.length > 0) {
+      this.drawFluids(ctx, world.particles);
+    }
 
     // 1. Cuerpos mecánicos
 	for (const body of world.bodies) {
       this.drawBody(ctx, body, selection?.kind === 'body' && selection.id === body.id);
     }
+	
 	// 2. Puntos de engrane
     for (const m of world.gearMeshes) {
       ctx.beginPath();
@@ -45,16 +53,25 @@ export class Renderer2D {
       ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
       ctx.fill();
     }
+	
 	// 3. Uniones mecánicas
     for (const joint of world.joints) {
       this.drawJoint(ctx, world, joint, selection?.kind === 'joint' && selection.id === joint.id);
     }
+	
 	// 3.5 Líneas de acoplamiento mecánico (Motor DC / Solenoide -> pieza vinculada)
 	this.drawMechanicalLinks(ctx, world);
+	
+	// 3.8 Emisores de fluido
+    for (const em of world.emitters) {
+      this.drawEmitter(ctx, em, selection?.kind === 'emitter' && selection.id === em.id);
+    }
+	
 	// 4. Cables eléctricos
     for (const wire of world.wires) {
       this.drawWire(ctx, world, wire, selection?.kind === 'wire' && selection.id === wire.id);
     }
+	
 	// 5. Componentes eléctricos
     for (const comp of world.components) {
       this.drawComponent(ctx, comp, selection?.kind === 'component' && selection.id === comp.id, hoveredPin);
@@ -824,6 +841,52 @@ export class Renderer2D {
       ctx.fillStyle = '#0f172a'; ctx.fill(); ctx.strokeStyle = mat.stroke; ctx.lineWidth = lw; ctx.stroke();
       ctx.beginPath(); ctx.moveTo(hubR, 0); ctx.lineTo(b.radius * 0.82, 0);
       ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.stroke();
+    } else if (b.type === 'turbine') {
+      const hubR = b.hubRadius || b.radius * 0.25;
+      const count = b.bladeCount || 8;
+      const thick = b.bladeThickness || 0.045;
+      const bladeLen = Math.max(0.08, b.radius - hubR);
+      const step = (Math.PI * 2) / count;
+
+      // Palas radiales
+      for (let i = 0; i < count; i++) {
+        ctx.save();
+        ctx.rotate(i * step);
+        ctx.fillStyle = mat.color;
+        ctx.strokeStyle = isSelected ? '#38bdf8' : mat.stroke;
+        ctx.lineWidth = isSelected ? lw * 1.8 : lw;
+        ctx.beginPath();
+        ctx.roundRect(hubR * 0.85, -thick * 0.5, bladeLen + hubR * 0.15, thick, thick * 0.25);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Aro de referencia sutil
+      ctx.beginPath();
+      ctx.setLineDash([0.05, 0.05]);
+      ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = lw * 0.7;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Cubo central
+      ctx.beginPath();
+      ctx.arc(0, 0, hubR, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      ctx.strokeStyle = isSelected ? '#38bdf8' : mat.stroke;
+      ctx.lineWidth = lw * 1.3;
+      ctx.stroke();
+
+      // Marca de giro
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(hubR * 0.85, 0);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = lw * 1.2;
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -927,6 +990,18 @@ export class Renderer2D {
       ctx.beginPath(); ctx.arc(preview.x, preview.y, preview.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (preview.type === 'gear') {
       ctx.translate(preview.x, preview.y); this.traceGearPath(ctx, preview.teeth, preview.module); ctx.fill(); ctx.stroke();
+    } else if (preview.type === 'turbine') {
+      ctx.beginPath();
+      ctx.arc(preview.x, preview.y, preview.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(preview.x, preview.y);
+        ctx.lineTo(preview.x + Math.cos(a) * preview.radius, preview.y + Math.sin(a) * preview.radius);
+        ctx.stroke();
+	  }
     } else if (preview.type === 'line') {
       ctx.beginPath(); ctx.moveTo(preview.x1, preview.y1); ctx.lineTo(preview.x2, preview.y2); ctx.stroke();
     }
@@ -1032,7 +1107,93 @@ export class Renderer2D {
     }
     ctx.restore();
   }
-} // <-- fin de class Renderer2D
+  
+  // Renderizado por lotes (2 llamadas de relleno por tipo de fluido -> 60 FPS fluidos)
+  drawFluids(ctx, particles) {
+    const haloR = 0.054;
+    const coreR = 0.030;
+
+    for (const typeKey of ['water', 'oil']) {
+      const f = FLUID_TYPES[typeKey];
+
+      // Capa 1: halo cohesionador semitransparente
+      ctx.beginPath();
+      let hasAny = false;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (p.type !== typeKey) continue;
+        hasAny = true;
+        ctx.moveTo(p.x + haloR, p.y);
+        ctx.arc(p.x, p.y, haloR, 0, Math.PI * 2);
+      }
+      if (!hasAny) continue;
+      ctx.fillStyle = f.halo;
+      ctx.fill();
+
+      // Capa 2: núcleo de fluido
+      ctx.beginPath();
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (p.type !== typeKey) continue;
+        ctx.moveTo(p.x + coreR, p.y);
+        ctx.arc(p.x, p.y, coreR, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = f.color;
+      ctx.fill();
+
+      // Capa 3: espuma / brillo en chorros rápidos
+      ctx.beginPath();
+      let hasFast = false;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (p.type !== typeKey) continue;
+        if (p.vx * p.vx + p.vy * p.vy > 4.5) {
+          hasFast = true;
+          ctx.moveTo(p.x + 0.015, p.y);
+          ctx.arc(p.x, p.y, 0.015, 0, Math.PI * 2);
+        }
+      }
+      if (hasFast) {
+        ctx.fillStyle = f.highlight;
+        ctx.fill();
+      }
+    }
+  }
+
+  drawEmitter(ctx, em, isSelected) {
+    const lw = 1.8 / this.camera.zoom;
+    const f = FLUID_TYPES[em.fluidType] || FLUID_TYPES.water;
+
+    ctx.save();
+    ctx.translate(em.x, em.y);
+    ctx.rotate(em.angle);
+
+    // Boquilla de salida
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = isSelected ? '#38bdf8' : (em.enabled ? f.color : '#64748b');
+    ctx.lineWidth = isSelected ? lw * 2 : lw * 1.3;
+
+    ctx.beginPath();
+    ctx.moveTo(-0.14, -0.09);
+    ctx.lineTo(0.06, -0.09);
+    ctx.lineTo(0.15, -0.05);
+    ctx.lineTo(0.15, 0.05);
+    ctx.lineTo(0.06, 0.09);
+    ctx.lineTo(-0.14, 0.09);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Indicador de estado ON/OFF
+    ctx.beginPath();
+    ctx.arc(-0.04, 0, 0.036, 0, Math.PI * 2);
+    ctx.fillStyle = em.enabled ? f.color : '#475569';
+    ctx.fill();
+
+    this.drawMiniLabel(ctx, em.enabled ? f.name : 'OFF', 0, -0.17, em.enabled ? f.color : '#94a3b8');
+    ctx.restore();
+  }
+}
 
 function formatOhms(r) {
   if (r >= 1000) return `${(r / 1000).toFixed(r % 1000 === 0 ? 0 : 1)}kΩ`;

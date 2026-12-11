@@ -324,6 +324,86 @@ export const BLUEPRINTS = {
 
     return em.id;
   },
+  
+  hydro_turbine: (world) => {
+    world.clear();
+    world.gravityEnabled = true;
+
+    // 1. Turbina hidráulica de 8 palas (madera ligera para respuesta ágil)
+    const turbine = world.addBody({
+      type: 'turbine', name: 'Turbina Hidro', x: -0.45, y: 0.20,
+      radius: 0.56, hubRadius: 0.14, bladeCount: 8, bladeThickness: 0.045,
+      materialId: 'wood'
+    });
+    world.addJoint({
+      type: 'pin', bodyAId: turbine.id, bodyBId: null,
+      localA: { x: 0, y: 0 }, localB: { x: turbine.x, y: turbine.y }
+    });
+
+    // 2. Canal de desagüe inclinado bajo la turbina
+    world.addBody({
+      type: 'box', name: 'Desagüe', x: -0.35, y: 1.05, angle: 0.22,
+      width: 1.7, height: 0.12, materialId: 'steel', isStatic: true
+    });
+
+    // 3. Emisor de agua apuntando a las palas superiores derechas (giro horario -> w > 0)
+    world.addEmitter({
+      name: 'Chorro Presa', x: -0.95, y: -0.85, angle: 0.52,
+      fluidType: 'water', speed: 3.4, rate: 54, enabled: true, particleLife: 5.5
+    });
+
+    // 4. Generador DC acoplado al eje de la turbina + Interruptor de carga + R 120Ω + LED Verde
+    const gen = world.addComponent({
+      type: 'dc_motor', name: 'Generador Hidro', x: 0.95, y: -0.25,
+      ke: 0.95, rArmature: 3.5, linkedBodyId: turbine.id
+    });
+    const sw  = world.addComponent({ type: 'switch',   name: 'Carga LED', x: 1.75, y: -0.75, closed: true });
+    const res = world.addComponent({ type: 'resistor', name: 'R limit. 120Ω', x: 2.50, y: -0.75, resistance: 120 });
+    const led = world.addComponent({ type: 'led',      name: 'LED Hidro', x: 3.00, y: 0.0, angle: Math.PI / 2, vf: 2.0, color: '#22c55e', maxCurrent: 0.08 });
+
+    // Con w > 0 el pin 0 del generador es positivo (+) y el pin 1 negativo (-)
+    world.addWire({ fromCompId: gen.id, fromPin: 0, toCompId: sw.id,  toPin: 0 });
+    world.addWire({ fromCompId: sw.id,  fromPin: 1, toCompId: res.id, toPin: 0 });
+    world.addWire({ fromCompId: res.id, fromPin: 1, toCompId: led.id, toPin: 0 });
+    world.addWire({ fromCompId: led.id, fromPin: 1, toCompId: gen.id, toPin: 1 });
+
+    return gen.id;
+  },
+
+  buoyancy_tank: (world) => {
+    world.clear();
+    world.gravityEnabled = true;
+
+    // Depósito rígido
+    world.addBody({ type: 'box', name: 'Fondo tanque', x: 0,     y: 1.15, width: 3.0,  height: 0.18, materialId: 'steel', isStatic: true });
+    world.addBody({ type: 'box', name: 'Pared izq.',   x: -1.41, y: 0.20, width: 0.18, height: 1.90, materialId: 'steel', isStatic: true });
+    world.addBody({ type: 'box', name: 'Pared der.',   x: 1.41,  y: 0.20, width: 0.18, height: 1.90, materialId: 'steel', isStatic: true });
+
+    // Agua abajo (densidad 1.0) y aceite arriba (densidad 0.78)
+    for (let y = 0.56; y <= 0.99; y += 0.070) {
+      for (let x = -1.24; x <= 1.24; x += 0.072) {
+        world.addParticle(x + (Math.random() - 0.5) * 0.01, y, 'water', 0, 0, 0);
+      }
+    }
+    for (let y = 0.28; y <= 0.49; y += 0.072) {
+      for (let x = -1.22; x <= 1.22; x += 0.076) {
+        world.addParticle(x + (Math.random() - 0.5) * 0.01, y, 'oil', 0, 0, 0);
+      }
+    }
+
+    // 3 bloques de distinta densidad: Madera (0.75 flota), Caucho (1.20 se hunde lento), Acero (7.85 se hunde rápido)
+    world.addBody({ type: 'box', name: 'Madera (0.75)', x: -0.78, y: -0.02, width: 0.44, height: 0.24, materialId: 'wood' });
+    world.addBody({ type: 'box', name: 'Caucho (1.20)', x: 0.0,   y: -0.02, width: 0.36, height: 0.24, materialId: 'rubber' });
+    world.addBody({ type: 'box', name: 'Acero (7.85)',  x: 0.78,  y: -0.02, width: 0.34, height: 0.22, materialId: 'steel' });
+
+    // Emisor superior listo para activar y añadir más aceite o agua
+    world.addEmitter({
+      name: 'Grifo superior', x: -0.85, y: -0.95, angle: Math.PI / 2,
+      fluidType: 'oil', speed: 2.2, rate: 36, enabled: false, particleLife: 0
+    });
+
+    return null;
+  },
 
   empty: (world) => {
     world.clear();

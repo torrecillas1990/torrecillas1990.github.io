@@ -8,6 +8,7 @@ import { Oscilloscope } from './render/Oscilloscope.js';
 import { ToolManager } from './tools/ToolManager.js';
 import { BLUEPRINTS } from './tools/Blueprints.js';
 import { MagnetismEngine } from './solvers/Magnetism.js';
+import { FluidPBF, FLUID_TYPES } from './solvers/FluidPBF.js';
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -32,6 +33,14 @@ const btnMagField = document.getElementById('btn-magfield');
 btnMagField.addEventListener('click', () => {
   renderer.showMagField = !renderer.showMagField;
   btnMagField.classList.toggle('active', renderer.showMagField);
+});
+
+const fluidSolver = new FluidPBF();
+document.getElementById('select-default-fluid').addEventListener('change', (e) => {
+  tools.defaultFluid = e.target.value;
+});
+document.getElementById('btn-clear-fluids').addEventListener('click', () => {
+  world.clearFluids();
 });
 
 let isRunning = true;
@@ -101,6 +110,7 @@ function loadBlueprint(name) {
 
 loadBlueprint('opamp_amp');
 loadBlueprint('motor_generator');
+loadBlueprint('hydro_turbine');
 updatePlayButton();
 
 function updatePlayButton() {
@@ -178,9 +188,9 @@ window.addEventListener('keydown', (e) => {
     updatePlayButton();
     return;
   }
-  if (e.key.toLowerCase() === 'e' && tools.selection?.kind === 'component') {
-    const c = world.getComponent(tools.selection.id);
-    if (c) c.angle = (c.angle + Math.PI / 2) % (Math.PI * 2);
+  if (e.key.toLowerCase() === 'e' && tools.selection?.kind === 'emitter') {
+    const em = world.getEmitter(tools.selection.id);
+    if (em) em.angle = (em.angle + Math.PI / 12) % (Math.PI * 2);
     return;
   }
   const map = { v: 'select', w: 'wire', b: 'box', c: 'circle', g: 'gear', p: 'pin', r: 'rod', s: 'spring', x: 'delete' };
@@ -448,6 +458,7 @@ function renderInspector(sel) {
         <div class="prop-row"><label>Fuerza magnética</label><input type="number" id="inp-magstr" step="0.5" value="${b.magnetStrength || 2.5}" /></div>
         <button id="btn-flip-poles" class="btn">⇄ Invertir polos (N ↔ S)</button>
       </div>` : ''}
+	  ${b.type === 'turbine' ? `<div class="prop-group"><div class="prop-row"><label>Número de palas</label><input type="number" id="inp-blades" min="4" max="16" value="${b.bladeCount}" /></div></div>` : ''}
       <div class="prop-group"><div class="telemetry-box" id="live-telemetry"></div></div>
       <button id="btn-del-sel" class="btn btn-danger">Eliminar pieza</button>`;
     document.getElementById('inp-name').oninput = (e) => { b.name = e.target.value; };
@@ -464,6 +475,12 @@ function renderInspector(sel) {
         renderInspector(sel);
       };
     }
+	const inpBlades = document.getElementById('inp-blades');
+	if (inpBlades) inpBlades.onchange = (e) => {
+	  b.bladeCount = Math.max(4, Math.min(16, parseInt(e.target.value, 10) || 8));
+	  world.recomputeMass(b);
+	  renderInspector(sel);
+	};
     document.getElementById('btn-del-sel').onclick = () => { world.removeBody(b.id); tools.select(null); };
     return;
   }
@@ -505,10 +522,51 @@ function renderInspector(sel) {
     document.getElementById('inp-maxstress').oninput = (e) => { j.maxStress = Math.max(10, parseFloat(e.target.value) || 100); };
     document.getElementById('btn-del-sel').onclick = () => { world.removeJoint(j.id); tools.select(null); };
   }
+  
+  if (sel.kind === 'emitter') {
+	const em = world.getEmitter(sel.id);
+	if (!em) return renderInspector(null);
+	const deg = Math.round(((em.angle * 180) / Math.PI + 360) % 360);
+	inspectorContent.innerHTML = `
+		<div class="prop-group">
+		  <div class="prop-row"><label>Nombre</label><input type="text" id="inp-name" value="${em.name}" /></div>
+		  <button id="btn-em-toggle" class="btn ${em.enabled ? 'btn-ok' : ''}">${em.enabled ? 'Emisor: ACTIVO (ON)' : 'Emisor: APAGADO (OFF)'}</button>
+		  <div class="prop-row">
+			<label>Tipo de fluido</label>
+			<select id="inp-em-fluid">
+			  <option value="water" ${em.fluidType === 'water' ? 'selected' : ''}>Agua (ρ=1.0, baja visc.)</option>
+			  <option value="oil" ${em.fluidType === 'oil' ? 'selected' : ''}>Aceite (ρ=0.78, alta visc.)</option>
+			</select>
+		  </div>
+		  <div class="prop-grid-2">
+			<div class="prop-row"><label>Caudal (part/s)</label><input type="number" id="inp-em-rate" min="5" max="90" step="5" value="${em.rate}" /></div>
+			<div class="prop-row"><label>Vel. chorro (m/s)</label><input type="number" id="inp-em-speed" min="0.5" max="8" step="0.3" value="${em.speed}" /></div>
+		  </div>
+		  <div class="prop-row">
+			<label><span>Ángulo boquilla</span><strong id="lbl-em-ang">${deg}°</strong></label>
+			<input type="range" id="inp-em-ang" min="0" max="355" step="5" value="${deg}" class="range-slider" />
+		  </div>
+		</div>
+		<button id="btn-del-sel" class="btn btn-danger">Eliminar emisor</button>`;
+
+	document.getElementById('inp-name').oninput = (e) => { em.name = e.target.value; };
+	document.getElementById('btn-em-toggle').onclick = () => { em.enabled = !em.enabled; renderInspector(sel); };
+	document.getElementById('inp-em-fluid').onchange = (e) => { em.fluidType = e.target.value; };
+	document.getElementById('inp-em-rate').oninput = (e) => { em.rate = Math.max(5, Math.min(90, parseFloat(e.target.value) || 40)); };
+	document.getElementById('inp-em-speed').oninput = (e) => { em.speed = Math.max(0.5, Math.min(8, parseFloat(e.target.value) || 3)); };
+	document.getElementById('inp-em-ang').oninput = (e) => {
+	  const d = parseInt(e.target.value, 10) || 0;
+	  em.angle = (d * Math.PI) / 180;
+	document.getElementById('lbl-em-ang').textContent = `${d}°`;
+	};
+	document.getElementById('btn-del-sel').onclick = () => { world.removeEmitter(em.id); tools.select(null); };
+	return;
+  }
 }
 
 function stepSimulation(dt) {
   engine.step(world, dt, (w, subDt) => magnetism.applyForces(w, subDt));
+  fluidSolver.step(world, dt);
   circuitSolver.step(world, dt);
   scope.sample(world);
 }
@@ -556,7 +614,7 @@ function loop(now) {
         } else if (c.type === 'opamp') {
           telem.innerHTML = `
             <div>Estado: <strong>${c.region}</strong></div>
-            <div>V+: ${c.pinVoltages[0].toFixed(2)}V · V−: ${c.pinVoltages[1].toFixed(2)}V</div>
+            <div>V+: ${c.pinVoltages[0].toFixed(2)}V · V−: ${(c.pinVoltages[1] ?? 0).toFixed(2)}V</div>
             <div>Vout: ${c.vOut.toFixed(2)}V · Iout: ${(c.current * 1000).toFixed(1)}mA</div>`;
         } else if (c.type === 'zener') {
           telem.innerHTML = `
@@ -566,7 +624,7 @@ function loop(now) {
         } else if (c.type === 'logic_gate' || c.type === 'logic_not') {
           const inTxt = c.type === 'logic_not'
             ? `IN: ${c.pinVoltages[0].toFixed(2)}V`
-            : `A: ${c.pinVoltages[0].toFixed(2)}V · B: ${c.pinVoltages[1].toFixed(2)}V`;
+            : `A: ${c.pinVoltages[0].toFixed(2)}V · B: ${(c.pinVoltages[1] ?? 0).toFixed(2)}V`;
           telem.innerHTML = `
             <div>Salida lógica: <strong>${c.logicOut ? '1 (HIGH)' : '0 (LOW)'}</strong></div>
             <div>${inTxt}</div>
@@ -592,7 +650,7 @@ function loop(now) {
             <div>I: ${(c.current * 1000).toFixed(1)} mA · P: ${(c.power * 1000).toFixed(0)} mW</div>`;
 		} else {
           telem.innerHTML = `
-            <div>ΔV: ${c.voltageDrop.toFixed(3)} V (${c.pinVoltages[0].toFixed(2)}V → ${c.pinVoltages[1].toFixed(2)}V)</div>
+            <div>ΔV: ${c.voltageDrop.toFixed(3)} V (${c.pinVoltages[0].toFixed(2)}V → ${(c.pinVoltages[1] ?? 0).toFixed(2)}V)</div>
             <div>I: ${(c.current * 1000).toFixed(2)} mA · P: ${(c.power * 1000).toFixed(1)} mW</div>
             <div>Temp: ${c.temperature.toFixed(1)} °C ${c.blown ? '· ⚠️ FUNDIDO' : ''}</div>`;
         }
@@ -617,7 +675,7 @@ function loop(now) {
     currentFps = Math.round((fpsFrames * 1000) / (now - fpsLast));
     fpsFrames = 0;
     fpsLast = now;
-    hudStats.textContent = `Piezas: ${world.bodies.length} · Eléctricos: ${world.components.length} · Cables: ${world.wires.length} · FPS: ${currentFps}`;
+    hudStats.textContent = `Piezas: ${world.bodies.length} · Eléctricos: ${world.components.length} · Cables: ${world.wires.length} · Fluido: ${world.particles.length} · FPS: ${currentFps}`;
   }
 
   requestAnimationFrame(loop);

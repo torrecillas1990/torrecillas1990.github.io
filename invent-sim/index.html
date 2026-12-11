@@ -13,7 +13,7 @@
     <div class="brand">
       <span class="brand-dot"></span>
       <strong>InventLab</strong>
-      <span class="badge">Fase 3 · Electromecánica + Campo B</span>
+      <span class="badge">Fase 4 · Multifísica + Fluidos PBF</span>
     </div>
 
     <div class="sim-controls">
@@ -46,6 +46,8 @@
         <option value="ac_rectifier">⚡ Demo: Rectificador AC + Filtro</option>
         <option value="led_circuit">⚡ Demo: LED + Fusible</option>
         <option value="crank_gears">⚙ Demo: Engranajes + Pistón</option>
+		<option value="hydro_turbine">💧⚡ Demo: Turbina Hidroeléctrica + LED</option>
+		<option value="buoyancy_tank">💧 Demo: Flotabilidad Agua + Aceite</option>
         <option value="empty">Escena vacía</option>
       </select>
       <button id="btn-export" class="btn" title="Exportar JSON">Exportar</button>
@@ -101,6 +103,18 @@
         <button class="tool-btn" data-tool="rod" title="Biela rígida (R)">╱ Biela</button>
         <button class="tool-btn" data-tool="spring" title="Muelle (S)">🌀 Muelle</button>
       </div>
+	  
+	  <div class="tool-group">
+        <span class="group-label">Fluidos (PBF)</span>
+        <button class="tool-btn" data-tool="turbine" title="Turbina de palas paramétrica">🎡 Turbina</button>
+        <button class="tool-btn" data-tool="emitter" title="Emisor continuo de fluido">🚿 Emisor</button>
+        <button class="tool-btn" data-tool="fluid_brush" title="Pintar agua o aceite directamente">💧 Pincel Fluido</button>
+        <select id="select-default-fluid">
+          <option value="water">Agua (ρ=1.00)</option>
+          <option value="oil">Aceite (ρ=0.78)</option>
+        </select>
+        <button id="btn-clear-fluids" class="btn btn-danger">🧹 Vaciar fluido</button>
+	  </div>
 
       <div class="tool-group">
         <span class="group-label">Material sólido</span>

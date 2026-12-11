@@ -79,6 +79,8 @@ export class World {
     this.gravityEnabled = true;
     this.nextId = 1;
     this.time = 0;
+	this.particles = [];
+    this.emitters = [];
   }
 
   clear() {
@@ -89,6 +91,8 @@ export class World {
     this.wires = [];
     this.nextId = 1;
     this.time = 0;
+	this.particles = [];
+    this.emitters = [];
   }
 
   // --- MECÁNICA ---
@@ -114,6 +118,9 @@ export class World {
       radius: spec.radius ?? 0.4,
       teeth: spec.teeth ?? 16,
       module: spec.module ?? 0.06,
+	  hubRadius: spec.hubRadius ?? Math.max(0.1, (spec.radius ?? 0.55) * 0.25),
+      bladeCount: spec.bladeCount ?? 8,
+      bladeThickness: spec.bladeThickness ?? 0.045,
       materialId: spec.materialId || 'steel',
       isStatic: Boolean(spec.isStatic),
       collisionLayer: spec.collisionLayer ?? 1,
@@ -155,6 +162,17 @@ export class World {
       area = Math.max(0.01, body.width * body.height);
       body.mass = area * mat.density;
       body.inertia = (body.mass * (body.width ** 2 + body.height ** 2)) / 12;
+    } else if (body.type === 'turbine') {
+      const hubR = body.hubRadius || body.radius * 0.25;
+      const bladeLen = Math.max(0.08, body.radius - hubR);
+      const bladeArea = bladeLen * (body.bladeThickness || 0.045);
+      const hubMass = Math.PI * hubR * hubR * mat.density;
+      const oneBladeMass = bladeArea * mat.density;
+      const rMid = hubR + bladeLen * 0.5;
+      body.mass = Math.max(0.02, hubMass + body.bladeCount * oneBladeMass);
+      const iHub = 0.5 * hubMass * hubR * hubR;
+      const iBlades = body.bladeCount * oneBladeMass * ((bladeLen * bladeLen) / 12 + rMid * rMid);
+      body.inertia = Math.max(0.002, iHub + iBlades);
     } else {
       area = Math.max(0.01, Math.PI * body.radius * body.radius);
       body.mass = area * mat.density;
@@ -481,7 +499,8 @@ export class World {
         teeth: b.teeth, module: b.module,
         materialId: b.materialId, isStatic: b.isStatic,
         collisionLayer: b.collisionLayer, frictionOverride: b.frictionOverride, 
-		magnetStrength: b.magnetStrength
+		magnetStrength: b.magnetStrength, 
+		hubRadius: b.hubRadius, bladeCount: b.bladeCount, bladeThickness: b.bladeThickness
       })),
       joints: this.joints.map((j) => ({
         id: j.id, type: j.type,
@@ -510,7 +529,15 @@ export class World {
       wires: this.wires.map((w) => ({
         id: w.id, fromCompId: w.fromCompId, fromPin: w.fromPin,
         toCompId: w.toCompId, toPin: w.toPin, resistance: w.resistance
-      }))
+      })),
+	  emitters: this.emitters.map((e) => ({
+        id: e.id, name: e.name, x: e.x, y: e.y, angle: e.angle,
+        fluidType: e.fluidType, speed: e.speed, rate: e.rate,
+        enabled: e.enabled, particleLife: e.particleLife
+      })),
+      particles: this.particles.map((p) => [
+        +p.x.toFixed(3), +p.y.toFixed(3), p.type === 'oil' ? 1 : 0, p.maxLife
+      ])
     };
   }
 
@@ -522,6 +549,62 @@ export class World {
     (data.joints || []).forEach((j) => this.addJoint(j));
     (data.components || []).forEach((c) => this.addComponent(c));
     (data.wires || []).forEach((w) => this.addWire(w));
+	(data.emitters || []).forEach((e) => this.addEmitter(e));
+	(data.particles || []).forEach((p) => this.addParticle(p[0], p[1], p[2] ? 'oil' : 'water', 0, 0, p[3] || 0));
+  }
+
+// --- FLUIDOS Y EMISORES (Fase 4) ---
+  addEmitter(spec) {
+    const id = spec.id ?? this.nextId++;
+    if (id >= this.nextId) this.nextId = id + 1;
+
+    const emitter = {
+      id,
+      name: spec.name || `Emisor ${id}`,
+      x: spec.x ?? 0,
+      y: spec.y ?? -0.8,
+      angle: spec.angle ?? Math.PI / 2,
+      fluidType: spec.fluidType || 'water',
+      speed: spec.speed ?? 3.4,
+      rate: spec.rate ?? 48,
+      enabled: spec.enabled ?? true,
+      particleLife: spec.particleLife ?? 7.5,
+      accum: 0
+    };
+    this.emitters.push(emitter);
+    return emitter;
+  }
+
+  getEmitter(id) {
+    return id == null ? null : this.emitters.find((e) => e.id === id) || null;
+  }
+
+  removeEmitter(id) {
+    this.emitters = this.emitters.filter((e) => e.id !== id);
+  }
+
+  hitTestEmitter(wx, wy, tolerance = 0.16) {
+    for (let i = this.emitters.length - 1; i >= 0; i--) {
+      const e = this.emitters[i];
+      if (Math.hypot(wx - e.x, wy - e.y) <= tolerance) return e;
+    }
+    return null;
+  }
+
+  addParticle(x, y, fluidType = 'water', vx = 0, vy = 0, maxLife = 0) {
+    const isOil = fluidType === 'oil';
+    this.particles.push({
+      x, y, px: x, py: y, vx, vy,
+      type: isOil ? 'oil' : 'water',
+      density: isOil ? 0.78 : 1.0,
+      viscosity: isOil ? 0.22 : 0.035,
+      life: 0,
+      maxLife
+    });
+  }
+
+  clearFluids() {
+    this.particles = [];
   }
 }
 
