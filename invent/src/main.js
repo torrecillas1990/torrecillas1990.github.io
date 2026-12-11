@@ -446,7 +446,7 @@ function renderInspector(sel) {
       <div class="prop-group">
         <div class="prop-row"><label>Fuerza magnética</label><input type="number" id="inp-magstr" step="0.5" value="${b.magnetStrength || 2.5}" /></div>
         <button id="btn-flip-poles" class="btn">⇄ Invertir polos (N ↔ S)</button>
-      </div>` : ''}
+      </div>` : ''};
       <div class="prop-group"><div class="telemetry-box" id="live-telemetry"></div></div>
       <button id="btn-del-sel" class="btn btn-danger">Eliminar pieza</button>`;
     document.getElementById('inp-name').oninput = (e) => { b.name = e.target.value; };
