@@ -326,6 +326,7 @@ function renderInspector(sel) {
           <div class="prop-row"><label>Factor mag. Km</label><input type="number" id="inp-kmag" min="0.2" step="0.3" value="${c.kMag}" /></div>
           <div class="prop-row"><label>R bobina (Ω)</label><input type="number" id="inp-rcoil" min="1" step="2" value="${c.rCoil}" /></div>
         </div>`;
+    }
 
     inspectorContent.innerHTML = `
       <div class="prop-group">

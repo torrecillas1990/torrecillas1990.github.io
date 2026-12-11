@@ -234,7 +234,7 @@ export class ToolManager {
           c.x = this.camera.snap(rawWorld.x + this.dragOffset.x);
           c.y = this.camera.snap(rawWorld.y + this.dragOffset.y);
         }
-      } else if (this.selection?.kind === 'body' && this.dragOffset) {
+      } else if (this.selection?.kind === 'body' && this.dragOffset && this.didDrag) {
         const b = this.world.getBody(this.selection.id);
         if (b) {
           b.x = this.camera.snap(rawWorld.x + this.dragOffset.x);
@@ -247,7 +247,7 @@ export class ToolManager {
 
     const curr = { x: this.camera.snap(rawWorld.x), y: this.camera.snap(rawWorld.y) };
 
-    if (this.activeTool === 'box' || this.activeTool === 'magnet')
+    if (this.activeTool === 'box' || this.activeTool === 'magnet') {
       this.preview = {
         type: 'box',
         x: (this.startWorld.x + curr.x) / 2,
@@ -276,7 +276,9 @@ export class ToolManager {
 
     if (this.isPanning) {
       this.isPanning = false;
-      this.canvas.style.cursor = this.activeTool === 'pan' ? 'grab' : 'default';
+      this.canvas.style.cursor = this.activeTool === 'pan'
+        ? 'grab'
+        : this.activeTool === 'select' ? 'default' : 'crosshair';
       return;
     }
 
@@ -311,11 +313,16 @@ export class ToolManager {
     // Finalizar creación de cuerpos y uniones mecánicas
     if (this.preview) {
       if (this.preview.type === 'box' || this.preview.type === 'circle' || this.preview.type === 'gear') {
-        const isMag = Boolean(this.preview.isMagnet);
+        const { isMagnet, ...shapeProps } = this.preview;
+        const isMag = Boolean(isMagnet);
+
+        if (this.preview.type === 'box' && isMag) {
+          shapeProps.width = Math.max(0.45, shapeProps.width);
+          shapeProps.height = Math.max(0.18, shapeProps.height);
+        }
+
         const body = this.world.addBody({
-          ...this.preview,
-          width: isMag ? Math.max(0.45, this.preview.width) : this.preview.width,
-          height: isMag ? Math.max(0.18, this.preview.height) : this.preview.height,
+          ...shapeProps,
           materialId: isMag ? 'neodymium' : this.defaultMaterial,
           magnetStrength: isMag ? 2.5 : 0,
           isStatic: this.defaultStatic

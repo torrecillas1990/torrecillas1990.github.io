@@ -62,7 +62,8 @@ export class Renderer2D {
     if (this.showVectors) this.drawVectors(ctx, world);
     if (toolPreview) this.drawToolPreview(ctx, toolPreview);
 
-    ctx.restore();
+    ctx.restore(); // restaura transformación de cámara
+    ctx.restore(); // restaura ctx.scale(dpr, dpr)
   }
 
   drawGrid(ctx) {
@@ -738,6 +739,7 @@ export class Renderer2D {
       ctx.stroke();
 
       this.drawMiniLabel(ctx, c.energized ? 'ACT' : 'OFF', 0, 0.30, c.energized ? '#38bdf8' : '#94a3b8');
+	}
 
     // Pines terminales (soporte dinámico 2 o 3 pines)
     for (let p = 0; p < pinOffsets.length; p++) {
@@ -930,14 +932,8 @@ export class Renderer2D {
     }
     ctx.restore();
   }
-}
 
-function formatOhms(r) {
-  if (r >= 1000) return `${(r / 1000).toFixed(r % 1000 === 0 ? 0 : 1)}kΩ`;
-  return `${Math.round(r)}Ω`;
-}
-
-drawMagneticField(ctx, world, magnetism) {
+  drawMagneticField(ctx, world, magnetism) {
     const dipoles = magnetism.getDipoles(world);
     if (dipoles.length === 0) return;
 
@@ -954,11 +950,9 @@ drawMagneticField(ctx, world, magnetism) {
       const startR = 0.14;
 
       for (let i = 0; i < raysPerDipole; i++) {
-        // Semillas distribuidas alrededor del polo Norte del dipolo
         const spread = ((i + 0.5) / raysPerDipole - 0.5) * Math.PI * 1.45;
         const a = baseAngle + spread;
 
-        // Trazar hacia delante (+B) saliendo de N hacia S
         let x = d.x + Math.cos(a) * startR;
         let y = d.y + Math.sin(a) * startR;
         const pts = [{ x, y, bMag: 0 }];
@@ -968,7 +962,6 @@ drawMagneticField(ctx, world, magnetism) {
           const mag1 = Math.hypot(b1.bx, b1.by);
           if (mag1 < 0.03) break;
 
-          // Integración RK2 (punto medio) para líneas suaves y cerradas
           const mx = x + (b1.bx / mag1) * (stepSize * 0.5);
           const my = y + (b1.by / mag1) * (stepSize * 0.5);
           const b2 = magnetism.evalFieldAt(dipoles, mx, my);
@@ -979,7 +972,6 @@ drawMagneticField(ctx, world, magnetism) {
           y += (b2.by / mag2) * stepSize;
           pts.push({ x, y, bMag: mag2 });
 
-          // Detener si entramos en el núcleo de algún dipolo
           let hitCore = false;
           for (const other of dipoles) {
             if (s > 3 && Math.hypot(x - other.x, y - other.y) < 0.12) {
@@ -1000,7 +992,6 @@ drawMagneticField(ctx, world, magnetism) {
         for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
         ctx.stroke();
 
-        // Flecha direccional en el punto medio de la línea de campo
         const mid = Math.floor(pts.length * 0.5);
         if (mid > 0 && mid < pts.length) {
           const p0 = pts[mid - 1];
@@ -1041,3 +1032,9 @@ drawMagneticField(ctx, world, magnetism) {
     }
     ctx.restore();
   }
+} // <-- fin de class Renderer2D
+
+function formatOhms(r) {
+  if (r >= 1000) return `${(r / 1000).toFixed(r % 1000 === 0 ? 0 : 1)}kΩ`;
+  return `${Math.round(r)}Ω`;
+}

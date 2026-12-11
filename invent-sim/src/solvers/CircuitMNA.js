@@ -437,7 +437,6 @@ export class CircuitMNA {
       return r >= 0 ? solution[r] : 0;
     };
 
-    let vIdx = 0;
     for (const c of comps) {
       const pCount = world.getPinCount(c);
       const pv = [];
