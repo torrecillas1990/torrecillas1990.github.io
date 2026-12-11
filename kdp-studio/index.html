@@ -1,0 +1,2656 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>KDP Studio — Maquetador de Libros Amazon KDP</title>
+
+  <!-- Google Fonts: Fuentes editoriales y de interfaz -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&family=Cormorant+Garamond:ital,wght@0,400;0,700;1,400;1,700&family=DM+Serif+Display:ital@0;1&family=Dancing+Script:wght@400;700&family=Inter:ital,wght@0,400;0,600;0,700;1,400;1,700&family=Lora:ital,wght@0,400;0,700;1,400;1,700&family=Merriweather:ital,wght@0,400;0,700;1,400;1,700&family=Montserrat:ital,wght@0,400;0,600;0,700;1,400;1,700&family=Oswald:wght@400;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=Roboto+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            studio: {
+              950: '#0b0f19',
+              900: '#111827',
+              850: '#161e2e',
+              800: '#1e293b',
+              700: '#334155',
+              600: '#475569'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Librerías externas: EXIF y jsPDF -->
+  <script src="https://cdn.jsdelivr.net/npm/exifr/dist/full.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      height: 100%; width: 100%;
+      overflow: hidden;
+      background-color: #0b0f19;
+      color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+    }
+
+    /* Scrollbars discretas estilo estudio */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #111827; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Lienzo y elementos */
+    #workspace-bg {
+      background-color: #0f172a;
+      background-image: radial-gradient(#1e293b 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    .canvas-element {
+      position: absolute;
+      transform-origin: center center;
+      cursor: move;
+      touch-action: none;
+    }
+    .canvas-element.selected {
+      outline: 2px solid #38bdf8;
+      outline-offset: 1px;
+    }
+    .canvas-element.editing-text {
+      cursor: text;
+      outline: 2px solid #818cf8;
+      user-select: text;
+    }
+
+    /* Tiradores de redimensionado y rotación */
+    .resize-handle {
+      position: absolute;
+      width: 10px; height: 10px;
+      background: #ffffff;
+      border: 2px solid #0284c7;
+      border-radius: 50%;
+      z-index: 40;
+      transform: translate(-50%, -50%);
+    }
+    .resize-handle.nw { top: 0; left: 0; cursor: nwse-resize; }
+    .resize-handle.n  { top: 0; left: 50%; cursor: ns-resize; }
+    .resize-handle.ne { top: 0; left: 100%; cursor: nesw-resize; }
+    .resize-handle.e  { top: 50%; left: 100%; cursor: ew-resize; }
+    .resize-handle.se { top: 100%; left: 100%; cursor: nwse-resize; }
+    .resize-handle.s  { top: 100%; left: 50%; cursor: ns-resize; }
+    .resize-handle.sw { top: 100%; left: 0; cursor: nesw-resize; }
+    .resize-handle.w  { top: 50%; left: 0; cursor: ew-resize; }
+
+    .rotate-handle {
+      position: absolute;
+      top: -26px; left: 50%;
+      width: 18px; height: 18px;
+      background: #0284c7;
+      color: #fff;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      transform: translateX(-50%);
+      cursor: grab;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px;
+      z-index: 40;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+    .rotate-handle::after {
+      content: '';
+      position: absolute;
+      top: 16px; left: 50%;
+      width: 1.5px; height: 10px;
+      background: #38bdf8;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+
+    /* Guías magnéticas */
+    .snap-guide-v, .snap-guide-h {
+      position: absolute;
+      pointer-events: none;
+      z-index: 45;
+      display: none;
+    }
+    .snap-guide-v { top: 0; bottom: 0; width: 1px; background: #ec4899; left: 50%; }
+    .snap-guide-h { left: 0; right: 0; height: 1px; background: #ec4899; top: 50%; }
+
+    /* Pliego de 2 páginas y sombra de lomo central */
+    .stage-page {
+      position: relative;
+      overflow: hidden;
+      background: #ffffff;
+      transition: box-shadow 0.15s ease;
+    }
+    .stage-page.active-spread-page {
+      box-shadow: 0 0 0 2px #38bdf8;
+      z-index: 2;
+    }
+    .spread-gutter-left::after {
+      content: '';
+      position: absolute;
+      top: 0; bottom: 0; right: 0;
+      width: 22px;
+      background: linear-gradient(to left, rgba(15,23,42,0.18), rgba(15,23,42,0.04) 45%, transparent);
+      pointer-events: none;
+      z-index: 44;
+    }
+    .spread-gutter-right::after {
+      content: '';
+      position: absolute;
+      top: 0; bottom: 0; left: 0;
+      width: 22px;
+      background: linear-gradient(to right, rgba(15,23,42,0.18), rgba(15,23,42,0.04) 45%, transparent);
+      pointer-events: none;
+      z-index: 44;
+    }
+
+    /* Inputs compactos */
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch {
+      border: 1px solid #475569;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden">
+
+  <!-- ==================== BARRA SUPERIOR ==================== -->
+  <header class="h-14 bg-studio-900 border-b border-studio-800 flex items-center justify-between px-3 gap-2 shrink-0 z-30">
+    <!-- Logo + Título del proyecto -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-md">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+        </svg>
+      </div>
+      <div class="hidden sm:flex flex-col min-w-0">
+        <input id="project-title" type="text" value="Anuario de Viajes 2026"
+          class="bg-transparent text-sm font-semibold text-white focus:outline-none focus:bg-studio-800 px-1.5 py-0.5 rounded w-40 md:w-52 truncate"
+          title="Haz clic para cambiar el título del libro" />
+        <span class="text-[10px] text-slate-400 px-1.5">KDP Studio · Maquetador Oficial</span>
+      </div>
+    </div>
+
+    <!-- Selector de Modo: Interior / Portada -->
+    <div class="flex items-center bg-studio-950 p-1 rounded-lg border border-studio-800 shrink-0">
+      <button id="mode-interior-btn" onclick="setMode('interior')"
+        class="px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 bg-sky-600 text-white shadow">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span class="hidden md:inline">Interior (Libro)</span>
+        <span class="md:hidden">Interior</span>
+      </button>
+      <button id="mode-cover-btn" onclick="setMode('cover')"
+        class="px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="11" y1="4" x2="11" y2="20"/><line x1="13" y1="4" x2="13" y2="20"/></svg>
+        <span class="hidden md:inline">Portada Completa</span>
+        <span class="md:hidden">Portada</span>
+      </button>
+    </div>
+
+    <!-- Selector de Vista: 1 Página / 2 Páginas (Pliego) — Solo visible en Interior -->
+    <div id="view-mode-switcher" class="flex items-center bg-studio-950 p-1 rounded-lg border border-studio-800 shrink-0">
+      <button id="view-single-btn" onclick="setViewMode('single')" title="Ver 1 página"
+        class="px-2.5 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 bg-studio-800 text-sky-300 shadow">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1.5"/></svg>
+        <span class="hidden xl:inline">1 Página</span>
+        <span class="xl:hidden">1 Pág</span>
+      </button>
+      <button id="view-spread-btn" onclick="setViewMode('spread')" title="Ver 2 páginas enfrentadas (Pliego editorial)"
+        class="px-2.5 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="9" height="16" rx="1"/><rect x="13" y="4" width="9" height="16" rx="1"/></svg>
+        <span class="hidden xl:inline">2 Páginas (Pliego)</span>
+        <span class="xl:hidden">Pliego</span>
+      </button>
+    </div>
+
+    <!-- Controles derechos: Márgenes KDP, Deshacer/Rehacer, Zoom, Guardar, Exportar -->
+    <div class="flex items-center gap-1.5 md:gap-2 shrink-0">
+      <!-- Switch Márgenes KDP -->
+      <label class="flex items-center gap-1.5 bg-studio-800 hover:bg-studio-700 px-2.5 py-1.5 rounded-lg cursor-pointer border border-studio-700 transition" title="Mostrar u ocultar márgenes oficiales de Amazon KDP">
+        <input id="toggle-kdp-margins" type="checkbox" checked onchange="toggleMargins(this.checked)" class="accent-sky-500 w-3.5 h-3.5 rounded" />
+        <span class="text-xs font-medium text-slate-200 hidden lg:inline">Márgenes KDP</span>
+        <span class="text-xs font-medium text-slate-200 lg:hidden">KDP</span>
+      </label>
+
+      <!-- Deshacer / Rehacer -->
+      <div class="hidden sm:flex items-center bg-studio-800 rounded-lg border border-studio-700">
+        <button onclick="undo()" title="Deshacer (Ctrl+Z)" class="p-1.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-l-lg">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l5-5M3 10l5 5"/></svg>
+        </button>
+        <button onclick="redo()" title="Rehacer (Ctrl+Y)" class="p-1.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-r-lg border-l border-studio-700">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a5 5 0 00-5 5v2m15-7l-5-5m5 5l-5 5"/></svg>
+        </button>
+      </div>
+
+      <!-- Zoom -->
+      <div class="hidden md:flex items-center bg-studio-800 rounded-lg border border-studio-700 text-xs">
+        <button onclick="adjustZoom(-0.1)" class="px-2 py-1.5 hover:bg-studio-700 rounded-l-lg text-slate-300">−</button>
+        <button id="zoom-label" onclick="fitZoom()" title="Ajustar a pantalla" class="px-2 py-1.5 font-mono text-slate-200 hover:bg-studio-700 min-w-[48px] text-center">100%</button>
+        <button onclick="adjustZoom(0.1)" class="px-2 py-1.5 hover:bg-studio-700 rounded-r-lg text-slate-300">+</button>
+      </div>
+
+      <!-- Guardar / Cargar JSON -->
+      <div class="flex items-center bg-studio-800 rounded-lg border border-studio-700">
+        <button onclick="saveProjectJSON()" title="Guardar proyecto (.kdp.json)" class="p-1.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-l-lg">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+        </button>
+        <button onclick="document.getElementById('load-json-input').click()" title="Cargar proyecto (.kdp.json)" class="p-1.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-r-lg border-l border-studio-700">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+        </button>
+        <input id="load-json-input" type="file" accept=".json,.kdp.json" class="hidden" onchange="loadProjectJSON(event)" />
+      </div>
+
+      <!-- Botón Exportar KDP -->
+      <button onclick="openExportModal()"
+        class="bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg flex items-center gap-1.5 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <span class="hidden sm:inline">Exportar KDP</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== CUERPO PRINCIPAL ==================== -->
+  <div class="flex-1 flex overflow-hidden min-h-0">
+
+    <!-- RAIL IZQUIERDO DE PESTAÑAS -->
+    <nav class="w-16 bg-studio-950 border-r border-studio-800 flex flex-col items-center py-2 gap-1.5 shrink-0 z-20">
+      <button onclick="switchLeftTab('kdp')" id="tab-btn-kdp" class="left-tab-btn w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-sky-400 bg-studio-800 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+        <span class="text-[10px] font-medium">KDP</span>
+      </button>
+      <button onclick="switchLeftTab('photos')" id="tab-btn-photos" class="left-tab-btn w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white hover:bg-studio-800/60 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+        <span class="text-[10px] font-medium">Fotos</span>
+      </button>
+      <button onclick="switchLeftTab('text')" id="tab-btn-text" class="left-tab-btn w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white hover:bg-studio-800/60 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M12 6v14m-4 0h8"/></svg>
+        <span class="text-[10px] font-medium">Textos</span>
+      </button>
+      <button onclick="switchLeftTab('shapes')" id="tab-btn-shapes" class="left-tab-btn w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white hover:bg-studio-800/60 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5"/><rect x="12" y="12" width="8" height="8" rx="1.5"/></svg>
+        <span class="text-[10px] font-medium">Formas</span>
+      </button>
+      <button onclick="switchLeftTab('templates')" id="tab-btn-templates" class="left-tab-btn w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white hover:bg-studio-800/60 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        <span class="text-[10px] font-medium">Diseño</span>
+      </button>
+    </nav>
+
+    <!-- PANEL IZQUIERDO DESPLEGABLE -->
+    <aside id="left-drawer" class="w-64 lg:w-72 bg-studio-900 border-r border-studio-800 flex flex-col overflow-y-auto p-3.5 shrink-0 z-20">
+
+      <!-- PESTAÑA 1: CONFIGURACIÓN KDP -->
+      <div id="panel-kdp" class="left-panel space-y-4">
+        <div>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2">Formato Amazon KDP</h2>
+          <label class="block text-xs text-slate-300 mb-1">Encuadernación</label>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="bind-paperback" onclick="updateKDPConfig('binding', 'paperback')" class="px-2 py-2 rounded-lg text-xs font-semibold border border-studio-700 bg-studio-800 text-slate-300 hover:text-white transition">Tapa Blanda</button>
+            <button id="bind-hardcover" onclick="updateKDPConfig('binding', 'hardcover')" class="px-2 py-2 rounded-lg text-xs font-semibold border border-sky-500 bg-sky-600/20 text-sky-300 transition">Tapa Dura</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">Tamaño de Corte (Trim Size)</label>
+          <select id="kdp-trim-select" onchange="updateKDPConfig('trimId', this.value)"
+            class="w-full bg-studio-800 border border-studio-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-sky-500"></select>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">Papel y Tinta (Grosor Lomo)</label>
+          <select id="kdp-paper-select" onchange="updateKDPConfig('paperId', this.value)"
+            class="w-full bg-studio-800 border border-studio-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-sky-500"></select>
+        </div>
+
+        <div class="flex items-center justify-between bg-studio-850 p-2.5 rounded-lg border border-studio-800">
+          <div>
+            <div class="text-xs font-semibold text-white">Sangrado Interior (Bleed)</div>
+            <div class="text-[10px] text-slate-400">+0.125" en bordes sup/inf/ext</div>
+          </div>
+          <input id="kdp-bleed-toggle" type="checkbox" checked onchange="updateKDPConfig('bleed', this.checked)" class="w-4 h-4 accent-sky-500 cursor-pointer" />
+        </div>
+
+        <!-- Estado de páginas vs mínimo KDP -->
+        <div id="kdp-pages-status" class="bg-studio-850 p-3 rounded-lg border border-studio-800 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300">Páginas actuales:</span>
+            <span id="kdp-page-count-badge" class="font-bold text-amber-400">4 / 75 mín.</span>
+          </div>
+          <div class="w-full bg-studio-950 h-1.5 rounded-full overflow-hidden">
+            <div id="kdp-page-progress" class="bg-amber-400 h-full transition-all" style="width: 10%"></div>
+          </div>
+          <p id="kdp-page-hint" class="text-[10px] text-slate-400 leading-relaxed"></p>
+          <button id="btn-fill-75" onclick="fillPagesToMinimum()" class="w-full py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-xs font-semibold transition">
+            + Rellenar hasta 75 págs
+          </button>
+        </div>
+
+        <!-- Ficha técnica calculada -->
+        <div class="bg-studio-950 p-3 rounded-lg border border-studio-800 text-[11px] space-y-1.5">
+          <div class="font-semibold text-slate-300 border-b border-studio-800 pb-1 mb-1">Especificaciones Calculadas</div>
+          <div class="flex justify-between"><span class="text-slate-400">Interior PDF:</span><span id="spec-interior" class="font-mono text-sky-300"></span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Portada PDF:</span><span id="spec-cover" class="font-mono text-sky-300"></span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Ancho Lomo:</span><span id="spec-spine" class="font-mono text-emerald-300"></span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Margen Lomo:</span><span id="spec-gutter" class="font-mono text-slate-200"></span></div>
+        </div>
+      </div>
+
+      <!-- PESTAÑA 2: FOTOS Y METADATOS EXIF -->
+      <div id="panel-photos" class="left-panel hidden space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Biblioteca de Fotos</h2>
+        <div class="grid grid-cols-1 gap-2">
+          <button onclick="document.getElementById('folder-input').click()"
+            class="w-full py-2 px-3 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition shadow">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+            Cargar carpeta de fotos
+          </button>
+          <button onclick="document.getElementById('files-input').click()"
+            class="w-full py-2 px-3 bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            Añadir fotos sueltas
+          </button>
+          <input id="folder-input" type="file" webkitdirectory directory multiple accept="image/*" class="hidden" onchange="handlePhotoFiles(this.files)" />
+          <input id="files-input" type="file" multiple accept="image/*" class="hidden" onchange="handlePhotoFiles(this.files)" />
+        </div>
+        <p class="text-[10px] text-slate-400 text-center">También puedes arrastrar fotos directamente al lienzo.</p>
+        <div id="photo-gallery" class="grid grid-cols-2 gap-2 pt-1">
+          <div class="col-span-2 text-center py-8 text-xs text-slate-500 border border-dashed border-studio-700 rounded-lg">
+            No hay fotos cargadas aún.<br/>Carga una carpeta o arrastra imágenes.
+          </div>
+        </div>
+      </div>
+
+      <!-- PESTAÑA 3: TEXTOS -->
+      <div id="panel-text" class="left-panel hidden space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Añadir Texto</h2>
+        <button onclick="addTextElement('title')" class="w-full p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg text-left transition">
+          <div class="text-lg font-bold text-white" style="font-family: 'Playfair Display', serif;">Añadir un Título</div>
+          <div class="text-[10px] text-slate-400">Playfair Display · 32 pt</div>
+        </button>
+        <button onclick="addTextElement('subtitle')" class="w-full p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg text-left transition">
+          <div class="text-sm font-semibold tracking-widest uppercase text-slate-200" style="font-family: 'Montserrat', sans-serif;">SUBTÍTULO EDITORIAL</div>
+          <div class="text-[10px] text-slate-400">Montserrat · 14 pt</div>
+        </button>
+        <button onclick="addTextElement('body')" class="w-full p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg text-left transition">
+          <div class="text-xs text-slate-300 leading-relaxed" style="font-family: 'Lora', serif;">Añadir párrafo o anécdota del viaje con tipografía legible...</div>
+          <div class="text-[10px] text-slate-400 mt-1">Lora · 11 pt</div>
+        </button>
+        <button onclick="addTextElement('caption')" class="w-full p-2.5 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg text-left transition">
+          <div class="text-[11px] font-mono text-slate-300">39.8628° N, 4.0273° W · PIE DE FOTO</div>
+          <div class="text-[10px] text-slate-400">Roboto Mono · 9 pt</div>
+        </button>
+      </div>
+
+      <!-- PESTAÑA 4: FORMAS -->
+      <div id="panel-shapes" class="left-panel hidden space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Formas Vectoriales</h2>
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="addShapeElement('rect')" class="p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg flex flex-col items-center gap-1.5 transition" title="Rectángulo">
+            <svg class="w-7 h-7 text-sky-400" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="5" width="18" height="14"/></svg>
+            <span class="text-[10px] text-slate-300">Rectángulo</span>
+          </button>
+          <button onclick="addShapeElement('roundRect')" class="p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg flex flex-col items-center gap-1.5 transition" title="Rectángulo redondeado">
+            <svg class="w-7 h-7 text-sky-400" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="5" width="18" height="14" rx="4"/></svg>
+            <span class="text-[10px] text-slate-300">Redond.</span>
+          </button>
+          <button onclick="addShapeElement('circle')" class="p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg flex flex-col items-center gap-1.5 transition" title="Círculo / Elipse">
+            <svg class="w-7 h-7 text-sky-400" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="9"/></svg>
+            <span class="text-[10px] text-slate-300">Círculo</span>
+          </button>
+          <button onclick="addShapeElement('triangle')" class="p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg flex flex-col items-center gap-1.5 transition" title="Triángulo">
+            <svg class="w-7 h-7 text-sky-400" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,3 22,20 2,20"/></svg>
+            <span class="text-[10px] text-slate-300">Triángulo</span>
+          </button>
+          <button onclick="addShapeElement('line')" class="p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg flex flex-col items-center gap-1.5 transition" title="Línea divisoria">
+            <svg class="w-7 h-7 text-sky-400" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><line x1="2" y1="12" x2="22" y2="12"/></svg>
+            <span class="text-[10px] text-slate-300">Línea</span>
+          </button>
+          <button onclick="addShapeElement('star')" class="p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg flex flex-col items-center gap-1.5 transition" title="Estrella">
+            <svg class="w-7 h-7 text-sky-400" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26"/></svg>
+            <span class="text-[10px] text-slate-300">Estrella</span>
+          </button>
+          <button onclick="addShapeElement('diamond')" class="p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg flex flex-col items-center gap-1.5 transition" title="Rombo">
+            <svg class="w-7 h-7 text-sky-400" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 22,12 12,22 2,12"/></svg>
+            <span class="text-[10px] text-slate-300">Rombo</span>
+          </button>
+          <button onclick="addShapeElement('frame')" class="p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg flex flex-col items-center gap-1.5 transition" title="Marco decorativo hueco">
+            <svg class="w-7 h-7 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18"/><rect x="6" y="6" width="12" height="12" stroke-width="1"/></svg>
+            <span class="text-[10px] text-slate-300">Marco</span>
+          </button>
+          <button onclick="addShapeElement('gpsPin')" class="p-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg flex flex-col items-center gap-1.5 transition" title="Pin GPS">
+            <svg class="w-7 h-7 text-sky-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 010-5 2.5 2.5 0 010 5z"/></svg>
+            <span class="text-[10px] text-slate-300">Pin GPS</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- PESTAÑA 5: PLANTILLAS Y COLOR DE FONDO -->
+      <div id="panel-templates" class="left-panel hidden space-y-4">
+        <div>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2">Color de Fondo</h2>
+          <div class="flex items-center gap-2 mb-2">
+            <input id="page-bg-color" type="color" value="#ffffff" onchange="setCurrentBackground(this.value)" class="w-9 h-8 rounded" />
+            <span id="page-bg-hex" class="text-xs font-mono text-slate-300">#ffffff</span>
+          </div>
+          <div class="grid grid-cols-7 gap-1.5 mb-2.5">
+            <button onclick="setCurrentBackground('#ffffff')" class="w-7 h-7 rounded-md border border-slate-600" style="background:#ffffff" title="Blanco puro"></button>
+            <button onclick="setCurrentBackground('#faf6f0')" class="w-7 h-7 rounded-md border border-slate-600" style="background:#faf6f0" title="Papel Crema"></button>
+            <button onclick="setCurrentBackground('#e8dfd5')" class="w-7 h-7 rounded-md border border-slate-600" style="background:#e8dfd5" title="Arena"></button>
+            <button onclick="setCurrentBackground('#dce3dc')" class="w-7 h-7 rounded-md border border-slate-600" style="background:#dce3dc" title="Verde Salvia"></button>
+            <button onclick="setCurrentBackground('#1e293b')" class="w-7 h-7 rounded-md border border-slate-600" style="background:#1e293b" title="Azul Noche"></button>
+            <button onclick="setCurrentBackground('#c97a63')" class="w-7 h-7 rounded-md border border-slate-600" style="background:#c97a63" title="Terracota"></button>
+            <button onclick="setCurrentBackground('#18181b')" class="w-7 h-7 rounded-md border border-slate-600" style="background:#18181b" title="Carbón"></button>
+          </div>
+          <button onclick="applyBackgroundToAllPages()" class="w-full py-1.5 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg text-xs text-slate-200 transition">
+            Aplicar fondo a todas las páginas
+          </button>
+        </div>
+
+        <div class="border-t border-studio-800 pt-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2">Plantillas Libro de Viajes</h2>
+          <p class="text-[10px] text-slate-400 mb-2">Añade una estructura editorial lista para editar en la página actual:</p>
+          <div class="space-y-2">
+            <button onclick="applyTravelTemplate('chapter')" class="w-full p-2.5 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg text-left transition">
+              <div class="text-xs font-semibold text-white">Portadilla de Capítulo</div>
+              <div class="text-[10px] text-slate-400">Pin GPS, título, fecha y coordenadas</div>
+            </button>
+            <button onclick="applyTravelTemplate('hero')" class="w-full p-2.5 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg text-left transition">
+              <div class="text-xs font-semibold text-white">Foto Protagonista Editorial</div>
+              <div class="text-[10px] text-slate-400">Marco amplio superior + pie de foto</div>
+            </button>
+            <button onclick="applyTravelTemplate('mosaic')" class="w-full p-2.5 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg text-left transition">
+              <div class="text-xs font-semibold text-white">Mosaico 2×2 + Anécdota</div>
+              <div class="text-[10px] text-slate-400">Cuadrícula de 4 marcos y bloque de texto</div>
+            </button>
+            <button onclick="applyTravelTemplate('fullbleed')" class="w-full p-2.5 bg-studio-800 hover:bg-studio-700 border border-studio-700 rounded-lg text-left transition">
+              <div class="text-xs font-semibold text-white">Foto a Sangre Completa</div>
+              <div class="text-[10px] text-slate-400">Fondo completo con etiqueta minimalista</div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- ÁREA CENTRAL DE TRABAJO (LIENZO + BARRA DE PÁGINAS) -->
+    <main class="flex-1 flex flex-col min-w-0 overflow-hidden relative">
+      <!-- Badge técnico superior -->
+      <div class="h-9 bg-studio-900/90 border-b border-studio-800 flex items-center justify-between px-4 text-[11px] shrink-0 z-10 gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <!-- Navegación rápida por página o pliego -->
+          <div id="spread-nav-controls" class="flex items-center bg-studio-800 rounded-md border border-studio-700 shrink-0">
+            <button onclick="navigatePages(-1)" title="Anterior" class="px-2 py-0.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-l-md">‹</button>
+            <button onclick="navigatePages(1)" title="Siguiente" class="px-2 py-0.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-r-md border-l border-studio-700">›</button>
+          </div>
+          <div id="canvas-info-badge" class="flex items-center gap-2 text-slate-300 font-mono truncate"></div>
+        </div>
+        <div id="kdp-legend" class="hidden sm:flex items-center gap-3 text-[10px] shrink-0">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500/40 border border-rose-500 inline-block"></span> Sangrado / Wrap</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm border border-dashed border-sky-400 inline-block"></span> Área Segura</span>
+          <span id="legend-hinge" class="hidden items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500/30 border border-amber-500 inline-block"></span> Bisagra</span>
+        </div>
+      </div>
+
+      <!-- Contenedor scrollable del lienzo -->
+      <div id="workspace-bg" class="flex-1 overflow-auto flex items-center justify-center p-8 relative"
+           ondragover="event.preventDefault()" ondrop="handleCanvasDrop(event)" onmousedown="handleWorkspaceMouseDown(event)">
+        <!-- Contenedor escalado del lienzo (soporta 1 página, pliego de 2 páginas o portada completa) -->
+        <div id="stage-wrapper" class="relative flex items-center justify-center transition-shadow" style="box-shadow: 0 25px 60px rgba(0,0,0,0.65);"></div>
+      </div>
+
+      <!-- BARRA INFERIOR DE PÁGINAS (Solo en Modo Interior) -->
+      <div id="pages-bar" class="h-24 bg-studio-900 border-t border-studio-800 flex items-center px-3 gap-2 shrink-0 overflow-x-auto z-20">
+        <div id="pages-list" class="flex items-center gap-2"></div>
+        <button onclick="addPage()" class="h-16 px-3 rounded-lg border-2 border-dashed border-studio-700 hover:border-sky-500 hover:text-sky-400 text-slate-400 flex flex-col items-center justify-center gap-1 shrink-0 transition text-[11px] font-semibold">
+          <span class="text-lg leading-none">+</span>
+          <span>Página</span>
+        </button>
+        <button onclick="addSpread()" class="h-16 px-3 rounded-lg border-2 border-dashed border-studio-700 hover:border-indigo-400 hover:text-indigo-300 text-slate-400 flex flex-col items-center justify-center gap-1 shrink-0 transition text-[11px] font-semibold" title="Añadir un pliego completo (2 páginas)">
+          <span class="text-lg leading-none">+2</span>
+          <span>Pliego</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- PANEL INSPECTOR DERECHO -->
+    <aside id="inspector-panel" class="w-64 lg:w-72 bg-studio-900 border-l border-studio-800 flex flex-col overflow-y-auto p-3.5 shrink-0 z-20">
+      <div id="inspector-content" class="space-y-4"></div>
+    </aside>
+
+  </div>
+
+  <!-- ==================== MODAL DE EXPORTACIÓN KDP ==================== -->
+  <div id="export-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-studio-900 border border-studio-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between border-b border-studio-800 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-white">Exportar PDF para Amazon KDP</h3>
+          <p class="text-xs text-slate-400">Listo para subir directamente a tu panel de KDP</p>
+        </div>
+        <button onclick="closeExportModal()" class="text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+
+      <!-- Resumen técnico KDP -->
+      <div class="bg-studio-950 rounded-xl p-3.5 border border-studio-800 text-xs space-y-1.5">
+        <div class="font-semibold text-sky-400 mb-1">Datos para seleccionar en la web de Amazon KDP:</div>
+        <div class="flex justify-between"><span class="text-slate-400">Encuadernación:</span><span id="exp-binding" class="font-semibold text-white"></span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Tamaño de corte:</span><span id="exp-trim" class="font-semibold text-white"></span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Sangrado interior:</span><span id="exp-bleed" class="font-semibold text-white"></span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Total de páginas:</span><span id="exp-pages" class="font-semibold text-white"></span></div>
+        <div class="flex justify-between"><span class="text-slate-400">Ancho del lomo:</span><span id="exp-spine" class="font-semibold text-emerald-400"></span></div>
+      </div>
+
+      <!-- Selector de DPI -->
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1.5">Resolución de exportación</label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex items-center gap-2 p-2.5 rounded-lg bg-studio-800 border border-studio-700 cursor-pointer">
+            <input type="radio" name="export-dpi" value="150" class="accent-sky-500" />
+            <div>
+              <div class="text-xs font-semibold text-white">150 DPI</div>
+              <div class="text-[10px] text-slate-400">Prueba rápida</div>
+            </div>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-lg bg-studio-800 border border-sky-500/60 cursor-pointer">
+            <input type="radio" name="export-dpi" value="300" checked class="accent-sky-500" />
+            <div>
+              <div class="text-xs font-semibold text-white">300 DPI</div>
+              <div class="text-[10px] text-sky-300">Calidad imprenta KDP</div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Barra de progreso -->
+      <div id="export-progress-box" class="hidden space-y-1.5">
+        <div class="flex justify-between text-xs text-slate-300">
+          <span id="export-progress-text">Renderizando...</span>
+          <span id="export-progress-pct">0%</span>
+        </div>
+        <div class="w-full h-2 bg-studio-950 rounded-full overflow-hidden">
+          <div id="export-progress-bar" class="h-full bg-sky-500 transition-all" style="width:0%"></div>
+        </div>
+      </div>
+
+      <!-- Botones de descarga -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+        <button id="btn-export-interior" onclick="exportInteriorPDF()"
+          class="py-2.5 px-4 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition shadow-lg">
+          Exportar Libro Interior (PDF)
+        </button>
+        <button id="btn-export-cover" onclick="exportCoverPDF()"
+          class="py-2.5 px-4 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition shadow-lg">
+          Exportar Portada Completa (PDF)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST DE NOTIFICACIONES -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-studio-800 border border-sky-500/50 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50"></div>
+
+  <!-- ==================== LÓGICA PRINCIPAL JAVASCRIPT ==================== -->
+  <script>
+    /* =========================================================================
+       1. CONSTANTES Y ESPECIFICACIONES OFICIALES DE AMAZON KDP
+       ========================================================================= */
+    const PX_PER_INCH = 96; // Escala base de pantalla (1 pulgada = 96px a zoom 100%)
+
+    const KDP_TRIMS = {
+      paperback: [
+        { id: '5x8',        w: 5,    h: 8,     label: '5 × 8" (12.7 × 20.32 cm)' },
+        { id: '5.06x7.81',  w: 5.06, h: 7.81,  label: '5.06 × 7.81" (12.85 × 19.84 cm)' },
+        { id: '5.25x8',     w: 5.25, h: 8,     label: '5.25 × 8" (13.34 × 20.32 cm)' },
+        { id: '5.5x8.5',    w: 5.5,  h: 8.5,   label: '5.5 × 8.5" (13.97 × 21.59 cm)' },
+        { id: '5.83x8.27',  w: 5.83, h: 8.27,  label: '5.83 × 8.27" A5 (14.8 × 21 cm)' },
+        { id: '6x9',        w: 6,    h: 9,     label: '6 × 9" (15.24 × 22.86 cm)' },
+        { id: '6.14x9.21',  w: 6.14, h: 9.21,  label: '6.14 × 9.21" (15.6 × 23.39 cm)' },
+        { id: '6.69x9.61',  w: 6.69, h: 9.61,  label: '6.69 × 9.61" (17 × 24.4 cm)' },
+        { id: '7x10',       w: 7,    h: 10,    label: '7 × 10" (17.78 × 25.4 cm)' },
+        { id: '7.44x9.69',  w: 7.44, h: 9.69,  label: '7.44 × 9.69" (18.9 × 24.61 cm)' },
+        { id: '7.5x9.25',   w: 7.5,  h: 9.25,  label: '7.5 × 9.25" (19.05 × 23.5 cm)' },
+        { id: '8x10',       w: 8,    h: 10,    label: '8 × 10" (20.32 × 25.4 cm)' },
+        { id: '8.25x6',     w: 8.25, h: 6,     label: '8.25 × 6" Apaisado (20.96 × 15.24 cm)' },
+        { id: '8.25x8.25',  w: 8.25, h: 8.25,  label: '8.25 × 8.25" Cuadrado (20.96 × 20.96 cm)' },
+        { id: '8.5x8.5',    w: 8.5,  h: 8.5,   label: '8.5 × 8.5" Cuadrado (21.59 × 21.59 cm)' },
+        { id: '8.5x11',     w: 8.5,  h: 11,    label: '8.5 × 11" (21.59 × 27.94 cm)' },
+        { id: '8.27x11.69', w: 8.27, h: 11.69, label: '8.27 × 11.69" A4 (21 × 29.7 cm)' }
+      ],
+      hardcover: [
+        { id: '5.5x8.5',    w: 5.5,  h: 8.5,   label: '5.5 × 8.5" (13.97 × 21.59 cm)' },
+        { id: '6x9',        w: 6,    h: 9,     label: '6 × 9" (15.24 × 22.86 cm)' },
+        { id: '6.14x9.21',  w: 6.14, h: 9.21,  label: '6.14 × 9.21" (15.6 × 23.39 cm)' },
+        { id: '7x10',       w: 7,    h: 10,    label: '7 × 10" (17.78 × 25.4 cm)' },
+        { id: '8.25x11',    w: 8.25, h: 11,    label: '8.25 × 11" (20.96 × 27.94 cm)' }
+      ]
+    };
+
+    const KDP_PAPERS = [
+      { id: 'bw_white',       label: 'B/N Papel Blanco (0.002252"/pág)',      factor: 0.002252, hardcover: true },
+      { id: 'bw_cream',       label: 'B/N Papel Crema (0.0025"/pág)',         factor: 0.0025,   hardcover: true },
+      { id: 'color_standard', label: 'Color Estándar Blanco (0.002252"/pág)', factor: 0.002252, hardcover: false },
+      { id: 'color_premium',  label: 'Color Prémium Blanco (0.002347"/pág)',  factor: 0.002347, hardcover: true }
+    ];
+
+    const EDITORIAL_FONTS = [
+      'Playfair Display', 'Cormorant Garamond', 'DM Serif Display', 'Merriweather',
+      'Lora', 'Montserrat', 'Inter', 'Oswald', 'Roboto Mono', 'Dancing Script', 'Caveat'
+    ];
+
+    const EDITORIAL_SWATCHES = ['#ffffff', '#faf6f0', '#e8dfd5', '#dce3dc', '#1e293b', '#c97a63', '#18181b', '#0284c7', '#b45309'];
+
+    /* =========================================================================
+       2. ESTADO GLOBAL DE LA APLICACIÓN
+       ========================================================================= */
+    let state = {
+      title: 'Anuario de Viajes 2026',
+      mode: 'interior', // 'interior' | 'cover'
+      viewMode: 'single', // 'single' | 'spread'
+      showMargins: true,
+      zoom: 0.8,
+      kdp: {
+        binding: 'hardcover',
+        trimId: '7x10',
+        paperId: 'color_premium',
+        bleed: true
+      },
+      currentPageIndex: 0,
+      selectedId: null,
+      inspectedPhotoId: null,
+      photos: [], // { id, name, dataUrl, width, height, exif: { date, gps, camera, settings } }
+      pages: [
+        { id: uid(), bg: '#faf6f0', elements: [] },
+        { id: uid(), bg: '#ffffff', elements: [] },
+        { id: uid(), bg: '#ffffff', elements: [] },
+        { id: uid(), bg: '#faf6f0', elements: [] }
+      ],
+      cover: {
+        bg: '#dce3dc',
+        elements: []
+      }
+    };
+
+    let historyStack = [];
+    let redoStack = [];
+    let isEditingText = false;
+
+    function uid() {
+      return 'el_' + Math.random().toString(36).slice(2, 10);
+    }
+
+    /* =========================================================================
+       3. CÁLCULOS MATEMÁTICOS OFICIALES DE AMAZON KDP
+       ========================================================================= */
+    function getTrimObj() {
+      const list = KDP_TRIMS[state.kdp.binding];
+      return list.find(t => t.id === state.kdp.trimId) || list[0];
+    }
+
+    function getPaperObj() {
+      return KDP_PAPERS.find(p => p.id === state.kdp.paperId) || KDP_PAPERS[3];
+    }
+
+    function getGutterMargin(pageCount) {
+      if (pageCount <= 150) return 0.375;
+      if (pageCount <= 300) return 0.5;
+      if (pageCount <= 500) return 0.625;
+      if (pageCount <= 700) return 0.75;
+      return 0.875;
+    }
+
+    function getKDPDimensions() {
+      const trim = getTrimObj();
+      const paper = getPaperObj();
+      const pages = state.pages.length;
+      const bleed = state.kdp.bleed;
+
+      // Interior
+      const intW = trim.w + (bleed ? 0.125 : 0);
+      const intH = trim.h + (bleed ? 0.25 : 0);
+      const gutter = getGutterMargin(pages);
+      const outerMargin = bleed ? 0.375 : 0.25;
+
+      // Portada
+      let covW, covH, spineW, wrap, boardW, boardH, hinge = 0;
+      if (state.kdp.binding === 'paperback') {
+        wrap = 0.125;
+        spineW = pages * paper.factor;
+        boardW = trim.w;
+        boardH = trim.h;
+        covW = wrap + boardW + spineW + boardW + wrap;
+        covH = wrap + boardH + wrap;
+      } else {
+        // Hardcover Case Laminate
+        wrap = 0.591;
+        boardW = trim.w + 0.118;
+        boardH = trim.h + 0.236;
+        spineW = (pages * paper.factor) + 0.189;
+        hinge = 0.394;
+        covW = wrap + boardW + spineW + boardW + wrap;
+        covH = wrap + boardH + wrap;
+      }
+
+      return {
+        trim, paper, pages, bleed,
+        intW, intH, gutter, outerMargin,
+        covW, covH, spineW, wrap, boardW, boardH, hinge,
+        activeW: state.mode === 'interior' ? intW : covW,
+        activeH: state.mode === 'interior' ? intH : covH
+      };
+    }
+
+    function getActiveCanvasData() {
+      return state.mode === 'interior' ? state.pages[state.currentPageIndex] : state.cover;
+    }
+
+    /* =========================================================================
+       4. HISTORIAL (DESHACER / REHACER) Y NOTIFICACIONES
+       ========================================================================= */
+    function pushHistory() {
+      const snap = JSON.stringify({
+        pages: state.pages,
+        cover: state.cover,
+        currentPageIndex: state.currentPageIndex,
+        kdp: state.kdp
+      });
+      historyStack.push(snap);
+      if (historyStack.length > 35) historyStack.shift();
+      redoStack = [];
+      saveLightPreferences();
+    }
+
+    function undo() {
+      if (historyStack.length === 0) return showToast('No hay más acciones para deshacer');
+      const current = JSON.stringify({
+        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp
+      });
+      redoStack.push(current);
+      const prev = JSON.parse(historyStack.pop());
+      state.pages = prev.pages;
+      state.cover = prev.cover;
+      state.currentPageIndex = Math.min(prev.currentPageIndex, state.pages.length - 1);
+      state.kdp = prev.kdp;
+      state.selectedId = null;
+      refreshAll();
+    }
+
+    function redo() {
+      if (redoStack.length === 0) return showToast('No hay acciones para rehacer');
+      const current = JSON.stringify({
+        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp
+      });
+      historyStack.push(current);
+      const next = JSON.parse(redoStack.pop());
+      state.pages = next.pages;
+      state.cover = next.cover;
+      state.currentPageIndex = Math.min(next.currentPageIndex, state.pages.length - 1);
+      state.kdp = next.kdp;
+      state.selectedId = null;
+      refreshAll();
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.add('opacity-0'), 3000);
+    }
+
+    /* =========================================================================
+       5. CAMBIO EN VIVO DE CONFIGURACIÓN KDP (CON ADAPTACIÓN PROPORCIONAL)
+       ========================================================================= */
+    function updateKDPConfig(key, value) {
+      const oldDim = getKDPDimensions();
+      pushHistory();
+
+      state.kdp[key] = value;
+
+      // Validar compatibilidad al cambiar a Tapa Dura
+      if (key === 'binding' && value === 'hardcover') {
+        const compatibleTrims = KDP_TRIMS.hardcover;
+        if (!compatibleTrims.some(t => t.id === state.kdp.trimId)) {
+          state.kdp.trimId = '7x10';
+          showToast('Tamaño ajustado a 7×10" (compatible con Tapa Dura KDP)');
+        }
+        if (state.kdp.paperId === 'color_standard') {
+          state.kdp.paperId = 'color_premium';
+          showToast('Papel ajustado a Color Prémium (requerido en Tapa Dura)');
+        }
+      }
+
+      const newDim = getKDPDimensions();
+
+      // Escalar elementos existentes suavemente para no perder el trabajo
+      const intScaleX = newDim.intW / oldDim.intW;
+      const intScaleY = newDim.intH / oldDim.intH;
+      if (Math.abs(intScaleX - 1) > 0.001 || Math.abs(intScaleY - 1) > 0.001) {
+        state.pages.forEach(p => {
+          p.elements.forEach(el => {
+            el.x *= intScaleX;
+            el.y *= intScaleY;
+            el.w *= intScaleX;
+            el.h *= intScaleY;
+          });
+        });
+      }
+
+      const covScaleX = newDim.covW / oldDim.covW;
+      const covScaleY = newDim.covH / oldDim.covH;
+      if (Math.abs(covScaleX - 1) > 0.001 || Math.abs(covScaleY - 1) > 0.001) {
+        state.cover.elements.forEach(el => {
+          el.x *= covScaleX;
+          el.y *= covScaleY;
+          el.w *= covScaleX;
+          el.h *= covScaleY;
+        });
+      }
+
+      refreshAll();
+      fitZoom();
+    }
+
+    function fillPagesToMinimum() {
+      const minPages = state.kdp.binding === 'hardcover' ? 75 : 24;
+      if (state.pages.length >= minPages) return;
+      pushHistory();
+      const defaultBg = state.pages[state.currentPageIndex]?.bg || '#ffffff';
+      while (state.pages.length < minPages) {
+        state.pages.push({ id: uid(), bg: defaultBg, elements: [] });
+      }
+      refreshAll();
+      showToast(`Libro ampliado a ${minPages} páginas (mínimo oficial KDP)`);
+    }
+
+    /* =========================================================================
+       6. MODOS, PESTAÑAS Y ZOOM
+       ========================================================================= */
+    function setMode(mode) {
+      state.mode = mode;
+      state.selectedId = null;
+      document.getElementById('mode-interior-btn').className = mode === 'interior'
+        ? 'px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 bg-sky-600 text-white shadow'
+        : 'px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white';
+      document.getElementById('mode-cover-btn').className = mode === 'cover'
+        ? 'px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 bg-sky-600 text-white shadow'
+        : 'px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white';
+      document.getElementById('pages-bar').style.display = mode === 'interior' ? 'flex' : 'none';
+      document.getElementById('view-mode-switcher').style.display = mode === 'interior' ? 'flex' : 'none';
+      document.getElementById('spread-nav-controls').style.display = mode === 'interior' ? 'flex' : 'none';
+      refreshAll();
+      fitZoom();
+    }
+
+    function setViewMode(vm) {
+      state.viewMode = vm;
+      document.getElementById('view-single-btn').className = vm === 'single'
+        ? 'px-2.5 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 bg-studio-800 text-sky-300 shadow'
+        : 'px-2.5 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white';
+      document.getElementById('view-spread-btn').className = vm === 'spread'
+        ? 'px-2.5 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 bg-studio-800 text-sky-300 shadow'
+        : 'px-2.5 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white';
+      refreshAll();
+      fitZoom();
+    }
+
+    // Devuelve los índices visibles en el lienzo actual en modo Interior
+    function getVisibleSpread() {
+      if (state.viewMode === 'single') {
+        return { left: null, right: null, single: state.currentPageIndex };
+      }
+      const idx = state.currentPageIndex;
+      if (idx === 0) {
+        return { left: null, right: 0, single: null };
+      }
+      if (idx % 2 === 1) {
+        // Página par (Izquierda): ej. Pág. 2 (idx 1) + Pág. 3 (idx 2)
+        return { left: idx, right: idx + 1 < state.pages.length ? idx + 1 : null, single: null };
+      } else {
+        // Página impar > 1 (Derecha): ej. Pág. 2 (idx 1) + Pág. 3 (idx 2)
+        return { left: idx - 1, right: idx, single: null };
+      }
+    }
+
+    function navigatePages(dir) {
+      if (state.mode !== 'interior') return;
+      if (state.viewMode === 'single') {
+        const next = Math.max(0, Math.min(state.pages.length - 1, state.currentPageIndex + dir));
+        if (next !== state.currentPageIndex) selectPage(next);
+        return;
+      }
+      // En modo pliego, avanzar o retroceder por pliegos completos
+      const sp = getVisibleSpread();
+      let target = state.currentPageIndex;
+      if (dir > 0) {
+        if (sp.right !== null && sp.right + 1 < state.pages.length) target = sp.right + 1;
+        else if (sp.left !== null && sp.left + 2 < state.pages.length) target = sp.left + 2;
+      } else {
+        if (sp.left === null) return; // Ya estamos en Pág. 1
+        target = Math.max(0, sp.left - 1);
+      }
+      if (target !== state.currentPageIndex) selectPage(target);
+    }
+
+    function switchLeftTab(tab) {
+      document.querySelectorAll('.left-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('panel-' + tab).classList.remove('hidden');
+      document.querySelectorAll('.left-tab-btn').forEach(b => {
+        b.classList.remove('text-sky-400', 'bg-studio-800');
+        b.classList.add('text-slate-400');
+      });
+      const activeBtn = document.getElementById('tab-btn-' + tab);
+      activeBtn.classList.add('text-sky-400', 'bg-studio-800');
+      activeBtn.classList.remove('text-slate-400');
+    }
+
+    function toggleMargins(val) {
+      state.showMargins = val;
+      renderStage();
+    }
+
+    function adjustZoom(delta) {
+      state.zoom = Math.max(0.2, Math.min(2.5, +(state.zoom + delta).toFixed(2)));
+      renderStage();
+    }
+
+    function fitZoom() {
+      const ws = document.getElementById('workspace-bg');
+      const dim = getKDPDimensions();
+      const availW = ws.clientWidth - 70;
+      const availH = ws.clientHeight - 70;
+      const totalW = (state.mode === 'interior' && state.viewMode === 'spread') ? dim.intW * 2 : dim.activeW;
+      const zW = availW / (totalW * PX_PER_INCH);
+      const zH = availH / (dim.activeH * PX_PER_INCH);
+      state.zoom = Math.max(0.2, Math.min(1.3, +Math.min(zW, zH).toFixed(2)));
+      renderStage();
+    }
+
+    /* =========================================================================
+       7. GESTIÓN DE PÁGINAS (MODO INTERIOR)
+       ========================================================================= */
+    function addPage() {
+      pushHistory();
+      const bg = state.pages[state.currentPageIndex]?.bg || '#ffffff';
+      state.pages.splice(state.currentPageIndex + 1, 0, { id: uid(), bg, elements: [] });
+      state.currentPageIndex++;
+      state.selectedId = null;
+      refreshAll();
+    }
+
+    function addSpread() {
+      pushHistory();
+      const bg = state.pages[state.currentPageIndex]?.bg || '#ffffff';
+      const insertAt = state.pages.length;
+      state.pages.push({ id: uid(), bg, elements: [] });
+      state.pages.push({ id: uid(), bg, elements: [] });
+      state.currentPageIndex = insertAt;
+      state.selectedId = null;
+      refreshAll();
+      showToast('Pliego de 2 páginas añadido al final del libro');
+    }
+
+    function duplicatePage(idx, e) {
+      e.stopPropagation();
+      pushHistory();
+      const copy = JSON.parse(JSON.stringify(state.pages[idx]));
+      copy.id = uid();
+      copy.elements.forEach(el => el.id = uid());
+      state.pages.splice(idx + 1, 0, copy);
+      state.currentPageIndex = idx + 1;
+      refreshAll();
+    }
+
+    function deletePage(idx, e) {
+      e.stopPropagation();
+      if (state.pages.length <= 1) return showToast('El libro debe tener al menos 1 página');
+      pushHistory();
+      state.pages.splice(idx, 1);
+      if (state.currentPageIndex >= state.pages.length) state.currentPageIndex = state.pages.length - 1;
+      state.selectedId = null;
+      refreshAll();
+    }
+
+    function movePage(idx, dir, e) {
+      e.stopPropagation();
+      const target = idx + dir;
+      if (target < 0 || target >= state.pages.length) return;
+      pushHistory();
+      const [item] = state.pages.splice(idx, 1);
+      state.pages.splice(target, 0, item);
+      state.currentPageIndex = target;
+      refreshAll();
+    }
+
+    function selectPage(idx) {
+      state.currentPageIndex = idx;
+      state.selectedId = null;
+      refreshAll();
+    }
+
+    /* =========================================================================
+       8. FOTOS Y LECTURA DE METADATOS EXIF
+       ========================================================================= */
+    async function handlePhotoFiles(fileList) {
+      const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+      if (files.length === 0) return;
+      showToast(`Cargando ${files.length} foto(s)...`);
+
+      for (const file of files) {
+        try {
+          const dataUrl = await readFileAsDataURL(file);
+          const imgSize = await getImageNaturalSize(dataUrl);
+          const exif = await extractExifSafe(file);
+          state.photos.push({
+            id: uid(),
+            name: file.name,
+            dataUrl,
+            width: imgSize.w,
+            height: imgSize.h,
+            exif
+          });
+        } catch (err) {
+          console.warn('Error cargando foto:', file.name, err);
+        }
+      }
+      renderPhotoGallery();
+      switchLeftTab('photos');
+      showToast(`${files.length} foto(s) añadidas a la biblioteca`);
+    }
+
+    function readFileAsDataURL(file) {
+      return new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result);
+        r.onerror = rej;
+        r.readAsDataURL(file);
+      });
+    }
+
+    function getImageNaturalSize(src) {
+      return new Promise((res, rej) => {
+        const img = new Image();
+        img.onload = () => res({ w: img.naturalWidth, h: img.naturalHeight });
+        img.onerror = rej;
+        img.src = src;
+      });
+    }
+
+    async function extractExifSafe(file) {
+      const meta = { date: '', gps: '', camera: '', settings: '' };
+      if (typeof exifr === 'undefined') return meta;
+      try {
+        const data = await exifr.parse(file, { gps: true, exif: true, tiff: true });
+        if (!data) return meta;
+
+        // Fecha
+        const dt = data.DateTimeOriginal || data.CreateDate || data.ModifyDate;
+        if (dt instanceof Date && !isNaN(dt)) {
+          const fecha = dt.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+          const hora = dt.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+          meta.date = `${fecha} · ${hora}`;
+        }
+
+        // GPS
+        if (typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+          const latDir = data.latitude >= 0 ? 'N' : 'S';
+          const lonDir = data.longitude >= 0 ? 'E' : 'W';
+          meta.gps = `${Math.abs(data.latitude).toFixed(4)}° ${latDir}, ${Math.abs(data.longitude).toFixed(4)}° ${lonDir}`;
+        }
+
+        // Cámara
+        const make = data.Make ? String(data.Make).trim() : '';
+        const model = data.Model ? String(data.Model).trim() : '';
+        if (model) {
+          meta.camera = model.toLowerCase().startsWith(make.toLowerCase()) ? model : `${make} ${model}`.trim();
+        }
+
+        // Ajustes técnicos
+        const parts = [];
+        if (data.FocalLength) parts.push(`${Math.round(data.FocalLength)}mm`);
+        if (data.FNumber) parts.push(`f/${data.FNumber}`);
+        if (data.ExposureTime) {
+          const exp = data.ExposureTime < 1 ? `1/${Math.round(1 / data.ExposureTime)}s` : `${data.ExposureTime}s`;
+          parts.push(exp);
+        }
+        if (data.ISO) parts.push(`ISO ${data.ISO}`);
+        meta.settings = parts.join(' · ');
+      } catch (e) {
+        // Silencioso si no tiene EXIF
+      }
+      return meta;
+    }
+
+    function renderPhotoGallery() {
+      const container = document.getElementById('photo-gallery');
+      if (state.photos.length === 0) {
+        container.innerHTML = `<div class="col-span-2 text-center py-8 text-xs text-slate-500 border border-dashed border-studio-700 rounded-lg">No hay fotos cargadas aún.</div>`;
+        return;
+      }
+      container.innerHTML = state.photos.map(p => `
+        <div class="group relative bg-studio-850 rounded-lg overflow-hidden border border-studio-700 hover:border-sky-500 transition">
+          <img src="${p.dataUrl}" class="w-full h-24 object-cover cursor-pointer"
+               onclick="addPhotoToCanvas('${p.id}')"
+               draggable="true" ondragstart="event.dataTransfer.setData('photoId', '${p.id}')"
+               title="Clic para añadir al lienzo" />
+          <div class="absolute top-1 right-1 flex gap-1">
+            ${p.exif.gps ? `<span class="bg-emerald-600/90 text-white text-[9px] px-1 rounded" title="Tiene GPS">GPS</span>` : ''}
+            ${p.exif.date ? `<span class="bg-sky-600/90 text-white text-[9px] px-1 rounded" title="Tiene Fecha">📅</span>` : ''}
+          </div>
+          <div class="p-1.5 flex items-center justify-between gap-1 bg-studio-900/90">
+            <span class="text-[10px] text-slate-300 truncate">${p.name}</span>
+            <button onclick="inspectPhoto('${p.id}')" class="text-[9px] bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white px-1.5 py-0.5 rounded shrink-0 transition" title="Ver metadatos EXIF">EXIF</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function inspectPhoto(photoId) {
+      state.selectedId = null;
+      state.inspectedPhotoId = photoId;
+      renderStage();
+      renderInspector();
+    }
+
+    function handleCanvasDrop(e) {
+      e.preventDefault();
+      const photoId = e.dataTransfer.getData('photoId');
+      if (photoId) {
+        addPhotoToCanvas(photoId);
+        return;
+      }
+      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        handlePhotoFiles(e.dataTransfer.files);
+      }
+    }
+
+    /* =========================================================================
+       9. CREACIÓN DE ELEMENTOS (IMÁGENES, TEXTOS, METADATOS, FORMAS, PLANTILLAS)
+       ========================================================================= */
+    function addPhotoToCanvas(photoId) {
+      const photo = state.photos.find(p => p.id === photoId);
+      if (!photo) return;
+      pushHistory();
+      const dim = getKDPDimensions();
+      const aspect = photo.width / photo.height;
+      let w = Math.min(dim.activeW * 0.65, 4.5);
+      let h = w / aspect;
+      if (h > dim.activeH * 0.65) {
+        h = dim.activeH * 0.65;
+        w = h * aspect;
+      }
+      const el = {
+        id: uid(),
+        type: 'image',
+        photoId: photo.id,
+        src: photo.dataUrl,
+        natW: photo.width,
+        natH: photo.height,
+        exif: { ...photo.exif },
+        x: (dim.activeW - w) / 2,
+        y: (dim.activeH - h) / 2,
+        w, h,
+        rotation: 0,
+        opacity: 1,
+        radius: 0,
+        frameStyle: 'none', // none | solid | polaroid | double | shadow
+        frameWidth: 8,
+        frameColor: '#ffffff'
+      };
+      getActiveCanvasData().elements.push(el);
+      state.selectedId = el.id;
+      state.inspectedPhotoId = null;
+      refreshAll();
+    }
+
+    function addTextElement(preset = 'body', customText = null) {
+      pushHistory();
+      const dim = getKDPDimensions();
+      const presets = {
+        title:    { text: 'MENORCA', font: 'Playfair Display', size: 32, bold: true, italic: false, align: 'center', color: '#1e293b', w: 4.5, h: 0.9, letterSpacing: 1 },
+        subtitle: { text: 'ESCAPADA DE VERANO · 2026', font: 'Montserrat', size: 12, bold: true, italic: false, align: 'center', color: '#475569', w: 4.5, h: 0.5, letterSpacing: 2 },
+        body:     { text: 'Escribe aquí la anécdota de vuestro viaje, dónde comisteis o qué momento queréis recordar siempre.', font: 'Lora', size: 11, bold: false, italic: false, align: 'left', color: '#334155', w: 4.2, h: 1.4, letterSpacing: 0 },
+        caption:  { text: '39.8628° N, 4.0273° W · Cala Macarella', font: 'Roboto Mono', size: 9, bold: false, italic: false, align: 'center', color: '#64748b', w: 4.0, h: 0.45, letterSpacing: 0.5 }
+      };
+      const p = presets[preset] || presets.body;
+      const el = {
+        id: uid(),
+        type: 'text',
+        text: customText !== null ? customText : p.text,
+        font: p.font,
+        fontSize: p.size,
+        bold: p.bold,
+        italic: p.italic,
+        underline: false,
+        align: p.align,
+        color: p.color,
+        bgColor: 'transparent',
+        lineHeight: 1.35,
+        letterSpacing: p.letterSpacing,
+        x: (dim.activeW - p.w) / 2,
+        y: (dim.activeH - p.h) / 2,
+        w: Math.min(p.w, dim.activeW * 0.8),
+        h: p.h,
+        rotation: 0,
+        opacity: 1
+      };
+      getActiveCanvasData().elements.push(el);
+      state.selectedId = el.id;
+      refreshAll();
+    }
+
+    function addMetadataText(text) {
+      if (!text) return;
+      addTextElement('caption', text);
+      showToast('Metadato añadido a la página');
+    }
+
+    function addShapeElement(shapeType) {
+      pushHistory();
+      const dim = getKDPDimensions();
+      const isLine = shapeType === 'line';
+      const w = isLine ? 3.5 : 2.0;
+      const h = isLine ? 0.15 : 2.0;
+      const el = {
+        id: uid(),
+        type: 'shape',
+        shapeType,
+        hasFill: shapeType !== 'frame' && shapeType !== 'line',
+        fillColor: '#cbd5e1',
+        strokeWidth: (shapeType === 'frame' || shapeType === 'line') ? 2 : 0,
+        strokeColor: '#334155',
+        radius: shapeType === 'roundRect' ? 16 : 0,
+        x: (dim.activeW - w) / 2,
+        y: (dim.activeH - h) / 2,
+        w, h,
+        rotation: 0,
+        opacity: 1
+      };
+      getActiveCanvasData().elements.push(el);
+      state.selectedId = el.id;
+      refreshAll();
+    }
+
+    function setCurrentBackground(color) {
+      pushHistory();
+      getActiveCanvasData().bg = color;
+      document.getElementById('page-bg-color').value = color;
+      document.getElementById('page-bg-hex').textContent = color;
+      refreshAll();
+    }
+
+    function applyBackgroundToAllPages() {
+      pushHistory();
+      const bg = getActiveCanvasData().bg;
+      state.pages.forEach(p => p.bg = bg);
+      refreshAll();
+      showToast('Fondo aplicado a todas las páginas del libro');
+    }
+
+    function applyTravelTemplate(type) {
+      pushHistory();
+      const dim = getKDPDimensions();
+      const page = getActiveCanvasData();
+      const cx = dim.activeW / 2;
+
+      if (type === 'chapter') {
+        page.bg = '#faf6f0';
+        page.elements = [
+          { id: uid(), type: 'shape', shapeType: 'gpsPin', hasFill: true, fillColor: '#c97a63', strokeWidth: 0, strokeColor: '#000', radius: 0, x: cx - 0.25, y: dim.activeH * 0.28, w: 0.5, h: 0.5, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'text', text: 'DESTINO DE VIAJE', font: 'Playfair Display', fontSize: 34, bold: true, italic: false, underline: false, align: 'center', color: '#1e293b', bgColor: 'transparent', lineHeight: 1.2, letterSpacing: 2, x: cx - 2.4, y: dim.activeH * 0.37, w: 4.8, h: 0.9, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'shape', shapeType: 'line', hasFill: false, fillColor: '#000', strokeWidth: 1.5, strokeColor: '#94a3b8', radius: 0, x: cx - 1, y: dim.activeH * 0.49, w: 2, h: 0.1, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'text', text: '14 – 16 DE AGOSTO DE 2026\n39.8628° N, 4.0273° W', font: 'Roboto Mono', fontSize: 9.5, bold: false, italic: false, underline: false, align: 'center', color: '#64748b', bgColor: 'transparent', lineHeight: 1.6, letterSpacing: 1, x: cx - 2, y: dim.activeH * 0.53, w: 4, h: 0.8, rotation: 0, opacity: 1 }
+        ];
+      } else if (type === 'hero') {
+        page.bg = '#ffffff';
+        page.elements = [
+          { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: '#e2e8f0', strokeWidth: 1, strokeColor: '#cbd5e1', radius: 0, x: dim.activeW * 0.12, y: dim.activeH * 0.1, w: dim.activeW * 0.76, h: dim.activeH * 0.65, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'text', text: 'Atardecer desde el mirador · Arrastra aquí tu foto principal', font: 'Lora', fontSize: 10, bold: false, italic: true, underline: false, align: 'center', color: '#475569', bgColor: 'transparent', lineHeight: 1.4, letterSpacing: 0, x: dim.activeW * 0.15, y: dim.activeH * 0.8, w: dim.activeW * 0.7, h: 0.6, rotation: 0, opacity: 1 }
+        ];
+      } else if (type === 'mosaic') {
+        page.bg = '#ffffff';
+        const m = 0.75;
+        const gap = 0.2;
+        const cw = (dim.activeW - m * 2 - gap) / 2;
+        const ch = cw * 0.85;
+        page.elements = [
+          { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: '#e2e8f0', strokeWidth: 0, strokeColor: '#000', radius: 4, x: m, y: 0.9, w: cw, h: ch, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: '#e2e8f0', strokeWidth: 0, strokeColor: '#000', radius: 4, x: m + cw + gap, y: 0.9, w: cw, h: ch, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: '#e2e8f0', strokeWidth: 0, strokeColor: '#000', radius: 4, x: m, y: 0.9 + ch + gap, w: cw, h: ch, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: '#e2e8f0', strokeWidth: 0, strokeColor: '#000', radius: 4, x: m + cw + gap, y: 0.9 + ch + gap, w: cw, h: ch, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'text', text: 'PEQUEÑOS DETALLES DEL FINDE\nAnota aquí los restaurantes, cafés o momentos favoritos de esta escapada.', font: 'Lora', fontSize: 10.5, bold: false, italic: false, underline: false, align: 'left', color: '#334155', bgColor: 'transparent', lineHeight: 1.5, letterSpacing: 0, x: m, y: 0.9 + ch * 2 + gap * 2 + 0.2, w: dim.activeW - m * 2, h: 1.3, rotation: 0, opacity: 1 }
+        ];
+      } else if (type === 'fullbleed') {
+        page.bg = '#1e293b';
+        page.elements = [
+          { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: '#334155', strokeWidth: 0, strokeColor: '#000', radius: 0, x: 0, y: 0, w: dim.activeW, h: dim.activeH, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'text', text: 'MOMENTO INOLVIDABLE', font: 'Montserrat', fontSize: 13, bold: true, italic: false, underline: false, align: 'center', color: '#ffffff', bgColor: '#0f172a', lineHeight: 1.4, letterSpacing: 2.5, x: cx - 2, y: dim.activeH - 1.2, w: 4, h: 0.48, rotation: 0, opacity: 0.9 }
+        ];
+      }
+      state.selectedId = null;
+      refreshAll();
+      showToast('Plantilla editorial aplicada');
+    }
+
+    /* =========================================================================
+       10. RENDERIZADO DEL LIENZO INTERACTIVO Y CAPA DE MÁRGENES KDP
+       ========================================================================= */
+    function refreshAll() {
+      renderKDPPanel();
+      renderStage();
+      renderPagesBar();
+      renderInspector();
+    }
+
+    function renderKDPPanel() {
+      const dim = getKDPDimensions();
+      // Botones encuadernación
+      document.getElementById('bind-paperback').className = state.kdp.binding === 'paperback'
+        ? 'px-2 py-2 rounded-lg text-xs font-semibold border border-sky-500 bg-sky-600/20 text-sky-300 transition'
+        : 'px-2 py-2 rounded-lg text-xs font-semibold border border-studio-700 bg-studio-800 text-slate-300 hover:text-white transition';
+      document.getElementById('bind-hardcover').className = state.kdp.binding === 'hardcover'
+        ? 'px-2 py-2 rounded-lg text-xs font-semibold border border-sky-500 bg-sky-600/20 text-sky-300 transition'
+        : 'px-2 py-2 rounded-lg text-xs font-semibold border border-studio-700 bg-studio-800 text-slate-300 hover:text-white transition';
+
+      // Select de tamaños
+      const trimSel = document.getElementById('kdp-trim-select');
+      trimSel.innerHTML = KDP_TRIMS[state.kdp.binding].map(t =>
+        `<option value="${t.id}" ${t.id === state.kdp.trimId ? 'selected' : ''}>${t.label}</option>`
+      ).join('');
+
+      // Select de papel
+      const paperSel = document.getElementById('kdp-paper-select');
+      paperSel.innerHTML = KDP_PAPERS.filter(p => state.kdp.binding === 'paperback' || p.hardcover).map(p =>
+        `<option value="${p.id}" ${p.id === state.kdp.paperId ? 'selected' : ''}>${p.label}</option>`
+      ).join('');
+
+      document.getElementById('kdp-bleed-toggle').checked = state.kdp.bleed;
+
+      // Indicador páginas mínimas
+      const minP = state.kdp.binding === 'hardcover' ? 75 : 24;
+      const pct = Math.min(100, Math.round((dim.pages / minP) * 100));
+      const ok = dim.pages >= minP;
+      const badge = document.getElementById('kdp-page-count-badge');
+      badge.textContent = `${dim.pages} / ${minP} mín.`;
+      badge.className = ok ? 'font-bold text-emerald-400' : 'font-bold text-amber-400';
+      const bar = document.getElementById('kdp-page-progress');
+      bar.style.width = pct + '%';
+      bar.className = ok ? 'bg-emerald-500 h-full transition-all' : 'bg-amber-400 h-full transition-all';
+      document.getElementById('kdp-page-hint').textContent = ok
+        ? 'Cumple el mínimo oficial de Amazon KDP.'
+        : `Faltan ${minP - dim.pages} páginas para cumplir el mínimo de ${state.kdp.binding === 'hardcover' ? 'Tapa Dura' : 'Tapa Blanda'}.`;
+      const fillBtn = document.getElementById('btn-fill-75');
+      fillBtn.style.display = ok ? 'none' : 'block';
+      fillBtn.textContent = `+ Rellenar hasta ${minP} págs`;
+
+      // Ficha técnica
+      document.getElementById('spec-interior').textContent = `${dim.intW.toFixed(3)}" × ${dim.intH.toFixed(3)}"`;
+      document.getElementById('spec-cover').textContent = `${dim.covW.toFixed(3)}" × ${dim.covH.toFixed(3)}"`;
+      document.getElementById('spec-spine').textContent = `${dim.spineW.toFixed(3)}" (${(dim.spineW * 25.4).toFixed(1)} mm)`;
+      document.getElementById('spec-gutter').textContent = `${dim.gutter}" (${(dim.gutter * 25.4).toFixed(1)} mm)`;
+
+      // Fondo actual
+      const bg = getActiveCanvasData().bg;
+      document.getElementById('page-bg-color').value = bg;
+      document.getElementById('page-bg-hex').textContent = bg;
+    }
+
+    function renderStage() {
+      const dim = getKDPDimensions();
+      const pxPerIn = PX_PER_INCH * state.zoom;
+      const wrapper = document.getElementById('stage-wrapper');
+      wrapper.innerHTML = '';
+      document.getElementById('zoom-label').textContent = Math.round(state.zoom * 100) + '%';
+
+      const badge = document.getElementById('canvas-info-badge');
+
+      if (state.mode === 'cover') {
+        badge.innerHTML = `<span class="text-indigo-400 font-bold">PORTADA ${state.kdp.binding === 'hardcover' ? 'TAPA DURA' : 'TAPA BLANDA'}</span> · ${dim.covW.toFixed(3)}"×${dim.covH.toFixed(3)}" (${(dim.covW*25.4).toFixed(1)}×${(dim.covH*25.4).toFixed(1)} mm) · Lomo: ${(dim.spineW*25.4).toFixed(1)} mm`;
+        document.getElementById('legend-hinge').classList.toggle('hidden', state.kdp.binding !== 'hardcover');
+        document.getElementById('legend-hinge').classList.toggle('flex', state.kdp.binding === 'hardcover');
+        wrapper.appendChild(createPageCanvasDOM(state.cover, dim.covW, dim.covH, pxPerIn, null, 'cover'));
+        return;
+      }
+
+      document.getElementById('legend-hinge').classList.add('hidden');
+      const sp = getVisibleSpread();
+
+      if (state.viewMode === 'single') {
+        const pNum = state.currentPageIndex + 1;
+        const side = pNum % 2 === 1 ? 'Impar (Derecha · Lomo Izq.)' : 'Par (Izquierda · Lomo Der.)';
+        badge.innerHTML = `<span class="text-sky-400 font-bold">Pág. ${pNum}/${dim.pages}</span> · ${side} · ${dim.intW.toFixed(3)}"×${dim.intH.toFixed(3)}"`;
+        wrapper.appendChild(createPageCanvasDOM(state.pages[state.currentPageIndex], dim.intW, dim.intH, pxPerIn, state.currentPageIndex, 'single'));
+      } else {
+        // MODO PLIEGO (2 PÁGINAS ENFRENTADAS)
+        const leftTxt = sp.left !== null ? `Pág. ${sp.left + 1}` : 'Reverso';
+        const rightTxt = sp.right !== null ? `Pág. ${sp.right + 1}` : 'Fin';
+        badge.innerHTML = `<span class="text-sky-400 font-bold">Pliego ${leftTxt} – ${rightTxt}</span> · Activa: Pág. ${state.currentPageIndex + 1}/${dim.pages} · ${dim.intW.toFixed(3)}"×${dim.intH.toFixed(3)}"`;
+
+        // Página Izquierda (Par o Reverso de portada)
+        if (sp.left !== null) {
+          wrapper.appendChild(createPageCanvasDOM(state.pages[sp.left], dim.intW, dim.intH, pxPerIn, sp.left, 'left'));
+        } else {
+          const blank = document.createElement('div');
+          blank.className = 'flex items-center justify-center border border-dashed border-studio-700 bg-studio-900/50 text-slate-500 text-xs font-medium select-none';
+          blank.style.width = (dim.intW * pxPerIn) + 'px';
+          blank.style.height = (dim.intH * pxPerIn) + 'px';
+          blank.innerHTML = '<span>Reverso de portada</span>';
+          wrapper.appendChild(blank);
+        }
+
+        // Página Derecha (Impar o Fin del libro)
+        if (sp.right !== null) {
+          wrapper.appendChild(createPageCanvasDOM(state.pages[sp.right], dim.intW, dim.intH, pxPerIn, sp.right, 'right'));
+        } else {
+          const blank = document.createElement('div');
+          blank.className = 'flex items-center justify-center border border-dashed border-studio-700 bg-studio-900/50 text-slate-500 text-xs font-medium select-none';
+          blank.style.width = (dim.intW * pxPerIn) + 'px';
+          blank.style.height = (dim.intH * pxPerIn) + 'px';
+          blank.innerHTML = '<span>Fin del libro (añade otra página)</span>';
+          wrapper.appendChild(blank);
+        }
+      }
+    }
+
+    function createPageCanvasDOM(pageData, wIn, hIn, pxPerIn, pageIndex, slot) {
+      const stage = document.createElement('div');
+      const isActive = (slot === 'cover') || (pageIndex === state.currentPageIndex);
+      stage.className = 'stage-page'
+        + (state.viewMode === 'spread' && slot !== 'cover' && isActive ? ' active-spread-page' : '')
+        + (slot === 'left' ? ' spread-gutter-left' : '')
+        + (slot === 'right' ? ' spread-gutter-right' : '');
+      stage.style.width = (wIn * pxPerIn) + 'px';
+      stage.style.height = (hIn * pxPerIn) + 'px';
+      stage.style.backgroundColor = pageData.bg;
+      if (pageIndex !== null) stage.dataset.pageIndex = pageIndex;
+
+      // Al hacer clic en una página inactiva del pliego, activarla
+      stage.onmousedown = (e) => {
+        if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
+          state.currentPageIndex = pageIndex;
+          state.selectedId = null;
+          refreshAll();
+        } else if (e.target === stage || e.target.classList.contains('elements-layer')) {
+          state.selectedId = null;
+          isEditingText = false;
+          renderStage();
+          renderInspector();
+        }
+      };
+
+      const layer = document.createElement('div');
+      layer.className = 'elements-layer absolute inset-0';
+
+      pageData.elements.forEach(el => {
+        const isSel = isActive && el.id === state.selectedId;
+        const div = document.createElement('div');
+        div.className = 'canvas-element' + (isSel ? ' selected' : '');
+        div.dataset.id = el.id;
+        div.style.left = (el.x * pxPerIn) + 'px';
+        div.style.top = (el.y * pxPerIn) + 'px';
+        div.style.width = (el.w * pxPerIn) + 'px';
+        div.style.height = (el.h * pxPerIn) + 'px';
+        div.style.transform = `rotate(${el.rotation || 0}deg)`;
+        div.style.opacity = el.opacity ?? 1;
+
+        if (el.type === 'image') {
+          div.appendChild(buildImageDOM(el, pxPerIn));
+        } else if (el.type === 'text') {
+          div.appendChild(buildTextDOM(el, pxPerIn));
+          div.ondblclick = (e) => {
+            e.stopPropagation();
+            if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
+              state.currentPageIndex = pageIndex;
+              state.selectedId = el.id;
+              renderStage();
+              const fresh = document.querySelector(`.canvas-element[data-id="${el.id}"]`);
+              if (fresh) enableInlineTextEdit(fresh, el);
+            } else {
+              enableInlineTextEdit(div, el);
+            }
+          };
+        } else if (el.type === 'shape') {
+          div.appendChild(buildShapeDOM(el, pxPerIn));
+        }
+
+        if (isSel) {
+          ['nw','n','ne','e','se','s','sw','w'].forEach(dir => {
+            const h = document.createElement('div');
+            h.className = `resize-handle ${dir}`;
+            h.onmousedown = (e) => startResize(e, el, dir);
+            h.ontouchstart = (e) => startResize(e, el, dir);
+            div.appendChild(h);
+          });
+          const rot = document.createElement('div');
+          rot.className = 'rotate-handle';
+          rot.innerHTML = '↻';
+          rot.title = 'Rotar elemento';
+          rot.onmousedown = (e) => startRotate(e, el);
+          rot.ontouchstart = (e) => startRotate(e, el);
+          div.appendChild(rot);
+        }
+
+        div.onmousedown = (e) => startDrag(e, el, pageIndex);
+        div.ontouchstart = (e) => startDrag(e, el, pageIndex);
+        layer.appendChild(div);
+      });
+
+      stage.appendChild(layer);
+
+      // Guías magnéticas de esta página
+      const snapV = document.createElement('div');
+      snapV.className = 'snap-guide-v';
+      const snapH = document.createElement('div');
+      snapH.className = 'snap-guide-h';
+      stage.appendChild(snapV);
+      stage.appendChild(snapH);
+
+      // Etiqueta sutil de página activa en modo pliego
+      if (state.viewMode === 'spread' && pageIndex !== null) {
+        const tag = document.createElement('div');
+        tag.className = `absolute bottom-1.5 ${slot === 'left' ? 'left-2' : 'right-2'} text-[9px] font-bold px-1.5 py-0.5 rounded pointer-events-none z-50 ${isActive ? 'bg-sky-600 text-white' : 'bg-black/45 text-white/80'}`;
+        tag.textContent = `Pág. ${pageIndex + 1} (${slot === 'left' ? 'Izq' : 'Der'})${isActive ? ' · Activa' : ''}`;
+        stage.appendChild(tag);
+      }
+
+      // Capa de márgenes oficiales KDP
+      const overlay = document.createElement('div');
+      overlay.className = 'absolute inset-0 pointer-events-none z-50';
+      if (state.showMargins) {
+        overlay.innerHTML = buildKDPOverlayHTML(pageIndex);
+      }
+      stage.appendChild(overlay);
+
+      return stage;
+    }
+
+    function buildImageDOM(el, pxPerIn) {
+      const wrap = document.createElement('div');
+      wrap.className = 'w-full h-full overflow-hidden relative';
+      const fw = (el.frameWidth || 0) * state.zoom;
+      const rad = (el.radius || 0) * state.zoom;
+      wrap.style.borderRadius = rad + 'px';
+
+      if (el.frameStyle === 'solid') {
+        wrap.style.padding = fw + 'px';
+        wrap.style.backgroundColor = el.frameColor || '#ffffff';
+      } else if (el.frameStyle === 'polaroid') {
+        wrap.style.padding = `${fw}px ${fw}px ${fw * 3.2}px ${fw}px`;
+        wrap.style.backgroundColor = el.frameColor || '#ffffff';
+        wrap.style.boxShadow = '0 4px 14px rgba(0,0,0,0.22)';
+      } else if (el.frameStyle === 'double') {
+        wrap.style.padding = fw + 'px';
+        wrap.style.backgroundColor = el.frameColor || '#ffffff';
+        wrap.style.outline = `${Math.max(1, fw * 0.25)}px solid ${el.frameColor || '#ffffff'}`;
+        wrap.style.outlineOffset = `${Math.max(2, fw * 0.4)}px`;
+      } else if (el.frameStyle === 'shadow') {
+        wrap.style.padding = fw + 'px';
+        wrap.style.backgroundColor = el.frameColor || '#ffffff';
+        wrap.style.boxShadow = '0 10px 25px rgba(0,0,0,0.35)';
+      }
+
+      const img = document.createElement('img');
+      img.src = el.src;
+      img.className = 'w-full h-full object-cover pointer-events-none block';
+      img.style.borderRadius = el.frameStyle === 'none' ? rad + 'px' : '0px';
+      wrap.appendChild(img);
+      return wrap;
+    }
+
+    function buildTextDOM(el, pxPerIn) {
+      const box = document.createElement('div');
+      box.className = 'w-full h-full overflow-hidden whitespace-pre-wrap break-words p-1';
+      box.style.fontFamily = `'${el.font}', sans-serif`;
+      box.style.fontSize = (el.fontSize * (pxPerIn / 72)) + 'px';
+      box.style.fontWeight = el.bold ? '700' : '400';
+      box.style.fontStyle = el.italic ? 'italic' : 'normal';
+      box.style.textDecoration = el.underline ? 'underline' : 'none';
+      box.style.textAlign = el.align || 'left';
+      box.style.color = el.color || '#1e293b';
+      box.style.backgroundColor = el.bgColor && el.bgColor !== 'transparent' ? el.bgColor : 'transparent';
+      box.style.lineHeight = el.lineHeight || 1.35;
+      box.style.letterSpacing = ((el.letterSpacing || 0) * state.zoom) + 'px';
+      box.textContent = el.text;
+      return box;
+    }
+
+    function buildShapeDOM(el, pxPerIn) {
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('width', '100%');
+      svg.setAttribute('height', '100%');
+      svg.setAttribute('viewBox', '0 0 100 100');
+      svg.setAttribute('preserveAspectRatio', el.shapeType === 'gpsPin' ? 'xMidYMid meet' : 'none');
+
+      const fill = el.hasFill ? (el.fillColor || '#cbd5e1') : 'none';
+      const stroke = el.strokeWidth > 0 ? (el.strokeColor || '#334155') : 'none';
+      const sw = el.strokeWidth || 0;
+
+      let node;
+      if (el.shapeType === 'rect' || el.shapeType === 'roundRect') {
+        node = document.createElementNS(svgNS, 'rect');
+        node.setAttribute('x', sw); node.setAttribute('y', sw);
+        node.setAttribute('width', Math.max(1, 100 - sw * 2));
+        node.setAttribute('height', Math.max(1, 100 - sw * 2));
+        if (el.radius) node.setAttribute('rx', Math.min(50, el.radius));
+      } else if (el.shapeType === 'circle') {
+        node = document.createElementNS(svgNS, 'ellipse');
+        node.setAttribute('cx', 50); node.setAttribute('cy', 50);
+        node.setAttribute('rx', Math.max(1, 50 - sw)); node.setAttribute('ry', Math.max(1, 50 - sw));
+      } else if (el.shapeType === 'triangle') {
+        node = document.createElementNS(svgNS, 'polygon');
+        node.setAttribute('points', `50,${sw + 2} ${100 - sw - 2},${100 - sw - 2} ${sw + 2},${100 - sw - 2}`);
+      } else if (el.shapeType === 'line') {
+        node = document.createElementNS(svgNS, 'line');
+        node.setAttribute('x1', 0); node.setAttribute('y1', 50);
+        node.setAttribute('x2', 100); node.setAttribute('y2', 50);
+      } else if (el.shapeType === 'star') {
+        node = document.createElementNS(svgNS, 'polygon');
+        node.setAttribute('points', '50,4 62,36 96,36 69,57 79,91 50,70 21,91 31,57 4,36 38,36');
+      } else if (el.shapeType === 'diamond') {
+        node = document.createElementNS(svgNS, 'polygon');
+        node.setAttribute('points', `50,${sw + 2} ${100 - sw - 2},50 50,${100 - sw - 2} ${sw + 2},50`);
+      } else if (el.shapeType === 'frame') {
+        const g = document.createElementNS(svgNS, 'g');
+        const r1 = document.createElementNS(svgNS, 'rect');
+        r1.setAttribute('x', 3); r1.setAttribute('y', 3); r1.setAttribute('width', 94); r1.setAttribute('height', 94);
+        r1.setAttribute('fill', 'none'); r1.setAttribute('stroke', stroke === 'none' ? '#334155' : stroke); r1.setAttribute('stroke-width', Math.max(1.5, sw));
+        const r2 = document.createElementNS(svgNS, 'rect');
+        r2.setAttribute('x', 8); r2.setAttribute('y', 8); r2.setAttribute('width', 84); r2.setAttribute('height', 84);
+        r2.setAttribute('fill', 'none'); r2.setAttribute('stroke', stroke === 'none' ? '#334155' : stroke); r2.setAttribute('stroke-width', Math.max(0.8, sw * 0.5));
+        g.appendChild(r1); g.appendChild(r2);
+        svg.appendChild(g);
+        return svg;
+      } else if (el.shapeType === 'gpsPin') {
+        node = document.createElementNS(svgNS, 'path');
+        node.setAttribute('d', 'M50 8C30 8 16 22 16 42c0 24 34 50 34 50s34-26 34-50C84 22 70 8 50 8zm0 46a12 12 0 110-24 12 12 0 010 24z');
+      }
+
+      if (node) {
+        node.setAttribute('fill', fill);
+        node.setAttribute('stroke', stroke);
+        node.setAttribute('stroke-width', sw);
+        node.setAttribute('vector-effect', 'non-scaling-stroke');
+        svg.appendChild(node);
+      }
+      return svg;
+    }
+
+    /* =========================================================================
+       11. SUPERPOSICIÓN VISUAL DE MÁRGENES OFICIALES DE AMAZON KDP
+       ========================================================================= */
+    function buildKDPOverlayHTML(pageIndex) {
+      const dim = getKDPDimensions();
+      const px = PX_PER_INCH * state.zoom;
+      const H = dim.activeH * px;
+
+      if (state.mode === 'interior') {
+        const pIdx = pageIndex !== null ? pageIndex : state.currentPageIndex;
+        const isOdd = (pIdx + 1) % 2 === 1;
+        const b = dim.bleed ? 0.125 * px : 0;
+        const gutterPx = dim.gutter * px;
+        const outerPx = dim.outerMargin * px;
+
+        let bleedHTML = '';
+        if (dim.bleed) {
+          bleedHTML += `<div style="position:absolute;top:0;left:0;right:0;height:${b}px;background:rgba(244,63,94,0.18);border-bottom:1px solid rgba(244,63,94,0.65);"></div>`;
+          bleedHTML += `<div style="position:absolute;bottom:0;left:0;right:0;height:${b}px;background:rgba(244,63,94,0.18);border-top:1px solid rgba(244,63,94,0.65);"></div>`;
+          if (isOdd) {
+            bleedHTML += `<div style="position:absolute;top:${b}px;bottom:${b}px;right:0;width:${b}px;background:rgba(244,63,94,0.18);border-left:1px solid rgba(244,63,94,0.65);"></div>`;
+          } else {
+            bleedHTML += `<div style="position:absolute;top:${b}px;bottom:${b}px;left:0;width:${b}px;background:rgba(244,63,94,0.18);border-right:1px solid rgba(244,63,94,0.65);"></div>`;
+          }
+        }
+
+        const leftSafe = isOdd ? gutterPx : outerPx;
+        const rightSafe = isOdd ? outerPx : gutterPx;
+        const topSafe = outerPx;
+        const bottomSafe = outerPx;
+        const spineLabelPos = isOdd ? `left:4px;` : `right:4px;`;
+
+        return `
+          ${bleedHTML}
+          <div style="position:absolute;top:${topSafe}px;bottom:${bottomSafe}px;left:${leftSafe}px;right:${rightSafe}px;border:1.5px dashed #0284c7;background:rgba(2,132,199,0.03);"></div>
+          <div style="position:absolute;top:50%;${spineLabelPos}transform:translateY(-50%) rotate(-90deg);font-size:9px;font-weight:700;color:#0284c7;background:rgba(255,255,255,0.85);padding:1px 5px;border-radius:3px;white-space:nowrap;">
+            LOMO (${isOdd ? 'Impar' : 'Par'}) · ${dim.gutter}"
+          </div>
+        `;
+      } else {
+        const wrapPx = dim.wrap * px;
+        const boardWPx = dim.boardW * px;
+        const spinePx = dim.spineW * px;
+        const hingePx = dim.hinge * px;
+        const spineLeft = wrapPx + boardWPx;
+        const frontLeft = spineLeft + spinePx;
+
+        const isbnW = 2.0 * px;
+        const isbnH = 1.2 * px;
+        const isbnLeft = spineLeft - (0.25 * px) - isbnW - (state.kdp.binding === 'hardcover' ? hingePx : 0);
+        const isbnTop = H - wrapPx - (0.25 * px) - isbnH;
+
+        const spineTextWarning = dim.pages < 79
+          ? `<div style="position:absolute;top:50%;left:${spineLeft + spinePx/2}px;transform:translate(-50%,-50%) rotate(-90deg);font-size:9px;background:#ef4444;color:#fff;padding:1px 6px;border-radius:3px;white-space:nowrap;font-weight:700;">Sin texto en lomo (&lt;79 págs)</div>`
+          : `<div style="position:absolute;top:${wrapPx + 10}px;left:${spineLeft + spinePx/2}px;transform:translateX(-50%);font-size:8px;color:#0284c7;background:rgba(255,255,255,0.85);padding:1px 4px;border-radius:2px;font-weight:700;">LOMO</div>`;
+
+        return `
+          <div style="position:absolute;top:0;left:0;right:0;height:${wrapPx}px;background:rgba(244,63,94,0.2);border-bottom:1px solid rgba(244,63,94,0.7);"></div>
+          <div style="position:absolute;bottom:0;left:0;right:0;height:${wrapPx}px;background:rgba(244,63,94,0.2);border-top:1px solid rgba(244,63,94,0.7);"></div>
+          <div style="position:absolute;top:${wrapPx}px;bottom:${wrapPx}px;left:0;width:${wrapPx}px;background:rgba(244,63,94,0.2);border-right:1px solid rgba(244,63,94,0.7);"></div>
+          <div style="position:absolute;top:${wrapPx}px;bottom:${wrapPx}px;right:0;width:${wrapPx}px;background:rgba(244,63,94,0.2);border-left:1px solid rgba(244,63,94,0.7);"></div>
+          <div style="position:absolute;top:0;bottom:0;left:${spineLeft}px;width:${spinePx}px;border-left:1.5px dashed #0284c7;border-right:1.5px dashed #0284c7;background:rgba(2,132,199,0.06);"></div>
+          ${state.kdp.binding === 'hardcover' ? `
+            <div style="position:absolute;top:${wrapPx}px;bottom:${wrapPx}px;left:${spineLeft - hingePx}px;width:${hingePx}px;background:rgba(245,158,11,0.2);border-left:1px dashed #d97706;"></div>
+            <div style="position:absolute;top:${wrapPx}px;bottom:${wrapPx}px;left:${frontLeft}px;width:${hingePx}px;background:rgba(245,158,11,0.2);border-right:1px dashed #d97706;"></div>
+          ` : ''}
+          <div style="position:absolute;top:${wrapPx + 8}px;left:${wrapPx + 10}px;font-size:9px;font-weight:700;color:#475569;background:rgba(255,255,255,0.85);padding:1px 6px;border-radius:3px;">CONTRAPORTADA</div>
+          <div style="position:absolute;top:${wrapPx + 8}px;right:${wrapPx + 10}px;font-size:9px;font-weight:700;color:#475569;background:rgba(255,255,255,0.85);padding:1px 6px;border-radius:3px;">PORTADA</div>
+          ${spineTextWarning}
+          <div style="position:absolute;left:${isbnLeft}px;top:${isbnTop}px;width:${isbnW}px;height:${isbnH}px;background:rgba(251,191,36,0.25);border:1.5px dashed #d97706;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#92400e;">
+            ISBN (2" × 1.2")
+          </div>
+        `;
+      }
+    }
+
+    /* =========================================================================
+       12. INTERACCIÓN EN LIENZO: ARRASTRAR, REDIMENSIONAR, ROTAR, EDITAR TEXTO
+       ========================================================================= */
+    function handleWorkspaceMouseDown(e) {
+      if (e.target.id === 'workspace-bg') {
+        state.selectedId = null;
+        isEditingText = false;
+        renderStage();
+        renderInspector();
+      }
+    }
+
+    function getClientXY(e) {
+      return e.touches ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : { x: e.clientX, y: e.clientY };
+    }
+
+    function startDrag(e, el, pageIndex) {
+      if (isEditingText) return;
+      if (e.target.classList.contains('resize-handle') || e.target.classList.contains('rotate-handle')) return;
+      e.stopPropagation();
+
+      // Si el elemento pertenece a la otra página del pliego, activarla primero
+      if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
+        state.currentPageIndex = pageIndex;
+        state.selectedId = el.id;
+        state.inspectedPhotoId = null;
+        refreshAll();
+      } else if (state.selectedId !== el.id) {
+        state.selectedId = el.id;
+        state.inspectedPhotoId = null;
+        renderStage();
+        renderInspector();
+      }
+
+      const start = getClientXY(e);
+      const origX = el.x, origY = el.y;
+      const pxPerIn = PX_PER_INCH * state.zoom;
+      const dim = getKDPDimensions();
+      let moved = false;
+
+      const onMove = (ev) => {
+        const cur = getClientXY(ev);
+        const dx = (cur.x - start.x) / pxPerIn;
+        const dy = (cur.y - start.y) / pxPerIn;
+        if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) moved = true;
+
+        let nx = origX + dx;
+        let ny = origY + dy;
+
+        const dom = document.querySelector(`.canvas-element[data-id="${el.id}"]`);
+        const parentStage = dom ? dom.closest('.stage-page') : null;
+        const snapV = parentStage ? parentStage.querySelector('.snap-guide-v') : null;
+        const snapH = parentStage ? parentStage.querySelector('.snap-guide-h') : null;
+
+        const snapThresh = 0.08;
+        if (Math.abs((nx + el.w / 2) - dim.activeW / 2) < snapThresh) {
+          nx = dim.activeW / 2 - el.w / 2;
+          if (snapV) snapV.style.display = 'block';
+        } else if (snapV) {
+          snapV.style.display = 'none';
+        }
+        if (Math.abs((ny + el.h / 2) - dim.activeH / 2) < snapThresh) {
+          ny = dim.activeH / 2 - el.h / 2;
+          if (snapH) snapH.style.display = 'block';
+        } else if (snapH) {
+          snapH.style.display = 'none';
+        }
+
+        el.x = nx;
+        el.y = ny;
+        if (dom) {
+          dom.style.left = (el.x * pxPerIn) + 'px';
+          dom.style.top = (el.y * pxPerIn) + 'px';
+        }
+      };
+
+      const onUp = () => {
+        document.querySelectorAll('.snap-guide-v, .snap-guide-h').forEach(g => g.style.display = 'none');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        window.removeEventListener('touchmove', onMove);
+        window.removeEventListener('touchend', onUp);
+        if (moved) { pushHistory(); renderInspector(); }
+      };
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onUp);
+    }
+
+    function startResize(e, el, dir) {
+      e.stopPropagation();
+      e.preventDefault();
+      const start = getClientXY(e);
+      const orig = { x: el.x, y: el.y, w: el.w, h: el.h };
+      const pxPerIn = PX_PER_INCH * state.zoom;
+      const aspect = orig.w / orig.h;
+
+      const onMove = (ev) => {
+        const cur = getClientXY(ev);
+        const dx = (cur.x - start.x) / pxPerIn;
+        const dy = (cur.y - start.y) / pxPerIn;
+        let { x, y, w, h } = orig;
+
+        if (dir.includes('e')) w = Math.max(0.2, orig.w + dx);
+        if (dir.includes('s')) h = Math.max(0.15, orig.h + dy);
+        if (dir.includes('w')) { w = Math.max(0.2, orig.w - dx); x = orig.x + (orig.w - w); }
+        if (dir.includes('n')) { h = Math.max(0.15, orig.h - dy); y = orig.y + (orig.h - h); }
+
+        // Mantener proporción en esquinas para imágenes (salvo si pulsa Shift)
+        if (el.type === 'image' && dir.length === 2 && !ev.shiftKey) {
+          h = w / aspect;
+          if (dir.includes('n')) y = orig.y + (orig.h - h);
+        }
+
+        el.x = x; el.y = y; el.w = w; el.h = h;
+        renderStage();
+      };
+
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        window.removeEventListener('touchmove', onMove);
+        window.removeEventListener('touchend', onUp);
+        pushHistory();
+        renderInspector();
+      };
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onUp);
+    }
+
+    function startRotate(e, el) {
+      e.stopPropagation();
+      e.preventDefault();
+      const dom = document.querySelector(`.canvas-element[data-id="${el.id}"]`);
+      const rect = dom.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+
+      const onMove = (ev) => {
+        const cur = getClientXY(ev);
+        let angle = Math.atan2(cur.y - cy, cur.x - cx) * (180 / Math.PI) + 90;
+        if (angle < 0) angle += 360;
+        el.rotation = Math.round(angle) % 360;
+        dom.style.transform = `rotate(${el.rotation}deg)`;
+      };
+
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        window.removeEventListener('touchmove', onMove);
+        window.removeEventListener('touchend', onUp);
+        pushHistory();
+        renderInspector();
+      };
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onUp);
+    }
+
+    function enableInlineTextEdit(div, el) {
+      isEditingText = true;
+      div.classList.add('editing-text');
+      const textBox = div.firstChild;
+      textBox.contentEditable = true;
+      textBox.focus();
+
+      const finish = () => {
+        isEditingText = false;
+        textBox.contentEditable = false;
+        div.classList.remove('editing-text');
+        if (el.text !== textBox.innerText) {
+          pushHistory();
+          el.text = textBox.innerText;
+          renderInspector();
+        }
+      };
+      textBox.onblur = finish;
+    }
+
+    /* =========================================================================
+       13. BARRA INFERIOR DE PÁGINAS
+       ========================================================================= */
+    function renderPagesBar() {
+      const list = document.getElementById('pages-list');
+      const sp = getVisibleSpread();
+      list.innerHTML = state.pages.map((p, i) => {
+        const isCurrent = i === state.currentPageIndex;
+        const isInSpread = state.viewMode === 'spread' && (i === sp.left || i === sp.right);
+        const sideLabel = (i + 1) % 2 === 1 ? 'Der' : 'Izq';
+        const borderCls = isCurrent
+          ? 'border-sky-500 ring-2 ring-sky-500/40'
+          : (isInSpread ? 'border-indigo-400 ring-1 ring-indigo-400/30' : 'border-studio-700 hover:border-slate-500');
+        return `
+          <div onclick="selectPage(${i})"
+            class="group relative w-16 h-16 rounded-lg border-2 cursor-pointer flex flex-col items-center justify-center shrink-0 transition ${borderCls}"
+            style="background:${p.bg}">
+            <span class="text-xs font-bold px-1.5 py-0.5 rounded bg-black/65 text-white">${i + 1} <span class="text-[8px] font-normal opacity-80">${sideLabel}</span></span>
+            <span class="text-[9px] text-slate-800 bg-white/80 px-1 rounded mt-0.5">${p.elements.length} elem.</span>
+            <div class="absolute -top-2 -right-2 hidden group-hover:flex gap-0.5 z-10">
+              <button onclick="movePage(${i}, -1, event)" class="w-4 h-4 bg-studio-800 text-white rounded text-[9px] hover:bg-sky-600" title="Mover izquierda">‹</button>
+              <button onclick="movePage(${i}, 1, event)" class="w-4 h-4 bg-studio-800 text-white rounded text-[9px] hover:bg-sky-600" title="Mover derecha">›</button>
+              <button onclick="duplicatePage(${i}, event)" class="w-4 h-4 bg-studio-800 text-white rounded text-[9px] hover:bg-sky-600" title="Duplicar">❐</button>
+              <button onclick="deletePage(${i}, event)" class="w-4 h-4 bg-rose-600 text-white rounded text-[9px] hover:bg-rose-500" title="Eliminar">×</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* =========================================================================
+       14. PANEL INSPECTOR DERECHO (PROPIEDADES + METADATOS EXIF)
+       ========================================================================= */
+    function renderInspector() {
+      const box = document.getElementById('inspector-content');
+      const data = getActiveCanvasData();
+      const el = data.elements.find(e => e.id === state.selectedId);
+
+      // Si estamos inspeccionando una foto de la galería
+      if (!el && state.inspectedPhotoId) {
+        const p = state.photos.find(ph => ph.id === state.inspectedPhotoId);
+        if (p) {
+          box.innerHTML = `
+            <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Metadatos EXIF</h3>
+            <img src="${p.dataUrl}" class="w-full h-32 object-cover rounded-lg border border-studio-700" />
+            <div class="text-xs font-semibold text-white truncate">${p.name}</div>
+            <div class="text-[11px] text-slate-400">Resolución: ${p.width} × ${p.height} px</div>
+            ${renderExifButtonsHTML(p.exif)}
+            <button onclick="addPhotoToCanvas('${p.id}')" class="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold">
+              + Insertar foto en el lienzo
+            </button>
+          `;
+          return;
+        }
+      }
+
+      // Si no hay nada seleccionado
+      if (!el) {
+        box.innerHTML = `
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Propiedades</h3>
+          <div class="text-xs text-slate-400 bg-studio-850 p-3 rounded-lg border border-studio-800 leading-relaxed">
+            Selecciona cualquier foto, texto o forma en el lienzo para editar sus propiedades, marco, colores o capas.
+          </div>
+          <div class="text-[11px] text-slate-400 space-y-1 pt-2 border-t border-studio-800">
+            <div class="font-semibold text-slate-300">Atajos útiles:</div>
+            <div>• Doble clic en texto: editar</div>
+            <div>• Flechas: mover píxel a píxel</div>
+            <div>• Supr / Backspace: eliminar</div>
+            <div>• Ctrl+Z / Ctrl+Y: deshacer / rehacer</div>
+          </div>
+        `;
+        return;
+      }
+
+      let specificHTML = '';
+
+      if (el.type === 'image') {
+        const effDpiW = Math.round(el.natW / el.w);
+        const effDpiH = Math.round(el.natH / el.h);
+        const effDpi = Math.min(effDpiW, effDpiH);
+        const dpiColor = effDpi >= 300 ? 'text-emerald-400' : (effDpi >= 150 ? 'text-amber-400' : 'text-rose-400');
+
+        specificHTML = `
+          <div class="space-y-3 border-b border-studio-800 pb-3">
+            <div class="flex justify-between items-center text-[11px]">
+              <span class="text-slate-400">Calidad impresión:</span>
+              <span class="font-mono font-bold ${dpiColor}">${effDpi} DPI</span>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Estilo de Marco (Frame)</label>
+              <select onchange="updateEl('frameStyle', this.value)" class="w-full bg-studio-800 border border-studio-700 rounded-lg px-2 py-1.5 text-xs text-white">
+                <option value="none" ${el.frameStyle==='none'?'selected':''}>Sin marco</option>
+                <option value="solid" ${el.frameStyle==='solid'?'selected':''}>Marco Sólido</option>
+                <option value="polaroid" ${el.frameStyle==='polaroid'?'selected':''}>Estilo Polaroid</option>
+                <option value="double" ${el.frameStyle==='double'?'selected':''}>Doble Línea Editorial</option>
+                <option value="shadow" ${el.frameStyle==='shadow'?'selected':''}>Sombra Editorial</option>
+              </select>
+            </div>
+            ${el.frameStyle !== 'none' ? `
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Grosor marco</span><span>${el.frameWidth} px</span></div>
+                <input type="range" min="2" max="40" value="${el.frameWidth}" oninput="updateEl('frameWidth', +this.value)" class="w-full accent-sky-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Color del Marco</label>
+                <div class="flex items-center gap-2 mb-1.5">
+                  <input type="color" value="${el.frameColor}" onchange="updateEl('frameColor', this.value)" class="w-8 h-7" />
+                  <span class="text-xs font-mono text-slate-300">${el.frameColor}</span>
+                </div>
+                <div class="flex gap-1 flex-wrap">
+                  ${EDITORIAL_SWATCHES.map(c => `<button onclick="updateEl('frameColor','${c}')" class="w-5 h-5 rounded border border-slate-600" style="background:${c}"></button>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+            <div>
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Redondeo esquinas</span><span>${el.radius || 0} px</span></div>
+              <input type="range" min="0" max="60" value="${el.radius || 0}" oninput="updateEl('radius', +this.value)" class="w-full accent-sky-500" />
+            </div>
+          </div>
+          <div class="space-y-2 border-b border-studio-800 pb-3">
+            <div class="text-xs font-bold text-sky-400">Metadatos EXIF de la foto</div>
+            ${renderExifButtonsHTML(el.exif || {})}
+          </div>
+        `;
+      } else if (el.type === 'text') {
+        specificHTML = `
+          <div class="space-y-3 border-b border-studio-800 pb-3">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Contenido</label>
+              <textarea rows="3" oninput="updateEl('text', this.value)" class="w-full bg-studio-800 border border-studio-700 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-sky-500">${el.text}</textarea>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Fuente</label>
+              <select onchange="updateEl('font', this.value)" class="w-full bg-studio-800 border border-studio-700 rounded-lg px-2 py-1.5 text-xs text-white">
+                ${EDITORIAL_FONTS.map(f => `<option value="${f}" ${el.font===f?'selected':''}>${f}</option>`).join('')}
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Tamaño (pt)</label>
+                <input type="number" min="6" max="140" value="${el.fontSize}" onchange="updateEl('fontSize', +this.value)" class="w-full bg-studio-800 border border-studio-700 rounded-lg px-2 py-1 text-xs text-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Interlineado</label>
+                <input type="number" step="0.05" min="0.8" max="3" value="${el.lineHeight}" onchange="updateEl('lineHeight', +this.value)" class="w-full bg-studio-800 border border-studio-700 rounded-lg px-2 py-1 text-xs text-white" />
+              </div>
+            </div>
+            <!-- Estilo B I U -->
+            <div class="grid grid-cols-3 gap-1">
+              <button onclick="updateEl('bold', !getSel().bold)" class="py-1.5 rounded text-xs font-bold border ${el.bold ? 'bg-sky-600 border-sky-500 text-white' : 'bg-studio-800 border-studio-700 text-slate-300'}">B</button>
+              <button onclick="updateEl('italic', !getSel().italic)" class="py-1.5 rounded text-xs italic border ${el.italic ? 'bg-sky-600 border-sky-500 text-white' : 'bg-studio-800 border-studio-700 text-slate-300'}">I</button>
+              <button onclick="updateEl('underline', !getSel().underline)" class="py-1.5 rounded text-xs underline border ${el.underline ? 'bg-sky-600 border-sky-500 text-white' : 'bg-studio-800 border-studio-700 text-slate-300'}">U</button>
+            </div>
+            <!-- Alineación -->
+            <div class="grid grid-cols-4 gap-1">
+              ${['left','center','right','justify'].map(a => `
+                <button onclick="updateEl('align','${a}')" class="py-1 rounded text-[10px] border ${el.align===a ? 'bg-sky-600 border-sky-500 text-white' : 'bg-studio-800 border-studio-700 text-slate-300'}">
+                  ${a==='left'?'Izq':a==='center'?'Cen':a==='right'?'Der':'Just'}
+                </button>
+              `).join('')}
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Color texto</label>
+                <input type="color" value="${el.color}" onchange="updateEl('color', this.value)" class="w-full h-7" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Fondo</label>
+                <div class="flex gap-1">
+                  <input type="color" value="${el.bgColor==='transparent'?'#ffffff':el.bgColor}" onchange="updateEl('bgColor', this.value)" class="w-full h-7" />
+                  <button onclick="updateEl('bgColor','transparent')" class="px-1.5 bg-studio-800 border border-studio-700 rounded text-[10px] text-slate-300" title="Sin fondo">∅</button>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Espaciado letras</span><span>${el.letterSpacing || 0} px</span></div>
+              <input type="range" min="-2" max="12" step="0.5" value="${el.letterSpacing || 0}" oninput="updateEl('letterSpacing', +this.value)" class="w-full accent-sky-500" />
+            </div>
+          </div>
+        `;
+      } else if (el.type === 'shape') {
+        specificHTML = `
+          <div class="space-y-3 border-b border-studio-800 pb-3">
+            <label class="flex items-center justify-between text-xs text-slate-300">
+              <span>Relleno activado</span>
+              <input type="checkbox" ${el.hasFill ? 'checked' : ''} onchange="updateEl('hasFill', this.checked)" class="accent-sky-500" />
+            </label>
+            ${el.hasFill ? `
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Color de relleno</label>
+                <input type="color" value="${el.fillColor}" onchange="updateEl('fillColor', this.value)" class="w-full h-7" />
+              </div>
+            ` : ''}
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Grosor borde</label>
+                <input type="number" min="0" max="20" value="${el.strokeWidth}" onchange="updateEl('strokeWidth', +this.value)" class="w-full bg-studio-800 border border-studio-700 rounded-lg px-2 py-1 text-xs text-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Color borde</label>
+                <input type="color" value="${el.strokeColor}" onchange="updateEl('strokeColor', this.value)" class="w-full h-7" />
+              </div>
+            </div>
+            ${(el.shapeType === 'rect' || el.shapeType === 'roundRect') ? `
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Radio esquinas</span><span>${el.radius || 0}</span></div>
+                <input type="range" min="0" max="50" value="${el.radius || 0}" oninput="updateEl('radius', +this.value)" class="w-full accent-sky-500" />
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      box.innerHTML = `
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">${el.type === 'image' ? 'Imagen' : el.type === 'text' ? 'Texto' : 'Forma'}</h3>
+          <div class="flex gap-1">
+            <button onclick="duplicateSelected()" class="p-1 bg-studio-800 hover:bg-studio-700 rounded text-xs text-slate-300" title="Duplicar">❐</button>
+            <button onclick="deleteSelected()" class="p-1 bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white rounded text-xs" title="Eliminar">🗑</button>
+          </div>
+        </div>
+        ${specificHTML}
+        <!-- Transformación común -->
+        <div class="space-y-2.5">
+          <div>
+            <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Rotación</span><span>${el.rotation || 0}°</span></div>
+            <input type="range" min="0" max="360" value="${el.rotation || 0}" oninput="updateEl('rotation', +this.value)" class="w-full accent-sky-500" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Opacidad</span><span>${Math.round((el.opacity ?? 1)*100)}%</span></div>
+            <input type="range" min="0.1" max="1" step="0.05" value="${el.opacity ?? 1}" oninput="updateEl('opacity', +this.value)" class="w-full accent-sky-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Orden de capas</label>
+            <div class="grid grid-cols-4 gap-1 text-[10px]">
+              <button onclick="reorderLayer('top')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Frente</button>
+              <button onclick="reorderLayer('up')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Subir</button>
+              <button onclick="reorderLayer('down')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Bajar</button>
+              <button onclick="reorderLayer('bottom')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Fondo</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderExifButtonsHTML(exif) {
+      const items = [
+        { label: 'Fecha', val: exif.date },
+        { label: 'GPS', val: exif.gps },
+        { label: 'Cámara', val: exif.camera },
+        { label: 'Ajustes', val: exif.settings }
+      ].filter(i => i.val);
+
+      if (items.length === 0) {
+        return `<div class="text-[11px] text-slate-500 italic">Esta imagen no contiene metadatos EXIF legibles.</div>`;
+      }
+
+      const fullBlock = items.map(i => i.val).join('\n');
+      return `
+        <div class="space-y-1.5">
+          ${items.map(i => `
+            <div class="bg-studio-850 p-2 rounded-lg border border-studio-800">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[10px] text-slate-400 font-semibold">${i.label}</span>
+                <button onclick="addMetadataText(${JSON.stringify(i.val).replace(/"/g, '&quot;')})"
+                  class="text-[10px] text-sky-400 hover:text-sky-300 font-semibold">+ Añadir</button>
+              </div>
+              <div class="text-[11px] text-slate-200 truncate mt-0.5">${i.val}</div>
+            </div>
+          `).join('')}
+          <button onclick="addMetadataText(${JSON.stringify(fullBlock).replace(/"/g, '&quot;')})"
+            class="w-full py-1.5 bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 rounded-lg text-[11px] font-semibold transition">
+            + Añadir bloque completo
+          </button>
+        </div>
+      `;
+    }
+
+    function getSel() {
+      return getActiveCanvasData().elements.find(e => e.id === state.selectedId);
+    }
+
+    function updateEl(prop, val) {
+      const el = getSel();
+      if (!el) return;
+      el[prop] = val;
+      renderStage();
+      if (['frameStyle', 'hasFill', 'bold', 'italic', 'underline', 'align'].includes(prop)) renderInspector();
+    }
+
+    function duplicateSelected() {
+      const el = getSel();
+      if (!el) return;
+      pushHistory();
+      const copy = JSON.parse(JSON.stringify(el));
+      copy.id = uid();
+      copy.x += 0.25;
+      copy.y += 0.25;
+      getActiveCanvasData().elements.push(copy);
+      state.selectedId = copy.id;
+      refreshAll();
+    }
+
+    function deleteSelected() {
+      const data = getActiveCanvasData();
+      const idx = data.elements.findIndex(e => e.id === state.selectedId);
+      if (idx === -1) return;
+      pushHistory();
+      data.elements.splice(idx, 1);
+      state.selectedId = null;
+      refreshAll();
+    }
+
+    function reorderLayer(action) {
+      const arr = getActiveCanvasData().elements;
+      const idx = arr.findIndex(e => e.id === state.selectedId);
+      if (idx === -1) return;
+      pushHistory();
+      const [item] = arr.splice(idx, 1);
+      if (action === 'top') arr.push(item);
+      else if (action === 'bottom') arr.unshift(item);
+      else if (action === 'up') arr.splice(Math.min(arr.length, idx + 1), 0, item);
+      else if (action === 'down') arr.splice(Math.max(0, idx - 1), 0, item);
+      renderStage();
+    }
+
+    /* =========================================================================
+       15. ATAJOS DE TECLADO
+       ========================================================================= */
+    window.addEventListener('keydown', (e) => {
+      if (isEditingText || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+
+      const el = getSel();
+      if (!el) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); return; }
+      const step = e.shiftKey ? 0.1 : 0.02;
+      if (e.key === 'ArrowLeft')  { e.preventDefault(); el.x -= step; renderStage(); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); el.x += step; renderStage(); }
+      if (e.key === 'ArrowUp')    { e.preventDefault(); el.y -= step; renderStage(); }
+      if (e.key === 'ArrowDown')  { e.preventDefault(); el.y += step; renderStage(); }
+    });
+
+    /* =========================================================================
+       16. MOTOR DE RENDERIZADO CANVAS 2D Y EXPORTACIÓN PDF DIRECTA PARA KDP
+       ========================================================================= */
+    function openExportModal() {
+      const dim = getKDPDimensions();
+      document.getElementById('exp-binding').textContent = state.kdp.binding === 'hardcover' ? 'Tapa Dura (Hardcover)' : 'Tapa Blanda (Paperback)';
+      document.getElementById('exp-trim').textContent = dim.trim.label;
+      document.getElementById('exp-bleed').textContent = dim.bleed ? 'Con sangrado (Bleed)' : 'Sin sangrado (No Bleed)';
+      document.getElementById('exp-pages').textContent = `${dim.pages} páginas`;
+      document.getElementById('exp-spine').textContent = `${dim.spineW.toFixed(3)}" (${(dim.spineW * 25.4).toFixed(1)} mm)`;
+      document.getElementById('export-progress-box').classList.add('hidden');
+      document.getElementById('export-modal').classList.remove('hidden');
+      document.getElementById('export-modal').classList.add('flex');
+    }
+
+    function closeExportModal() {
+      document.getElementById('export-modal').classList.add('hidden');
+      document.getElementById('export-modal').classList.remove('flex');
+    }
+
+    function getSelectedExportDPI() {
+      const r = document.querySelector('input[name="export-dpi"]:checked');
+      return r ? parseInt(r.value, 10) : 300;
+    }
+
+    function loadImageForCanvas(src) {
+      return new Promise((res, rej) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => res(img);
+        img.onerror = rej;
+        img.src = src;
+      });
+    }
+
+    async function renderCanvasPageToDataURL(pageData, widthIn, heightIn, dpi) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(widthIn * dpi);
+      canvas.height = Math.round(heightIn * dpi);
+      const ctx = canvas.getContext('2d');
+
+      // Fondo
+      ctx.fillStyle = pageData.bg || '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (const el of pageData.elements) {
+        ctx.save();
+        const x = el.x * dpi;
+        const y = el.y * dpi;
+        const w = el.w * dpi;
+        const h = el.h * dpi;
+
+        ctx.globalAlpha = el.opacity ?? 1;
+        ctx.translate(x + w / 2, y + h / 2);
+        ctx.rotate((el.rotation || 0) * Math.PI / 180);
+        ctx.translate(-w / 2, -h / 2);
+
+        if (el.type === 'image') {
+          await drawImageOnCanvas(ctx, el, w, h, dpi);
+        } else if (el.type === 'shape') {
+          drawShapeOnCanvas(ctx, el, w, h, dpi);
+        } else if (el.type === 'text') {
+          drawTextOnCanvas(ctx, el, w, h, dpi);
+        }
+        ctx.restore();
+      }
+      return canvas.toDataURL('image/jpeg', 0.94);
+    }
+
+    async function drawImageOnCanvas(ctx, el, w, h, dpi) {
+      const img = await loadImageForCanvas(el.src);
+      const scaleFactor = dpi / PX_PER_INCH;
+      const fw = (el.frameStyle !== 'none' ? (el.frameWidth || 0) : 0) * scaleFactor;
+      const pb = el.frameStyle === 'polaroid' ? fw * 3.2 : fw;
+      const rad = (el.radius || 0) * scaleFactor;
+
+      if (el.frameStyle !== 'none') {
+        if (el.frameStyle === 'shadow' || el.frameStyle === 'polaroid') {
+          ctx.shadowColor = 'rgba(0,0,0,0.28)';
+          ctx.shadowBlur = 14 * scaleFactor;
+          ctx.shadowOffsetY = 5 * scaleFactor;
+        }
+        ctx.fillStyle = el.frameColor || '#ffffff';
+        roundRectPath(ctx, 0, 0, w, h, rad);
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+      }
+
+      const ix = fw, iy = fw, iw = Math.max(1, w - fw * 2), ih = Math.max(1, h - fw - pb);
+      ctx.save();
+      roundRectPath(ctx, ix, iy, iw, ih, el.frameStyle === 'none' ? rad : 0);
+      ctx.clip();
+
+      // Object-fit: cover
+      const imgRatio = img.naturalWidth / img.naturalHeight;
+      const boxRatio = iw / ih;
+      let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+      if (imgRatio > boxRatio) {
+        sw = img.naturalHeight * boxRatio;
+        sx = (img.naturalWidth - sw) / 2;
+      } else {
+        sh = img.naturalWidth / boxRatio;
+        sy = (img.naturalHeight - sh) / 2;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, ix, iy, iw, ih);
+      ctx.restore();
+    }
+
+    function drawShapeOnCanvas(ctx, el, w, h, dpi) {
+      const sw = (el.strokeWidth || 0) * (dpi / PX_PER_INCH);
+      ctx.fillStyle = el.fillColor || '#cbd5e1';
+      ctx.strokeStyle = el.strokeColor || '#334155';
+      ctx.lineWidth = sw;
+
+      ctx.beginPath();
+      if (el.shapeType === 'rect' || el.shapeType === 'roundRect') {
+        const rad = (el.radius || 0) * (dpi / PX_PER_INCH);
+        roundRectPath(ctx, sw/2, sw/2, w - sw, h - sw, rad);
+      } else if (el.shapeType === 'circle') {
+        ctx.ellipse(w/2, h/2, Math.max(1, w/2 - sw/2), Math.max(1, h/2 - sw/2), 0, 0, Math.PI * 2);
+      } else if (el.shapeType === 'triangle') {
+        ctx.moveTo(w/2, sw); ctx.lineTo(w - sw, h - sw); ctx.lineTo(sw, h - sw); ctx.closePath();
+      } else if (el.shapeType === 'line') {
+        ctx.moveTo(0, h/2); ctx.lineTo(w, h/2);
+      } else if (el.shapeType === 'diamond') {
+        ctx.moveTo(w/2, sw); ctx.lineTo(w - sw, h/2); ctx.lineTo(w/2, h - sw); ctx.lineTo(sw, h/2); ctx.closePath();
+      } else if (el.shapeType === 'star') {
+        const pts = [[50,4],[62,36],[96,36],[69,57],[79,91],[50,70],[21,91],[31,57],[4,36],[38,36]];
+        pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p[0]/100*w, p[1]/100*h) : ctx.lineTo(p[0]/100*w, p[1]/100*h));
+        ctx.closePath();
+      } else if (el.shapeType === 'frame') {
+        ctx.strokeRect(w*0.03, h*0.03, w*0.94, h*0.94);
+        ctx.lineWidth = Math.max(1, sw * 0.5);
+        ctx.strokeRect(w*0.08, h*0.08, w*0.84, h*0.84);
+        return;
+      } else if (el.shapeType === 'gpsPin') {
+        const s = Math.min(w, h) / 100;
+        ctx.translate((w - 100*s)/2, (h - 100*s)/2);
+        ctx.scale(s, s);
+        const p = new Path2D('M50 8C30 8 16 22 16 42c0 24 34 50 34 50s34-26 34-50C84 22 70 8 50 8zm0 46a12 12 0 110-24 12 12 0 010 24z');
+        if (el.hasFill) ctx.fill(p);
+        if (sw > 0) ctx.stroke(p);
+        return;
+      }
+
+      if (el.hasFill && el.shapeType !== 'line') ctx.fill();
+      if (sw > 0) ctx.stroke();
+    }
+
+    function drawTextOnCanvas(ctx, el, w, h, dpi) {
+      if (el.bgColor && el.bgColor !== 'transparent') {
+        ctx.fillStyle = el.bgColor;
+        ctx.fillRect(0, 0, w, h);
+      }
+      const fontPx = el.fontSize * (dpi / 72);
+      const pad = 4 * (dpi / PX_PER_INCH);
+      ctx.font = `${el.italic ? 'italic ' : ''}${el.bold ? '700 ' : '400 '}${fontPx}px '${el.font}', sans-serif`;
+      ctx.fillStyle = el.color || '#1e293b';
+      ctx.textBaseline = 'top';
+
+      const maxW = Math.max(10, w - pad * 2);
+      const lineH = fontPx * (el.lineHeight || 1.35);
+      const paragraphs = (el.text || '').split('\n');
+      let y = pad;
+
+      for (const para of paragraphs) {
+        const words = para.split(' ');
+        let line = '';
+        for (let i = 0; i < words.length; i++) {
+          const test = line ? line + ' ' + words[i] : words[i];
+          if (ctx.measureText(test).width > maxW && line) {
+            drawAlignedLine(ctx, line, pad, y, maxW, el.align, el.underline, fontPx);
+            line = words[i];
+            y += lineH;
+          } else {
+            line = test;
+          }
+        }
+        drawAlignedLine(ctx, line, pad, y, maxW, el.align, el.underline, fontPx);
+        y += lineH;
+      }
+    }
+
+    function drawAlignedLine(ctx, text, pad, y, maxW, align, underline, fontPx) {
+      const m = ctx.measureText(text).width;
+      let x = pad;
+      if (align === 'center') x = pad + (maxW - m) / 2;
+      else if (align === 'right') x = pad + maxW - m;
+      ctx.fillText(text, x, y);
+      if (underline && text.trim()) {
+        ctx.fillRect(x, y + fontPx * 1.05, m, Math.max(1, fontPx * 0.06));
+      }
+    }
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+      r = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    async function exportInteriorPDF() {
+      const { jsPDF } = window.jspdf;
+      const dim = getKDPDimensions();
+      const dpi = getSelectedExportDPI();
+      const progBox = document.getElementById('export-progress-box');
+      const progBar = document.getElementById('export-progress-bar');
+      const progText = document.getElementById('export-progress-text');
+      const progPct = document.getElementById('export-progress-pct');
+
+      progBox.classList.remove('hidden');
+      const orient = dim.intW > dim.intH ? 'landscape' : 'portrait';
+      const pdf = new jsPDF({ orientation: orient, unit: 'in', format: [dim.intW, dim.intH] });
+
+      for (let i = 0; i < state.pages.length; i++) {
+        const pct = Math.round(((i + 1) / state.pages.length) * 100);
+        progText.textContent = `Renderizando página ${i + 1} de ${state.pages.length}...`;
+        progPct.textContent = pct + '%';
+        progBar.style.width = pct + '%';
+        await new Promise(r => setTimeout(r, 15));
+
+        const imgData = await renderCanvasPageToDataURL(state.pages[i], dim.intW, dim.intH, dpi);
+        if (i > 0) pdf.addPage([dim.intW, dim.intH], orient);
+        pdf.addImage(imgData, 'JPEG', 0, 0, dim.intW, dim.intH);
+      }
+
+      const safeTitle = (document.getElementById('project-title').value || 'libro').replace(/[^a-z0-9_\-]/gi, '_');
+      pdf.save(`${safeTitle}_interior_KDP.pdf`);
+      showToast('PDF Interior descargado listo para Amazon KDP');
+      closeExportModal();
+    }
+
+    async function exportCoverPDF() {
+      const { jsPDF } = window.jspdf;
+      const dim = getKDPDimensions();
+      const dpi = getSelectedExportDPI();
+      const progBox = document.getElementById('export-progress-box');
+      progBox.classList.remove('hidden');
+      document.getElementById('export-progress-text').textContent = 'Renderizando portada completa...';
+      document.getElementById('export-progress-pct').textContent = '50%';
+      document.getElementById('export-progress-bar').style.width = '50%';
+      await new Promise(r => setTimeout(r, 30));
+
+      const imgData = await renderCanvasPageToDataURL(state.cover, dim.covW, dim.covH, dpi);
+      const pdf = new jsPDF({ orientation: 'landscape', unit: 'in', format: [dim.covW, dim.covH] });
+      pdf.addImage(imgData, 'JPEG', 0, 0, dim.covW, dim.covH);
+
+      document.getElementById('export-progress-pct').textContent = '100%';
+      document.getElementById('export-progress-bar').style.width = '100%';
+
+      const safeTitle = (document.getElementById('project-title').value || 'libro').replace(/[^a-z0-9_\-]/gi, '_');
+      pdf.save(`${safeTitle}_portada_KDP.pdf`);
+      showToast('PDF Portada Completa descargado listo para Amazon KDP');
+      closeExportModal();
+    }
+
+    /* =========================================================================
+       17. GUARDADO / CARGA JSON Y MANIFEST PWA
+       ========================================================================= */
+    function saveProjectJSON() {
+      state.title = document.getElementById('project-title').value;
+      const blob = new Blob([JSON.stringify(state)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${state.title.replace(/[^a-z0-9_\-]/gi, '_')}.kdp.json`;
+      a.click();
+      showToast('Proyecto guardado en formato .kdp.json');
+    }
+
+    function loadProjectJSON(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const loaded = JSON.parse(reader.result);
+          if (loaded.kdp && loaded.pages && loaded.cover) {
+            state = loaded;
+            document.getElementById('project-title').value = state.title || 'Mi Libro KDP';
+            renderPhotoGallery();
+            setMode(state.mode || 'interior');
+            showToast('Proyecto cargado correctamente');
+          }
+        } catch (err) {
+          showToast('Error al leer el archivo de proyecto');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function saveLightPreferences() {
+      try {
+        localStorage.setItem('kdp_studio_prefs', JSON.stringify({ title: state.title, kdp: state.kdp }));
+      } catch (e) {}
+    }
+
+    function setupPWAManifest() {
+      const manifest = {
+        name: 'KDP Studio — Maquetador Amazon KDP',
+        short_name: 'KDP Studio',
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#0b0f19',
+        theme_color: '#0f172a',
+        icons: [{
+          src: 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0284c7"/><path d="M16 18h14v28H16zM34 18h14v28H34z" fill="#fff"/></svg>'),
+          sizes: '192x192', type: 'image/svg+xml'
+        }]
+      };
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+      document.head.appendChild(link);
+    }
+
+    /* =========================================================================
+       18. INICIALIZACIÓN
+       ========================================================================= */
+    window.onload = () => {
+      setupPWAManifest();
+      // Cargar preferencias guardadas
+      try {
+        const saved = JSON.parse(localStorage.getItem('kdp_studio_prefs'));
+        if (saved?.kdp) state.kdp = saved.kdp;
+        if (saved?.title) {
+          state.title = saved.title;
+          document.getElementById('project-title').value = saved.title;
+        }
+      } catch (e) {}
+
+      // Aplicar una portadilla de ejemplo en la página 1
+      applyTravelTemplate('chapter');
+      refreshAll();
+      setTimeout(fitZoom, 100);
+      window.addEventListener('resize', fitZoom);
+    };
+  </script>
+</body>
+</html>

@@ -120,6 +120,12 @@ const proyectos = [
         ruta: 'casino/ruleta.html'
     },
     {
+        categoria: 'utilidades',
+        titulo: 'KDP Studio',
+        descripcion: 'KDP Studio.',
+        ruta: 'kdp-studio/index.html'
+    },
+    {
         categoria: 'juegos',
         titulo: 'Juego RPG',
         descripcion: 'Juego.',
