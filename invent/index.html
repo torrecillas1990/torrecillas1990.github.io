@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>InventLab — Simulador de Ingeniería</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <strong>InventLab</strong>
+      <span class="badge">Fase 3 · Electromecánica + Campo B</span>
+    </div>
+
+    <div class="sim-controls">
+      <button id="btn-play" class="btn btn-primary" title="Espacio">▶ Simular</button>
+      <button id="btn-step" class="btn" title="Avanzar 1 paso">⏭ Paso</button>
+      <select id="select-timescale" title="Escala de tiempo">
+        <option value="0.25">0.25x</option>
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1.0x</option>
+        <option value="1.5">1.5x</option>
+      </select>
+      <button id="btn-gravity" class="btn active" title="Gravedad 9.81 m/s²">G: ON</button>
+      <button id="btn-snap" class="btn active" title="Ajustar a rejilla">Snap</button>
+      <button id="btn-vectors" class="btn" title="Vectores de velocidad">Vectores</button>
+      <button id="btn-scope" class="btn active" title="Mostrar/ocultar osciloscopio">📈 Scope</button>
+	  <button id="btn-magfield" class="btn active" title="Mostrar líneas de campo magnético B">🧲 Campo B</button>
+    </div>
+
+    <div class="file-controls">
+      <select id="select-blueprint" title="Cargar ejemplo">
+        <option value="motor_generator">⚡⚙ Demo: Motor DC + Generador LED</option>
+        <option value="relay_electromagnet">🧲 Demo: Relé + Electroimán Grúa</option>
+        <option value="magnetic_compass">🧲 Demo: Brújula AC + Solenoide</option>
+        <option value="opamp_amp">⚡ Demo: Op-Amp Inversor + Sat.</option>
+        <option value="zener_regulator">⚡ Demo: Regulador Zener 5.1V</option>
+        <option value="logic_sandbox">⚡ Demo: Puertas Lógicas + LEDs</option>
+        <option value="schmitt_clock">⚡ Demo: Oscilador Reloj Schmitt</option>
+        <option value="rlc_resonance">⚡ Demo: Resonancia RLC (AC)</option>
+        <option value="npn_driver">⚡ Demo: Transistor NPN + Pot.</option>
+        <option value="ac_rectifier">⚡ Demo: Rectificador AC + Filtro</option>
+        <option value="led_circuit">⚡ Demo: LED + Fusible</option>
+        <option value="crank_gears">⚙ Demo: Engranajes + Pistón</option>
+        <option value="empty">Escena vacía</option>
+      </select>
+      <button id="btn-export" class="btn" title="Exportar JSON">Exportar</button>
+      <button id="btn-import" class="btn" title="Importar JSON">Importar</button>
+      <input type="file" id="file-import" accept=".json" hidden />
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="toolbar" id="toolbar">
+      <div class="tool-group">
+        <span class="group-label">Edición</span>
+        <button class="tool-btn active" data-tool="select" title="Seleccionar / Arrastrar / Pulsar interruptor (V)">✋ Mano</button>
+        <button class="tool-btn" data-tool="pan" title="Mover cámara (Clic derecho)">✥ Cámara</button>
+        <button class="tool-btn" data-tool="delete" title="Borrar (X)">🗑 Borrar</button>
+      </div>
+
+      <div class="tool-group">
+        <span class="group-label">Eléctrica (MNA)</span>
+        <button class="tool-btn" data-tool="wire" title="Conectar pines (W)">〰 Cable</button>
+        <button class="tool-btn" data-tool="battery" title="Fuente DC">🔋 Fuente DC</button>
+        <button class="tool-btn" data-tool="ac_source" title="Generador AC senoidal/cuadrada/triangular">∿ Gen. AC</button>
+        <button class="tool-btn" data-tool="resistor" title="Resistencia">⚡ Resistencia</button>
+        <button class="tool-btn" data-tool="potentiometer" title="Potenciómetro deslizante (3 pines)">🎚 Potencióm.</button>
+        <button class="tool-btn" data-tool="capacitor" title="Condensador">⫴ Condensador</button>
+        <button class="tool-btn" data-tool="inductor" title="Bobina / Inductor RLC">➰ Inductor</button>
+        <button class="tool-btn" data-tool="npn" title="Transistor Bipolar NPN (B-C-E)">🔺 NPN (BJT)</button>
+        <button class="tool-btn" data-tool="switch" title="Interruptor">⏻ Interruptor</button>
+        <button class="tool-btn" data-tool="led" title="Diodo LED">💡 LED</button>
+        <button class="tool-btn" data-tool="fuse" title="Fusible">🧨 Fusible</button>
+		<button class="tool-btn" data-tool="opamp" title="Amplificador Operacional (+, −, OUT)">▷ Op-Amp</button>
+        <button class="tool-btn" data-tool="zener" title="Diodo Zener regulador">⏧ Diodo Zener</button>
+        <button class="tool-btn" data-tool="logic_gate" title="Puerta lógica (AND/OR/NAND/NOR/XOR)">⊡ Puerta Lógica</button>
+        <button class="tool-btn" data-tool="logic_not" title="Inversor lógico NOT / Schmitt">▻ Inversor NOT</button>
+        <button class="tool-btn" data-tool="gnd" title="Masa de referencia 0 V">⏚ Masa (GND)</button>
+      </div>
+	  
+	  <div class="tool-group">
+        <span class="group-label">Electromec. / Mag.</span>
+        <button class="tool-btn" data-tool="dc_motor" title="Motor DC / Generador (vinculable a ejes)">⚙⚡ Motor DC</button>
+        <button class="tool-btn" data-tool="relay" title="Relé electromecánico (4 pines aislados)">🔀 Relé</button>
+        <button class="tool-btn" data-tool="solenoid" title="Solenoide / Actuador lineal">⇥ Solenoide</button>
+        <button class="tool-btn" data-tool="electromagnet" title="Electroimán de bobina">🧲 Electroimán</button>
+        <button class="tool-btn" data-tool="magnet" title="Imán permanente de Neodimio (N-S)">🧲 Imán N-S</button>
+	  </div>
+
+      <div class="tool-group">
+        <span class="group-label">Mecánica</span>
+        <button class="tool-btn" data-tool="box" title="Bloque (B)">▭ Bloque</button>
+        <button class="tool-btn" data-tool="circle" title="Disco (C)">◯ Disco</button>
+        <button class="tool-btn" data-tool="gear" title="Engranaje (G)">⚙ Engranaje</button>
+        <button class="tool-btn" data-tool="pin" title="Eje / Motor (P)">◎ Eje / Pin</button>
+        <button class="tool-btn" data-tool="rod" title="Biela rígida (R)">╱ Biela</button>
+        <button class="tool-btn" data-tool="spring" title="Muelle (S)">🌀 Muelle</button>
+      </div>
+
+      <div class="tool-group">
+        <span class="group-label">Material sólido</span>
+        <select id="select-default-material"></select>
+        <label class="check-row">
+          <input type="checkbox" id="chk-default-static" />
+          <span>Pieza fija</span>
+        </label>
+      </div>
+    </aside>
+
+    <section class="viewport-wrap">
+      <canvas id="sim-canvas"></canvas>
+
+      <!-- Mini-Osciloscopio flotante -->
+      <div class="scope-panel" id="scope-panel">
+        <div class="scope-header">
+          <strong>OSCILOSCOPIO</strong>
+          <div class="scope-actions">
+            <button id="btn-scope-pause" class="btn-mini">Pausar</button>
+            <button id="btn-scope-clear" class="btn-mini">Limpiar</button>
+          </div>
+        </div>
+        <canvas id="scope-canvas" width="280" height="115"></canvas>
+        <div class="scope-readout" id="scope-readout"></div>
+      </div>
+
+      <div class="hud-bottom">
+        <span id="hud-coords">X: 0.00m · Y: 0.00m</span>
+        <span id="hud-stats">Piezas: 0 · Circuitos: 0 · FPS: 60</span>
+        <span id="hud-hint">Clic en Interruptor (Mano) para conmutar · E para rotar 90°</span>
+      </div>
+    </section>
+
+    <aside class="inspector" id="inspector">
+      <h3>Inspector</h3>
+      <div id="inspector-content" class="inspector-empty">
+        Selecciona una pieza, unión o componente eléctrico para editar sus propiedades y ver su curva en el osciloscopio.
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
