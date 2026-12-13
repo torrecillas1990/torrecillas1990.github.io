@@ -36,8 +36,9 @@
     };
   </script>
 
-  <!-- Librerías externas: EXIF y jsPDF -->
+  <!-- Librerías externas: EXIF, conversión HEIC (libheif 1.23 CSP-safe) y jsPDF -->
   <script src="https://cdn.jsdelivr.net/npm/exifr/dist/full.umd.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/csp/iife/heic-to.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
   <style>
@@ -308,6 +309,10 @@
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
         <span class="text-[10px] font-medium">Diseño</span>
       </button>
+      <button onclick="switchLeftTab('outline')" id="tab-btn-outline" title="Títulos, Subtítulos e Índice" class="left-tab-btn w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white hover:bg-studio-800/60 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h14"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></svg>
+        <span class="text-[10px] font-medium">Títulos</span>
+      </button>
     </nav>
 
     <!-- PANEL IZQUIERDO DESPLEGABLE -->
@@ -383,9 +388,28 @@
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
             Añadir fotos sueltas
           </button>
-          <input id="folder-input" type="file" webkitdirectory directory multiple accept="image/*" class="hidden" onchange="handlePhotoFiles(this.files)" />
-          <input id="files-input" type="file" multiple accept="image/*" class="hidden" onchange="handlePhotoFiles(this.files)" />
+          <input id="folder-input" type="file" webkitdirectory directory multiple accept="image/*,.heic,.heif,image/heic,image/heif" class="hidden" onchange="handlePhotoFiles(this.files); this.value='';" />
+          <input id="files-input" type="file" multiple accept="image/*,.heic,.heif,image/heic,image/heif" class="hidden" onchange="handlePhotoFiles(this.files); this.value='';" />
         </div>
+
+        <!-- Botón de Auto-Maquetación Inteligente -->
+        <div id="autobook-cta-card" class="bg-gradient-to-br from-indigo-900/50 to-sky-900/40 border border-sky-500/40 rounded-xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] font-bold text-sky-300 flex items-center gap-1">
+              <span>✨</span> Auto-maquetar Libro
+            </span>
+            <span id="autobook-photo-count" class="text-[10px] font-mono bg-studio-950/70 text-slate-300 px-1.5 py-0.5 rounded">0 fotos</span>
+          </div>
+          <p class="text-[10px] text-slate-300 leading-snug">
+            Crea capítulos, índice, mosaicos, collages y portada automáticamente a partir de tus fotos.
+          </p>
+          <button onclick="openAutoBookModal()"
+            class="w-full py-2 px-3 bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white rounded-lg text-xs font-bold shadow-lg transition flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            Crear libro automáticamente
+          </button>
+        </div>
+
         <p class="text-[10px] text-slate-400 text-center">También puedes arrastrar fotos directamente al lienzo.</p>
         <div id="photo-gallery" class="grid grid-cols-2 gap-2 pt-1">
           <div class="col-span-2 text-center py-8 text-xs text-slate-500 border border-dashed border-studio-700 rounded-lg">
@@ -502,6 +526,54 @@
             </button>
           </div>
         </div>
+      </div>
+
+      <!-- PESTAÑA 6: TÍTULOS, SUBTÍTULOS E ÍNDICE SINCRONIZADO -->
+      <div id="panel-outline" class="left-panel hidden space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Títulos y Subtítulos</h2>
+          <span id="outline-count-badge" class="text-[10px] font-mono bg-studio-800 text-slate-300 px-1.5 py-0.5 rounded">0 secciones</span>
+        </div>
+
+        <!-- Título y subtítulo principal del libro -->
+        <div class="bg-studio-850 p-2.5 rounded-xl border border-studio-800 space-y-2">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Obra / Portada</div>
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-0.5">Título del libro</label>
+            <input id="outline-book-title" type="text"
+              onfocus="onOutlineFieldFocus()"
+              oninput="onOutlineBookMetaInput('title', this.value)"
+              class="w-full bg-studio-900 border border-studio-700 focus:border-sky-500 rounded-lg px-2 py-1.5 text-xs font-semibold text-white focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-0.5">Subtítulo / Fechas del libro</label>
+            <input id="outline-book-subtitle" type="text" placeholder="Ej. Edición Especial · 2026"
+              onfocus="onOutlineFieldFocus()"
+              oninput="onOutlineBookMetaInput('subtitle', this.value)"
+              class="w-full bg-studio-900 border border-studio-700 focus:border-sky-500 rounded-lg px-2 py-1.5 text-xs text-slate-200 focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Opciones de sincronización con el Índice -->
+        <div class="bg-studio-850 p-2.5 rounded-xl border border-studio-800 space-y-2">
+          <label class="flex items-center justify-between text-[11px] text-slate-300 cursor-pointer">
+            <span>Incluir subtítulos en el índice</span>
+            <input id="outline-toc-subtitles" type="checkbox" onchange="toggleTocSubtitles(this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+          </label>
+          <button onclick="createOrUpdateTocPage()"
+            class="w-full py-1.5 px-2.5 bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5">
+            <span>↻</span> Crear / Actualizar página de Índice
+          </button>
+        </div>
+
+        <!-- Lista editable de títulos y subtítulos por página -->
+        <div id="outline-items-list" class="space-y-2.5"></div>
+
+        <!-- Acción rápida para añadir una sección con título y subtítulo en la página actual -->
+        <button onclick="addTitleAndSubtitlePair()"
+          class="w-full py-2 px-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 text-slate-200 rounded-lg text-xs font-semibold transition">
+          + Añadir título y subtítulo en pág. actual
+        </button>
       </div>
     </aside>
 
@@ -643,6 +715,169 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL DE AUTO-MAQUETACIÓN EDITORIAL ==================== -->
+  <div id="autobook-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-studio-900 border border-studio-700 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- Cabecera -->
+      <div class="flex items-center justify-between px-6 py-4 border-b border-studio-800 shrink-0">
+        <div>
+          <h3 class="text-base font-bold text-white flex items-center gap-2">
+            <span>✨</span> Generador Automático de Libro Editorial
+          </h3>
+          <p class="text-xs text-slate-400">Agrupa tus fotos en capítulos y diseña cada página respetando los márgenes de Amazon KDP</p>
+        </div>
+        <button onclick="closeAutoBookModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-studio-800">✕</button>
+      </div>
+
+      <!-- Cuerpo scrollable -->
+      <div class="p-6 overflow-y-auto space-y-5 flex-1">
+        <!-- Fila 1: Criterio de capítulos y Estilo visual -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-sky-400 uppercase tracking-wider mb-1.5">1. Organización de Capítulos</label>
+            <select id="auto-strategy" onchange="updateAutoBookPreview()"
+              class="w-full bg-studio-800 border border-studio-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+              <option value="smart">Inteligente (Subcarpetas + Escapadas por Fecha/GPS)</option>
+              <option value="date_day">Por Fecha (Día a día · Jornada a jornada)</option>
+              <option value="days_places">Por Días y Lugares (Capítulos por día, subsecciones por lugar)</option>
+              <option value="places_days">Por Lugares y Días (Capítulos por destino, subsecciones por día)</option>
+              <option value="date_trip">Por Escapadas (Continuidad temporal > 3 días)</option>
+              <option value="date_month">Anuario Cronológico (Por Mes y Año)</option>
+              <option value="location">Por Lugar / Ubicación GPS (Radio 40 km)</option>
+              <option value="folder">Por Subcarpetas de la carpeta cargada</option>
+            </select>
+            <p id="auto-strategy-hint" class="text-[10px] text-slate-400 mt-1">Ordena las fotos cronológicamente dentro de cada capítulo.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-sky-400 uppercase tracking-wider mb-1.5">2. Ritmo y Composiciones</label>
+            <select id="auto-rhythm" onchange="updateAutoBookPreview()"
+              class="w-full bg-studio-800 border border-studio-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+              <option value="varied">Editorial Variado (Protagonista, Dípticos, Trípticos, Mosaicos y Collages)</option>
+              <option value="airy">Coffee-Table Espacioso (1–2 fotos/pág + páginas de respiro)</option>
+              <option value="dense">Álbum Dinámico (Mosaicos 2×2, Trípticos y Collages Polaroid)</option>
+            </select>
+            <p class="text-[10px] text-slate-400 mt-1">Adapta el diseño según si las fotos son verticales u horizontales.</p>
+          </div>
+        </div>
+
+        <!-- Fila 2: Paleta y Estética Editorial -->
+        <div>
+          <label class="block text-xs font-semibold text-sky-400 uppercase tracking-wider mb-2">3. Estilo y Paleta Visual</label>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="auto-theme-grid">
+            <label class="cursor-pointer">
+              <input type="radio" name="auto-theme" value="kinfolk" checked onchange="updateAutoBookPreview()" class="peer hidden" />
+              <div class="p-2.5 rounded-xl border border-studio-700 bg-studio-850 peer-checked:border-sky-500 peer-checked:bg-sky-500/10 transition">
+                <div class="flex gap-1 mb-1.5">
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#faf6f0"></span>
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#ffffff"></span>
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#1e293b"></span>
+                </div>
+                <div class="text-xs font-bold text-white">Editorial Kinfolk</div>
+                <div class="text-[10px] text-slate-400">Minimalista y crema</div>
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="auto-theme" value="polaroid" onchange="updateAutoBookPreview()" class="peer hidden" />
+              <div class="p-2.5 rounded-xl border border-studio-700 bg-studio-850 peer-checked:border-sky-500 peer-checked:bg-sky-500/10 transition">
+                <div class="flex gap-1 mb-1.5">
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#f4ece1"></span>
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#ffffff"></span>
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#b45309"></span>
+                </div>
+                <div class="text-xs font-bold text-white">Diario Polaroid</div>
+                <div class="text-[10px] text-slate-400">Collages y marcos</div>
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="auto-theme" value="mediterranean" onchange="updateAutoBookPreview()" class="peer hidden" />
+              <div class="p-2.5 rounded-xl border border-studio-700 bg-studio-850 peer-checked:border-sky-500 peer-checked:bg-sky-500/10 transition">
+                <div class="flex gap-1 mb-1.5">
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#dce3dc"></span>
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#faf6f0"></span>
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#c97a63"></span>
+                </div>
+                <div class="text-xs font-bold text-white">Mediterráneo</div>
+                <div class="text-[10px] text-slate-400">Salvia y terracota</div>
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="auto-theme" value="gallery" onchange="updateAutoBookPreview()" class="peer hidden" />
+              <div class="p-2.5 rounded-xl border border-studio-700 bg-studio-850 peer-checked:border-sky-500 peer-checked:bg-sky-500/10 transition">
+                <div class="flex gap-1 mb-1.5">
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#18181b"></span>
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#27272a"></span>
+                  <span class="w-4 h-4 rounded-full border border-slate-600" style="background:#e2e8f0"></span>
+                </div>
+                <div class="text-xs font-bold text-white">Galería Oscura</div>
+                <div class="text-[10px] text-slate-400">Alto contraste</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Fila 3: Opciones editoriales -->
+        <div>
+          <label class="block text-xs font-semibold text-sky-400 uppercase tracking-wider mb-2">4. Elementos Incluidos</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-studio-850 border border-studio-800 cursor-pointer">
+              <input id="auto-opt-intro" type="checkbox" checked onchange="updateAutoBookPreview()" class="accent-sky-500 w-4 h-4" />
+              <span class="text-slate-200">Portadilla, prólogo e índice con páginas</span>
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-studio-850 border border-studio-800 cursor-pointer">
+              <input id="auto-opt-exif" type="checkbox" checked class="accent-sky-500 w-4 h-4" />
+              <span class="text-slate-200">Añadir fechas y GPS (metadatos EXIF)</span>
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-studio-850 border border-studio-800 cursor-pointer">
+              <input id="auto-opt-cover" type="checkbox" checked class="accent-sky-500 w-4 h-4" />
+              <span class="text-slate-200">Diseñar también la Portada Completa</span>
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-studio-850 border border-studio-800 cursor-pointer">
+              <input id="auto-opt-minpages" type="checkbox" checked onchange="updateAutoBookPreview()" class="accent-sky-500 w-4 h-4" />
+              <span class="text-slate-200">Completar mínimo KDP (75 págs dura / 24 blanda)</span>
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-studio-850 border border-studio-800 cursor-pointer sm:col-span-2">
+              <input id="auto-opt-geocode" type="checkbox" checked class="accent-sky-500 w-4 h-4" />
+              <span class="text-slate-200">Detectar nombres reales de ciudades con GPS (si hay conexión; si no usa carpetas/fechas)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Vista previa de capítulos detectados -->
+        <div class="bg-studio-950 rounded-xl border border-studio-800 p-3.5 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-slate-200">Estructura detectada</span>
+            <span id="auto-preview-stats" class="font-mono text-sky-400"></span>
+          </div>
+          <div id="auto-preview-chapters" class="max-h-36 overflow-y-auto space-y-1.5 pr-1 text-xs"></div>
+        </div>
+
+        <!-- Barra de progreso de generación -->
+        <div id="autobook-progress-box" class="hidden space-y-1.5">
+          <div class="flex justify-between text-xs text-sky-300">
+            <span id="autobook-progress-text">Analizando fotografías...</span>
+            <span id="autobook-progress-pct">0%</span>
+          </div>
+          <div class="w-full h-2 bg-studio-950 rounded-full overflow-hidden">
+            <div id="autobook-progress-bar" class="h-full bg-gradient-to-r from-sky-500 to-indigo-500 transition-all" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pie de botones -->
+      <div class="px-6 py-4 bg-studio-950/70 border-t border-studio-800 flex items-center justify-between gap-3 shrink-0">
+        <span class="text-[11px] text-slate-400">Todo será 100% editable después (y puedes usar Ctrl+Z)</span>
+        <div class="flex items-center gap-2">
+          <button onclick="closeAutoBookModal()" class="px-4 py-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-xs font-semibold text-slate-300 transition">Cancelar</button>
+          <button id="btn-run-autobook" onclick="generateAutoBook()"
+            class="px-5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-xs font-bold text-white shadow-lg transition flex items-center gap-1.5">
+            <span>✨</span> Generar Libro Ahora
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST DE NOTIFICACIONES -->
   <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-studio-800 border border-sky-500/50 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50"></div>
 
@@ -704,6 +939,7 @@
       mode: 'interior', // 'interior' | 'cover'
       viewMode: 'single', // 'single' | 'spread'
       showMargins: true,
+      includeSubtitlesInToc: false,
       zoom: 0.8,
       kdp: {
         binding: 'hardcover',
@@ -1158,6 +1394,7 @@
       state.pages.splice(state.currentPageIndex + 1, 0, { id: uid(), bg, elements: [] });
       state.currentPageIndex++;
       state.selectedId = null;
+      syncIndexWithHeadings();
       refreshAll();
     }
 
@@ -1169,6 +1406,7 @@
       state.pages.push({ id: uid(), bg, elements: [] });
       state.currentPageIndex = insertAt;
       state.selectedId = null;
+      syncIndexWithHeadings();
       refreshAll();
       showToast('Pliego de 2 páginas añadido al final del libro');
     }
@@ -1181,6 +1419,7 @@
       copy.elements.forEach(el => el.id = uid());
       state.pages.splice(idx + 1, 0, copy);
       state.currentPageIndex = idx + 1;
+      syncIndexWithHeadings();
       refreshAll();
     }
 
@@ -1191,6 +1430,7 @@
       state.pages.splice(idx, 1);
       if (state.currentPageIndex >= state.pages.length) state.currentPageIndex = state.pages.length - 1;
       state.selectedId = null;
+      syncIndexWithHeadings();
       refreshAll();
     }
 
@@ -1202,6 +1442,7 @@
       const [item] = state.pages.splice(idx, 1);
       state.pages.splice(target, 0, item);
       state.currentPageIndex = target;
+      syncIndexWithHeadings();
       refreshAll();
     }
 
@@ -1212,33 +1453,192 @@
     }
 
     /* =========================================================================
-       8. FOTOS Y LECTURA DE METADATOS EXIF
+8. FOTOS Y LECTURA DE METADATOS EXIF (INCLUYE SOPORTE HEIC / HEIF)
        ========================================================================= */
+    function isHeicFile(file) {
+      const type = (file.type || '').toLowerCase();
+      return type === 'image/heic' || type === 'image/heif' || /\.(heic|heif)$/i.test(file.name || '');
+    }
+
+    function loadExternalScript(url) {
+      return new Promise((resolve) => {
+        const s = document.createElement('script');
+        s.src = url;
+        s.onload = () => resolve(true);
+        s.onerror = () => resolve(false);
+        document.head.appendChild(s);
+      });
+    }
+
+    async function ensureModernHeicDecoder() {
+      if (typeof window.HeicTo === 'function') return 'heicTo';
+      const urls = [
+        'https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/csp/iife/heic-to.js',
+        'https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/iife/heic-to.js',
+        'https://unpkg.com/heic-to@1.6.7/dist/csp/iife/heic-to.js'
+      ];
+      for (const url of urls) {
+        await loadExternalScript(url);
+        if (typeof window.HeicTo === 'function') return 'heicTo';
+      }
+      if (typeof window.heic2any === 'function') return 'heic2any';
+      await loadExternalScript('https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js');
+      if (typeof window.heic2any === 'function') return 'heic2any';
+      return null;
+    }
+
+    // Optimiza fotos muy grandes (ej. 48 MP de iPhone) a máx. 3600 px (>300 DPI en KDP) para evitar saturar la memoria
+    async function blobToOptimizedJpegDataURL(blob, maxEdge = 3600) {
+      if (typeof createImageBitmap === 'function') {
+        try {
+          const bmp = await createImageBitmap(blob);
+          let w = bmp.width;
+          let h = bmp.height;
+          if (Math.max(w, h) > maxEdge) {
+            const scale = maxEdge / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(bmp, 0, 0, w, h);
+          bmp.close();
+          return canvas.toDataURL('image/jpeg', 0.92);
+        } catch (e) {
+          // Continuar con FileReader si createImageBitmap no soporta ese Blob
+        }
+      }
+      return await readFileAsDataURL(blob);
+    }
+
+    async function convertHeicToDataURL(file) {
+      // Nivel 1: Decodificación nativa del navegador/SO (Safari / macOS / iOS / Windows con códec HEIF)
+      if (typeof createImageBitmap === 'function') {
+        try {
+          const bmp = await createImageBitmap(file);
+          let w = bmp.width;
+          let h = bmp.height;
+          const maxEdge = 3600;
+          if (Math.max(w, h) > maxEdge) {
+            const scale = maxEdge / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(bmp, 0, 0, w, h);
+          bmp.close();
+          return canvas.toDataURL('image/jpeg', 0.92);
+        } catch (_) {
+          // El navegador no decodifica HEIC de forma nativa; pasar al motor WASM
+        }
+      }
+
+      // Nivel 2: Motor moderno heic-to (libheif 1.23.6 CSP-safe, compatible con iOS 17/18/19 y 10-bit)
+      const engine = await ensureModernHeicDecoder();
+      const normalizedBlob = file.type ? file : new Blob([file], { type: 'image/heic' });
+
+      if (engine === 'heicTo' && typeof window.HeicTo === 'function') {
+        try {
+          const jpegBlob = await window.HeicTo({
+            blob: normalizedBlob,
+            type: 'image/jpeg',
+            quality: 0.92
+          });
+          return await blobToOptimizedJpegDataURL(jpegBlob);
+        } catch (err) {
+          console.warn('Error en HeicTo, intentando respaldo heic2any:', file.name, err);
+        }
+      }
+
+      // Nivel 3: Respaldo clásico heic2any
+      if (typeof window.heic2any === 'function') {
+        const result = await window.heic2any({
+          blob: normalizedBlob,
+          toType: 'image/jpeg',
+          quality: 0.92
+        });
+        const jpegBlob = Array.isArray(result) ? result[0] : result;
+        return await blobToOptimizedJpegDataURL(jpegBlob);
+      }
+
+      throw new Error('No se pudo inicializar el decodificador HEIC en este navegador.');
+    }
+
     async function handlePhotoFiles(fileList) {
-      const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+      const files = Array.from(fileList).filter(f => f.type.startsWith('image/') || isHeicFile(f));
       if (files.length === 0) return;
-      showToast(`Cargando ${files.length} foto(s)...`);
+      const fromFolder = files.some(f => f.webkitRelativePath && f.webkitRelativePath.includes('/'));
+      const heicTotal = files.filter(isHeicFile).length;
+      let heicDone = 0;
+      let loadedCount = 0;
+      let failedHeic = 0;
+      let lastHeicError = '';
+
+      showToast(heicTotal > 0
+        ? `Cargando ${files.length} foto(s) (convirtiendo ${heicTotal} HEIC)...`
+        : `Cargando ${files.length} foto(s) y leyendo metadatos...`);
 
       for (const file of files) {
+        const isHeic = isHeicFile(file);
         try {
-          const dataUrl = await readFileAsDataURL(file);
-          const imgSize = await getImageNaturalSize(dataUrl);
+          // 1. Extraer metadatos EXIF del archivo original antes de convertirlo
           const exif = await extractExifSafe(file);
+          // 2. Convertir HEIC/HEIF a JPEG compatible con todos los navegadores y jsPDF
+          if (isHeic) {
+            heicDone++;
+            showToast(`Convirtiendo HEIC (${heicDone}/${heicTotal}): ${file.name}...`);
+          }
+          const dataUrl = isHeic ? await convertHeicToDataURL(file) : await readFileAsDataURL(file);
+          const imgSize = await getImageNaturalSize(dataUrl);
+          const folder = extractSubfolderName(file.webkitRelativePath || '');
           state.photos.push({
             id: uid(),
             name: file.name,
+            folder,
             dataUrl,
             width: imgSize.w,
             height: imgSize.h,
             exif
           });
+          loadedCount++;
         } catch (err) {
+          if (isHeic) {
+            failedHeic++;
+            lastHeicError = err?.message || String(err);
+          }
           console.warn('Error cargando foto:', file.name, err);
         }
       }
       renderPhotoGallery();
       switchLeftTab('photos');
-      showToast(`${files.length} foto(s) añadidas a la biblioteca`);
+      if (failedHeic > 0 && loadedCount === 0) {
+        showToast(`No se pudieron decodificar ${failedHeic} archivo(s) HEIC (${lastHeicError})`);
+      } else if (failedHeic > 0) {
+        showToast(`${loadedCount} fotos cargadas (${failedHeic} HEIC no compatibles omitidos)`);
+      } else {
+        showToast(fromFolder
+          ? `${loadedCount} fotos cargadas · Pulsa "Crear libro automáticamente" para maquetar`
+          : `${loadedCount} foto(s) añadidas a la biblioteca`);
+      }
+    }
+
+    function extractSubfolderName(relPath) {
+      if (!relPath) return '';
+      const parts = relPath.split('/').filter(Boolean);
+      // Si hay subcarpetas dentro de la carpeta raíz (ej. Viajes2026/Menorca/foto.jpg -> "Menorca")
+      if (parts.length >= 3) return cleanFolderName(parts[parts.length - 2]);
+      // Si solo hay un nivel (ej. Menorca/foto.jpg -> "Menorca")
+      if (parts.length === 2) return cleanFolderName(parts[0]);
+      return '';
+    }
+
+    function cleanFolderName(name) {
+      return name.replace(/[_\-]+/g, ' ').replace(/^\d+[\s.\-_]*/, '').trim();
     }
 
     function readFileAsDataURL(file) {
@@ -1260,7 +1660,11 @@
     }
 
     async function extractExifSafe(file) {
-      const meta = { date: '', gps: '', camera: '', settings: '' };
+      const meta = {
+        date: '', shortDate: '', gps: '', camera: '', settings: '',
+        timestamp: file.lastModified || Date.now(), hasExifDate: false,
+        lat: null, lon: null
+      };
       if (typeof exifr === 'undefined') return meta;
       try {
         const data = await exifr.parse(file, { gps: true, exif: true, tiff: true });
@@ -1272,10 +1676,15 @@
           const fecha = dt.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
           const hora = dt.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
           meta.date = `${fecha} · ${hora}`;
+          meta.shortDate = dt.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+          meta.timestamp = dt.getTime();
+          meta.hasExifDate = true;
         }
 
         // GPS
-        if (typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+        if (typeof data.latitude === 'number' && typeof data.longitude === 'number' && !isNaN(data.latitude) && !isNaN(data.longitude)) {
+          meta.lat = data.latitude;
+          meta.lon = data.longitude;
           const latDir = data.latitude >= 0 ? 'N' : 'S';
           const lonDir = data.longitude >= 0 ? 'E' : 'W';
           meta.gps = `${Math.abs(data.latitude).toFixed(4)}° ${latDir}, ${Math.abs(data.longitude).toFixed(4)}° ${lonDir}`;
@@ -1304,7 +1713,13 @@
       return meta;
     }
 
+    function updateAutoBookBanner() {
+      const badge = document.getElementById('autobook-photo-count');
+      if (badge) badge.textContent = `${state.photos.length} foto${state.photos.length === 1 ? '' : 's'}`;
+    }
+
     function renderPhotoGallery() {
+      updateAutoBookBanner();
       const container = document.getElementById('photo-gallery');
       if (state.photos.length === 0) {
         container.innerHTML = `<div class="col-span-2 text-center py-8 text-xs text-slate-500 border border-dashed border-studio-700 rounded-lg">No hay fotos cargadas aún.</div>`;
@@ -1320,6 +1735,7 @@
             ${p.exif.gps ? `<span class="bg-emerald-600/90 text-white text-[9px] px-1 rounded" title="Tiene GPS">GPS</span>` : ''}
             ${p.exif.date ? `<span class="bg-sky-600/90 text-white text-[9px] px-1 rounded" title="Tiene Fecha">📅</span>` : ''}
           </div>
+          ${p.folder ? `<div class="absolute bottom-7 left-1 bg-black/70 text-[9px] text-slate-200 px-1.5 py-0.5 rounded max-w-[90%] truncate">${p.folder}</div>` : ''}
           <div class="p-1.5 flex items-center justify-between gap-1 bg-studio-900/90">
             <span class="text-[10px] text-slate-300 truncate">${p.name}</span>
             <button onclick="inspectPhoto('${p.id}')" class="text-[9px] bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white px-1.5 py-0.5 rounded shrink-0 transition" title="Ver metadatos EXIF">EXIF</button>
@@ -1396,9 +1812,11 @@
         caption:  { text: '39.8628° N, 4.0273° W · Cala Macarella', font: 'Roboto Mono', size: 9, bold: false, italic: false, align: 'center', color: '#64748b', w: 4.0, h: 0.45, letterSpacing: 0.5 }
       };
       const p = presets[preset] || presets.body;
+      const roleMap = { title: 'page-title', subtitle: 'page-subtitle' };
       const el = {
         id: uid(),
         type: 'text',
+        role: roleMap[preset] || null,
         text: customText !== null ? customText : p.text,
         font: p.font,
         fontSize: p.size,
@@ -1419,6 +1837,7 @@
       };
       getActiveCanvasData().elements.push(el);
       state.selectedId = el.id;
+      syncIndexWithHeadings();
       refreshAll();
     }
 
@@ -1480,9 +1899,9 @@
         page.bg = '#faf6f0';
         page.elements = [
           { id: uid(), type: 'shape', shapeType: 'gpsPin', hasFill: true, fillColor: '#c97a63', strokeWidth: 0, strokeColor: '#000', radius: 0, x: cx - 0.25, y: dim.activeH * 0.28, w: 0.5, h: 0.5, rotation: 0, opacity: 1 },
-          { id: uid(), type: 'text', text: 'DESTINO DE VIAJE', font: 'Playfair Display', fontSize: 34, bold: true, italic: false, underline: false, align: 'center', color: '#1e293b', bgColor: 'transparent', lineHeight: 1.2, letterSpacing: 2, x: cx - 2.4, y: dim.activeH * 0.37, w: 4.8, h: 0.9, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'text', role: 'chapter-title', text: 'DESTINO DE VIAJE', font: 'Playfair Display', fontSize: 34, bold: true, italic: false, underline: false, align: 'center', color: '#1e293b', bgColor: 'transparent', lineHeight: 1.2, letterSpacing: 2, x: cx - 2.4, y: dim.activeH * 0.37, w: 4.8, h: 0.9, rotation: 0, opacity: 1 },
           { id: uid(), type: 'shape', shapeType: 'line', hasFill: false, fillColor: '#000', strokeWidth: 1.5, strokeColor: '#94a3b8', radius: 0, x: cx - 1, y: dim.activeH * 0.49, w: 2, h: 0.1, rotation: 0, opacity: 1 },
-          { id: uid(), type: 'text', text: '14 – 16 DE AGOSTO DE 2026\n39.8628° N, 4.0273° W', font: 'Roboto Mono', fontSize: 9.5, bold: false, italic: false, underline: false, align: 'center', color: '#64748b', bgColor: 'transparent', lineHeight: 1.6, letterSpacing: 1, x: cx - 2, y: dim.activeH * 0.53, w: 4, h: 0.8, rotation: 0, opacity: 1 }
+          { id: uid(), type: 'text', role: 'chapter-subtitle', text: '14 – 16 DE AGOSTO DE 2026\n39.8628° N, 4.0273° W', font: 'Roboto Mono', fontSize: 9.5, bold: false, italic: false, underline: false, align: 'center', color: '#64748b', bgColor: 'transparent', lineHeight: 1.6, letterSpacing: 1, x: cx - 2, y: dim.activeH * 0.53, w: 4, h: 0.8, rotation: 0, opacity: 1 }
         ];
       } else if (type === 'hero') {
         page.bg = '#ffffff';
@@ -1511,18 +1930,406 @@
         ];
       }
       state.selectedId = null;
+      syncIndexWithHeadings();
       refreshAll();
       showToast('Plantilla editorial aplicada');
     }
 
     /* =========================================================================
-       10. RENDERIZADO DEL LIENZO INTERACTIVO Y CAPA DE MÁRGENES KDP
+       9B. GESTIÓN SINCRONIZADA DE TÍTULOS, SUBTÍTULOS E ÍNDICE
+       ========================================================================= */
+    function isTocListElement(el) {
+      if (!el || el.type !== 'text') return false;
+      if (el.role === 'toc-list') return true;
+      return /^\s*01\s*·\s*.+—\s*Pág\.\s*\d+/m.test(el.text || '');
+    }
+
+    function isTocTitleElement(el) {
+      if (!el || el.type !== 'text') return false;
+      if (el.role === 'toc-title') return true;
+      return /^\s*ÍNDICE/i.test((el.text || '').trim()) && el.fontSize >= 16;
+    }
+
+    function collectBookHeadings() {
+      const items = [];
+      state.pages.forEach((page, pIdx) => {
+        const textEls = page.elements.filter(e => e.type === 'text');
+        if (textEls.length === 0) return;
+
+        // Ignorar la página del propio índice para no listarla como capítulo
+        if (textEls.some(isTocListElement)) return;
+
+        // Buscar título principal en la página
+        let titleEl = textEls.find(e => e.role === 'chapter-title' || e.role === 'page-title' || e.role === 'section-title');
+        if (!titleEl) {
+          // Inferencia inteligente para textos grandes existentes sin rol explícito (excluyendo portadilla del libro)
+          titleEl = textEls
+            .filter(e => !e.role && !isTocTitleElement(e) && e.fontSize >= 18 && (e.text || '').trim().length > 0)
+            .sort((a, b) => b.fontSize - a.fontSize)[0];
+        }
+        if (!titleEl) return;
+
+        // Buscar subtítulo asociado en la misma página
+        let subEl = textEls.find(e => e.id !== titleEl.id && (e.role === 'chapter-subtitle' || e.role === 'page-subtitle' || e.role === 'section-subtitle'));
+        if (!subEl) {
+          subEl = textEls.find(e =>
+            e.id !== titleEl.id &&
+            !e.role &&
+            !isTocTitleElement(e) &&
+            e.fontSize >= 8.5 &&
+            e.fontSize < titleEl.fontSize &&
+            e.y >= titleEl.y &&
+            (e.text || '').trim().length > 0
+          );
+        }
+
+        const kickerEl = textEls.find(e => e.role === 'chapter-kicker');
+        const isSubSection = titleEl.role === 'section-title';
+
+        items.push({
+          pageIndex: pIdx,
+          pageNum: pIdx + 1,
+          titleEl,
+          subEl: subEl || null,
+          kickerEl: kickerEl || null,
+          isChapter: titleEl.role === 'chapter-title' || Boolean(kickerEl),
+          isSubSection
+        });
+      });
+      return items;
+    }
+
+    function formatTocLines(headings) {
+      const includeSubs = !!state.includeSubtitlesInToc;
+      const mainHeadings = headings.filter(h => !h.isSubSection);
+      return mainHeadings.map((h, idx) => {
+        const num = String(idx + 1).padStart(2, '0');
+        const cleanTitle = (h.titleEl.text || '').replace(/\s*\n+\s*/g, ' ').trim() || `Sección ${idx + 1}`;
+        const cleanSub = h.subEl ? (h.subEl.text || '').split('\n')[0].trim() : '';
+        if (includeSubs && cleanSub) {
+          return `${num}  ·  ${cleanTitle} — ${cleanSub}   ·   Pág. ${h.pageNum}`;
+        }
+        return `${num}  ·  ${cleanTitle}   —   Pág. ${h.pageNum}`;
+      }).join('\n');
+    }
+
+    function syncIndexWithHeadings() {
+      const headings = collectBookHeadings();
+      const mainHeadings = headings.filter(h => !h.isSubSection);
+      const tocText = mainHeadings.length > 0
+        ? formatTocLines(mainHeadings)
+        : 'Aún no hay capítulos o títulos en el libro.';
+
+      // 1. Actualizar cualquier página de Índice existente
+      state.pages.forEach(p => {
+        p.elements.forEach(el => {
+          if (isTocListElement(el)) {
+            el.role = 'toc-list';
+            el.text = tocText;
+          }
+        });
+      });
+
+      // 2. Actualizar lista de destinos en la contraportada si existe
+      const backCoverListEl = state.cover.elements.find(e => e.type === 'text' && e.role === 'cover-chapters');
+      if (backCoverListEl && mainHeadings.length > 0) {
+        backCoverListEl.text = mainHeadings
+          .slice(0, 12)
+          .map(h => `· ${(h.titleEl.text || '').replace(/\s*\n+\s*/g, ' ').trim()}`)
+          .join('\n');
+      }
+    }
+
+    let outlineUndoArmed = false;
+    function onOutlineFieldFocus() {
+      outlineUndoArmed = true;
+    }
+
+    function ensureOutlineUndoSnapshot() {
+      if (outlineUndoArmed) {
+        pushHistory();
+        outlineUndoArmed = false;
+      }
+    }
+
+    function onOutlineBookMetaInput(field, value) {
+      ensureOutlineUndoSnapshot();
+      if (field === 'title') {
+        state.title = value;
+        const headerInput = document.getElementById('project-title');
+        if (headerInput) headerInput.value = value;
+
+        // Sincronizar con elementos marcados como título del libro en portadilla y portada
+        [...state.pages.flatMap(p => p.elements), ...state.cover.elements].forEach(el => {
+          if (el.type === 'text' && el.role === 'book-title') {
+            el.text = value;
+          }
+        });
+      } else if (field === 'subtitle') {
+        [...state.pages.flatMap(p => p.elements), ...state.cover.elements].forEach(el => {
+          if (el.type === 'text' && el.role === 'book-subtitle') {
+            el.text = value;
+          }
+        });
+      }
+      renderStage();
+      renderInspector();
+    }
+
+    function onOutlineHeadingInput(pageIndex, elId, newValue) {
+      const page = state.pages[pageIndex];
+      if (!page) return;
+      const el = page.elements.find(e => e.id === elId);
+      if (!el) return;
+
+      ensureOutlineUndoSnapshot();
+      el.text = newValue;
+      syncIndexWithHeadings();
+      renderStage();
+      renderInspector();
+    }
+
+    function toggleTocSubtitles(checked) {
+      pushHistory();
+      state.includeSubtitlesInToc = checked;
+      syncIndexWithHeadings();
+      renderStage();
+      showToast(checked ? 'Subtítulos incluidos en el índice' : 'Subtítulos ocultados del índice');
+    }
+
+    function addSubtitleToHeadingPage(pageIndex, titleElId) {
+      const page = state.pages[pageIndex];
+      if (!page) return;
+      const titleEl = page.elements.find(e => e.id === titleElId);
+      if (!titleEl) return;
+
+      pushHistory();
+      const dim = getKDPDimensions();
+      const subEl = {
+        id: uid(),
+        type: 'text',
+        role: titleEl.role === 'chapter-title' ? 'chapter-subtitle' : 'page-subtitle',
+        text: 'Subtítulo · Fecha o lugar del viaje',
+        font: 'Roboto Mono',
+        fontSize: 9.5,
+        bold: false,
+        italic: false,
+        underline: false,
+        align: titleEl.align || 'center',
+        color: '#64748b',
+        bgColor: 'transparent',
+        lineHeight: 1.5,
+        letterSpacing: 1,
+        x: titleEl.x,
+        y: Math.min(dim.intH - 0.8, titleEl.y + titleEl.h + 0.12),
+        w: titleEl.w,
+        h: 0.55,
+        rotation: 0,
+        opacity: 1
+      };
+      page.elements.push(subEl);
+      state.currentPageIndex = pageIndex;
+      state.selectedId = subEl.id;
+      syncIndexWithHeadings();
+      refreshAll();
+      showToast('Subtítulo añadido a la página ' + (pageIndex + 1));
+    }
+
+    function addTitleAndSubtitlePair() {
+      pushHistory();
+      const dim = getKDPDimensions();
+      const page = state.pages[state.currentPageIndex];
+      if (!page) return;
+      const w = Math.min(4.6, dim.intW * 0.75);
+      const x = (dim.intW - w) / 2;
+      const y = dim.intH * 0.34;
+
+      const titleEl = {
+        id: uid(),
+        type: 'text',
+        role: 'chapter-title',
+        text: 'Nuevo Título de Capítulo',
+        font: 'Playfair Display',
+        fontSize: 28,
+        bold: true,
+        italic: false,
+        underline: false,
+        align: 'center',
+        color: '#1e293b',
+        bgColor: 'transparent',
+        lineHeight: 1.2,
+        letterSpacing: 1.5,
+        x, y, w, h: 0.85,
+        rotation: 0,
+        opacity: 1
+      };
+      const subEl = {
+        id: uid(),
+        type: 'text',
+        role: 'chapter-subtitle',
+        text: 'Subtítulo o fecha de la escapada',
+        font: 'Roboto Mono',
+        fontSize: 9.5,
+        bold: false,
+        italic: false,
+        underline: false,
+        align: 'center',
+        color: '#64748b',
+        bgColor: 'transparent',
+        lineHeight: 1.5,
+        letterSpacing: 1,
+        x, y: y + 0.95, w, h: 0.5,
+        rotation: 0,
+        opacity: 1
+      };
+      page.elements.push(titleEl, subEl);
+      state.selectedId = titleEl.id;
+      syncIndexWithHeadings();
+      refreshAll();
+      showToast('Título y subtítulo añadidos en la página ' + (state.currentPageIndex + 1));
+    }
+
+    function createOrUpdateTocPage() {
+      pushHistory();
+      const existingIdx = state.pages.findIndex(p => p.elements.some(isTocListElement));
+      if (existingIdx !== -1) {
+        syncIndexWithHeadings();
+        state.currentPageIndex = existingIdx;
+        refreshAll();
+        showToast(`Índice actualizado en la página ${existingIdx + 1}`);
+        return;
+      }
+
+      const dim = getKDPDimensions();
+      const insertAt = Math.min(2, state.pages.length);
+      const s = getAutoSafeBox(insertAt, dim);
+      const tocListEl = makeAutoTextEl('', s.x + 0.3, s.y + 1.35, s.w - 0.6, s.h - 1.6, {
+        font: 'Lora', fontSize: 11.5, align: 'left', color: '#1e293b', lineHeight: 1.9
+      });
+      tocListEl.role = 'toc-list';
+
+      const tocTitleEl = makeAutoTextEl('ÍNDICE DE VIAJES', s.x + 0.2, s.y + 0.35, s.w - 0.4, 0.55, {
+        font: 'Playfair Display', fontSize: 22, bold: true, align: 'left', color: '#1e293b', letterSpacing: 1.5
+      });
+      tocTitleEl.role = 'toc-title';
+
+      const tocPage = {
+        id: uid(),
+        bg: '#ffffff',
+        elements: [
+          tocTitleEl,
+          makeAutoShapeEl('line', s.x + 0.2, s.y + 0.98, s.w * 0.35, 0.06, {
+            hasFill: false, strokeWidth: 1.5, strokeColor: '#94a3b8'
+          }),
+          tocListEl
+        ]
+      };
+      state.pages.splice(insertAt, 0, tocPage);
+      syncIndexWithHeadings();
+      state.currentPageIndex = insertAt;
+      state.selectedId = null;
+      refreshAll();
+      showToast(`Página de Índice creada en la pág. ${insertAt + 1}`);
+    }
+
+    function escapeHTMLAttr(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function renderOutlinePanel() {
+      const panel = document.getElementById('panel-outline');
+      if (!panel) return;
+
+      // Sincronizar campos de título/subtítulo global del libro si no tienen el foco activo
+      const bookTitleInput = document.getElementById('outline-book-title');
+      if (bookTitleInput && document.activeElement !== bookTitleInput) {
+        bookTitleInput.value = state.title || '';
+      }
+      const bookSubInput = document.getElementById('outline-book-subtitle');
+      if (bookSubInput && document.activeElement !== bookSubInput) {
+        const subBookEl = [...state.pages.flatMap(p => p.elements), ...state.cover.elements]
+          .find(e => e.type === 'text' && e.role === 'book-subtitle');
+        bookSubInput.value = subBookEl ? subBookEl.text : '';
+      }
+
+      const tocSubChk = document.getElementById('outline-toc-subtitles');
+      if (tocSubChk) tocSubChk.checked = !!state.includeSubtitlesInToc;
+
+      const headings = collectBookHeadings();
+      const countBadge = document.getElementById('outline-count-badge');
+      if (countBadge) {
+        countBadge.textContent = `${headings.length} título${headings.length === 1 ? '' : 's'}`;
+      }
+
+      // Evitar reconstruir la lista si el usuario está escribiendo dentro de ella
+      const listEl = document.getElementById('outline-items-list');
+      if (!listEl || listEl.contains(document.activeElement)) return;
+
+      if (headings.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-6 px-3 text-xs text-slate-500 border border-dashed border-studio-700 rounded-xl leading-relaxed">
+            No se han detectado títulos todavía.<br/>
+            Usa <strong class="text-slate-300">Auto-maquetar</strong> o añade un título en cualquier página para editarlo aquí y sincronizarlo con el índice.
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = headings.map((h, idx) => {
+        const label = h.isSubSection
+          ? 'Subsección'
+          : (h.kickerEl ? h.kickerEl.text : `Sección ${String(idx + 1).padStart(2, '0')}`);
+        const subBlock = h.subEl ? `
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-0.5">Subtítulo</label>
+            <textarea rows="2"
+              onfocus="onOutlineFieldFocus()"
+              oninput="onOutlineHeadingInput(${h.pageIndex}, '${h.subEl.id}', this.value)"
+              class="w-full bg-studio-900 border border-studio-700 focus:border-sky-500 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none leading-snug resize-y">${escapeHTMLAttr(h.subEl.text)}</textarea>
+          </div>
+        ` : (h.isSubSection ? '' : `
+          <button onclick="addSubtitleToHeadingPage(${h.pageIndex}, '${h.titleEl.id}')"
+            class="text-[10px] text-sky-400 hover:text-sky-300 font-semibold transition">
+            + Añadir subtítulo en pág. ${h.pageNum}
+          </button>
+        `);
+
+        return `
+          <div class="${h.isSubSection ? 'ml-3 border-l-2 border-l-sky-500/40' : ''} bg-studio-850 border ${h.pageIndex === state.currentPageIndex ? 'border-sky-500/60' : 'border-studio-800'} rounded-xl p-2.5 space-y-2 transition">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[10px] font-bold uppercase tracking-wider ${h.isSubSection ? 'text-sky-400' : 'text-slate-400'} truncate">${escapeHTMLAttr(label)}</span>
+              <button onclick="setMode('interior'); selectPage(${h.pageIndex})"
+                class="text-[10px] font-mono bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white px-2 py-0.5 rounded transition shrink-0"
+                title="Ir a la página ${h.pageNum}">
+                Pág. ${h.pageNum} ↗
+              </button>
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Título</label>
+              <input type="text" value="${escapeHTMLAttr(h.titleEl.text)}"
+                onfocus="onOutlineFieldFocus()"
+                oninput="onOutlineHeadingInput(${h.pageIndex}, '${h.titleEl.id}', this.value)"
+                class="w-full bg-studio-900 border border-studio-700 focus:border-sky-500 rounded-lg px-2 py-1.5 text-xs font-semibold text-white focus:outline-none" />
+            </div>
+            ${subBlock}
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* =========================================================================
+10. RENDERIZADO DEL LIENZO INTERACTIVO Y CAPA DE MÁRGENES KDP
        ========================================================================= */
     function refreshAll() {
       renderKDPPanel();
       renderStage();
       renderPagesBar();
       renderInspector();
+      renderOutlinePanel();
     }
 
     function renderKDPPanel() {
@@ -2115,7 +2922,9 @@
         if (el.text !== textBox.innerText) {
           pushHistory();
           el.text = textBox.innerText;
+          if (!isTocListElement(el)) syncIndexWithHeadings();
           renderInspector();
+          renderOutlinePanel();
         }
       };
       textBox.onblur = finish;
@@ -2410,6 +3219,10 @@
       const el = getSel();
       if (!el) return;
       el[prop] = val;
+      if (prop === 'text' && !isTocListElement(el)) {
+        syncIndexWithHeadings();
+        renderOutlinePanel();
+      }
       renderStage();
       if (['frameStyle', 'hasFill', 'bold', 'italic', 'underline', 'align'].includes(prop)) renderInspector();
     }
@@ -2751,6 +3564,1224 @@
     }
 
     /* =========================================================================
+       16B. MOTOR DE AUTO-MAQUETACIÓN EDITORIAL (CAPÍTULOS, MOSAICOS Y COLLAGES)
+       ========================================================================= */
+    const AUTO_THEMES = {
+      kinfolk: {
+        name: 'Editorial Kinfolk',
+        pageBg: '#ffffff',
+        altBg: '#faf6f0',
+        coverBg: '#e8dfd5',
+        textPrimary: '#1e293b',
+        textSecondary: '#64748b',
+        accent: '#94a3b8',
+        frameStyle: 'solid',
+        frameColor: '#ffffff',
+        frameWidth: 6,
+        titleFont: 'Playfair Display',
+        subFont: 'Montserrat',
+        bodyFont: 'Lora',
+        metaFont: 'Roboto Mono'
+      },
+      polaroid: {
+        name: 'Diario Polaroid',
+        pageBg: '#faf6f0',
+        altBg: '#f3eadf',
+        coverBg: '#e6d8c7',
+        textPrimary: '#292524',
+        textSecondary: '#78716c',
+        accent: '#b45309',
+        frameStyle: 'polaroid',
+        frameColor: '#ffffff',
+        frameWidth: 8,
+        titleFont: 'Caveat',
+        subFont: 'Montserrat',
+        bodyFont: 'Lora',
+        metaFont: 'Roboto Mono'
+      },
+      mediterranean: {
+        name: 'Mediterráneo',
+        pageBg: '#ffffff',
+        altBg: '#f5f2eb',
+        coverBg: '#dce3dc',
+        textPrimary: '#1e293b',
+        textSecondary: '#52635c',
+        accent: '#c97a63',
+        frameStyle: 'shadow',
+        frameColor: '#ffffff',
+        frameWidth: 7,
+        titleFont: 'Cormorant Garamond',
+        subFont: 'Montserrat',
+        bodyFont: 'Lora',
+        metaFont: 'Roboto Mono'
+      },
+      gallery: {
+        name: 'Galería Oscura',
+        pageBg: '#18181b',
+        altBg: '#1e293b',
+        coverBg: '#0f172a',
+        textPrimary: '#f8fafc',
+        textSecondary: '#94a3b8',
+        accent: '#38bdf8',
+        frameStyle: 'solid',
+        frameColor: '#ffffff',
+        frameWidth: 5,
+        titleFont: 'DM Serif Display',
+        subFont: 'Montserrat',
+        bodyFont: 'Inter',
+        metaFont: 'Roboto Mono'
+      }
+    };
+
+    const geocodeCache = new Map();
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatDateSpan(tsMin, tsMax) {
+      if (!tsMin) return '';
+      const d1 = new Date(tsMin);
+      const d2 = new Date(tsMax || tsMin);
+      const sameDay = d1.toDateString() === d2.toDateString();
+      const sameMonth = d1.getMonth() === d2.getMonth() && d1.getFullYear() === d2.getFullYear();
+      const monthName = d => d.toLocaleDateString('es-ES', { month: 'long' });
+      if (sameDay) return `${d1.getDate()} de ${monthName(d1)} de ${d1.getFullYear()}`;
+      if (sameMonth) return `${d1.getDate()} – ${d2.getDate()} de ${monthName(d1)} de ${d1.getFullYear()}`;
+      return `${d1.getDate()} ${d1.toLocaleDateString('es-ES', { month: 'short' })} – ${d2.getDate()} ${d2.toLocaleDateString('es-ES', { month: 'short' })} ${d2.getFullYear()}`;
+    }
+
+    function getLocalDayKey(ts) {
+      const d = new Date(ts || Date.now());
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatFullDayTitle(ts) {
+      const d = new Date(ts || Date.now());
+      const str = d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    function formatShortDayTitle(ts) {
+      const d = new Date(ts || Date.now());
+      const str = d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+      return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    function formatTimeSpan(photos) {
+      const timed = photos.filter(p => p.exif && p.exif.hasExifDate && p.exif.timestamp);
+      if (timed.length === 0) return '';
+      const ts = timed.map(p => p.exif.timestamp);
+      const t1 = new Date(Math.min(...ts)).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+      const t2 = new Date(Math.max(...ts)).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+      return t1 === t2 ? t1 : `${t1} – ${t2}`;
+    }
+
+    function computeClusterMeta(photos, rawTitle, canGeocode, extra = {}) {
+      const sorted = [...photos].sort((a, b) => (a.exif.timestamp || 0) - (b.exif.timestamp || 0));
+      const tsList = sorted.map(p => p.exif.timestamp).filter(Boolean);
+      const minTs = tsList.length ? Math.min(...tsList) : null;
+      const maxTs = tsList.length ? Math.max(...tsList) : null;
+
+      const gpsPhotos = sorted.filter(p => typeof p.exif.lat === 'number' && typeof p.exif.lon === 'number');
+      let lat = null, lon = null, gpsLabel = '';
+      if (gpsPhotos.length > 0) {
+        lat = gpsPhotos.reduce((s, p) => s + p.exif.lat, 0) / gpsPhotos.length;
+        lon = gpsPhotos.reduce((s, p) => s + p.exif.lon, 0) / gpsPhotos.length;
+        gpsLabel = `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(4)}° ${lon >= 0 ? 'E' : 'W'}`;
+      }
+
+      return {
+        title: rawTitle,
+        canGeocode: canGeocode && lat !== null,
+        photos: sorted,
+        dateSpan: formatDateSpan(minTs, maxTs),
+        minTs: minTs || 0,
+        lat, lon, gpsLabel,
+        sections: null,
+        ...extra
+      };
+    }
+
+    // Sub-agrupa las fotos de un mismo día por lugares visitados (GPS radio 8 km o subcarpeta)
+    function subclusterByPlaceWithinDay(dayPhotos) {
+      const sorted = [...dayPhotos].sort((a, b) => (a.exif.timestamp || 0) - (b.exif.timestamp || 0));
+      const groups = [];
+
+      sorted.forEach(p => {
+        const hasGps = typeof p.exif.lat === 'number' && typeof p.exif.lon === 'number';
+        const folder = p.folder || '';
+        const prev = groups[groups.length - 1];
+
+        if (prev) {
+          let samePlace = false;
+          if (hasGps && prev.lat !== null) {
+            samePlace = haversineKm(prev.lat, prev.lon, p.exif.lat, p.exif.lon) <= 8;
+          } else if (!hasGps && prev.lat === null && folder === prev.folder) {
+            samePlace = true;
+          }
+          if (samePlace) {
+            prev.list.push(p);
+            if (hasGps) {
+              const gpsList = prev.list.filter(x => typeof x.exif.lat === 'number');
+              prev.lat = gpsList.reduce((s, x) => s + x.exif.lat, 0) / gpsList.length;
+              prev.lon = gpsList.reduce((s, x) => s + x.exif.lon, 0) / gpsList.length;
+            }
+            return;
+          }
+        }
+
+        groups.push({
+          folder,
+          lat: hasGps ? p.exif.lat : null,
+          lon: hasGps ? p.exif.lon : null,
+          list: [p]
+        });
+      });
+
+      return groups.map((g, idx) => {
+        const gpsLabel = g.lat !== null
+          ? `${Math.abs(g.lat).toFixed(4)}° ${g.lat >= 0 ? 'N' : 'S'}, ${Math.abs(g.lon).toFixed(4)}° ${g.lon >= 0 ? 'E' : 'W'}`
+          : '';
+        const timeSpan = formatTimeSpan(g.list);
+        const title = g.folder || (g.lat !== null ? `Parada ${idx + 1}` : `Momento ${idx + 1}`);
+        return {
+          kicker: `LUGAR ${String(idx + 1).padStart(2, '0')}`,
+          title,
+          canGeocode: !g.folder && g.lat !== null,
+          lat: g.lat,
+          lon: g.lon,
+          gpsLabel,
+          timeSpan,
+          subtitle: [timeSpan, gpsLabel].filter(Boolean).join(' · ') || `${g.list.length} foto${g.list.length === 1 ? '' : 's'}`,
+          photos: g.list
+        };
+      });
+    }
+
+    // Sub-agrupa las fotos de un mismo lugar por cada día visitado
+    function subclusterByDayWithinPlace(placePhotos) {
+      const sorted = [...placePhotos].sort((a, b) => (a.exif.timestamp || 0) - (b.exif.timestamp || 0));
+      const dayMap = new Map();
+      sorted.forEach(p => {
+        const key = getLocalDayKey(p.exif.timestamp);
+        if (!dayMap.has(key)) dayMap.set(key, []);
+        dayMap.get(key).push(p);
+      });
+
+      return Array.from(dayMap.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([, list], idx) => {
+          const dayTitle = formatShortDayTitle(list[0].exif.timestamp);
+          const timeSpan = formatTimeSpan(list);
+          return {
+            kicker: `DÍA ${idx + 1}`,
+            title: dayTitle,
+            canGeocode: false,
+            lat: null,
+            lon: null,
+            gpsLabel: '',
+            timeSpan,
+            subtitle: [timeSpan, `${list.length} foto${list.length === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
+            photos: list
+          };
+        });
+    }
+
+    function clusterPhotosIntoChapters(photos, strategy) {
+      if (!photos || photos.length === 0) return [];
+      const sorted = [...photos].sort((a, b) => (a.exif.timestamp || 0) - (b.exif.timestamp || 0));
+
+      // Comprobar si hay múltiples subcarpetas con nombre
+      const distinctFolders = [...new Set(sorted.map(p => p.folder).filter(Boolean))];
+      const effectiveStrategy = (strategy === 'smart')
+        ? (distinctFolders.length >= 2 ? 'folder' : 'date_trip')
+        : strategy;
+
+      // 1. POR FECHA EXACTA (DÍA A DÍA)
+      if (effectiveStrategy === 'date_day') {
+        const dayGroups = new Map();
+        sorted.forEach(p => {
+          const key = getLocalDayKey(p.exif.timestamp);
+          if (!dayGroups.has(key)) dayGroups.set(key, []);
+          dayGroups.get(key).push(p);
+        });
+        return Array.from(dayGroups.entries())
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([, list], idx) => {
+            const title = formatShortDayTitle(list[0].exif.timestamp);
+            const folderHint = list.find(x => x.folder)?.folder || '';
+            return computeClusterMeta(list, title, !folderHint, {
+              kickerLabel: `JORNADA ${String(idx + 1).padStart(2, '0')}`,
+              placeName: folderHint,
+              isDateChapter: true
+            });
+          });
+      }
+
+      // 2. POR DÍAS Y LUGARES (Capítulos por Día, Subsecciones por Lugar)
+      if (effectiveStrategy === 'days_places') {
+        const dayGroups = new Map();
+        sorted.forEach(p => {
+          const key = getLocalDayKey(p.exif.timestamp);
+          if (!dayGroups.has(key)) dayGroups.set(key, []);
+          dayGroups.get(key).push(p);
+        });
+        return Array.from(dayGroups.entries())
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([, list], idx) => {
+            const title = formatShortDayTitle(list[0].exif.timestamp);
+            const sections = subclusterByPlaceWithinDay(list);
+            const uniquePlaces = [...new Set(sections.map(s => s.title).filter(t => !t.startsWith('Momento ')))];
+            return computeClusterMeta(list, title, false, {
+              kickerLabel: `DÍA ${String(idx + 1).padStart(2, '0')}`,
+              placeSummary: uniquePlaces.join(' · '),
+              sections,
+              isDateChapter: true
+            });
+          });
+      }
+
+      // 3. POR LUGARES Y DÍAS (Capítulos por Destino, Subsecciones por Día)
+      if (effectiveStrategy === 'places_days') {
+        const placeClusters = [];
+        const noLoc = [];
+        sorted.forEach(p => {
+          const hasGps = typeof p.exif.lat === 'number' && typeof p.exif.lon === 'number';
+          const folder = p.folder || '';
+          if (!hasGps && !folder) {
+            noLoc.push(p);
+            return;
+          }
+          let found = null;
+          for (const c of placeClusters) {
+            if (folder && c.folder && c.folder.toLowerCase() === folder.toLowerCase()) {
+              found = c; break;
+            }
+            if (hasGps && c.lat !== null && haversineKm(c.lat, c.lon, p.exif.lat, p.exif.lon) <= 25) {
+              found = c; break;
+            }
+          }
+          if (found) {
+            found.list.push(p);
+            if (hasGps) {
+              const gpsList = found.list.filter(x => typeof x.exif.lat === 'number');
+              found.lat = gpsList.reduce((s, x) => s + x.exif.lat, 0) / gpsList.length;
+              found.lon = gpsList.reduce((s, x) => s + x.exif.lon, 0) / gpsList.length;
+            }
+          } else {
+            placeClusters.push({
+              folder,
+              lat: hasGps ? p.exif.lat : null,
+              lon: hasGps ? p.exif.lon : null,
+              list: [p]
+            });
+          }
+        });
+
+        const result = placeClusters.map((c, i) => {
+          const title = c.folder || `Destino ${i + 1}`;
+          const sections = subclusterByDayWithinPlace(c.list);
+          return computeClusterMeta(c.list, title, !c.folder && c.lat !== null, {
+            kickerLabel: `DESTINO ${String(i + 1).padStart(2, '0')}`,
+            sections
+          });
+        });
+
+        if (noLoc.length > 0) {
+          const sections = subclusterByDayWithinPlace(noLoc);
+          result.push(computeClusterMeta(noLoc, 'Otros Destinos', false, {
+            kickerLabel: `DESTINO ${String(result.length + 1).padStart(2, '0')}`,
+            sections
+          }));
+        }
+        return result.sort((a, b) => a.minTs - b.minTs);
+      }
+
+      if (effectiveStrategy === 'folder') {
+        const groups = new Map();
+        sorted.forEach(p => {
+          const key = p.folder || 'Recuerdos sin carpeta';
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(p);
+        });
+        return Array.from(groups.entries())
+          .map(([name, list]) => computeClusterMeta(list, name, name === 'Recuerdos sin carpeta'))
+          .sort((a, b) => a.minTs - b.minTs);
+      }
+
+      if (effectiveStrategy === 'date_month') {
+        const groups = new Map();
+        sorted.forEach(p => {
+          const d = new Date(p.exif.timestamp || Date.now());
+          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          const label = d.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+          const capLabel = label.charAt(0).toUpperCase() + label.slice(1);
+          if (!groups.has(key)) groups.set(key, { label: capLabel, list: [] });
+          groups.get(key).list.push(p);
+        });
+        return Array.from(groups.entries())
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([, obj]) => computeClusterMeta(obj.list, obj.label, false));
+      }
+
+      if (effectiveStrategy === 'location') {
+        const clusters = [];
+        const noGps = [];
+        sorted.forEach(p => {
+          if (typeof p.exif.lat !== 'number' || typeof p.exif.lon !== 'number') {
+            noGps.push(p);
+            return;
+          }
+          let found = null;
+          for (const c of clusters) {
+            if (haversineKm(c.lat, c.lon, p.exif.lat, p.exif.lon) <= 40) {
+              found = c;
+              break;
+            }
+          }
+          if (found) {
+            found.list.push(p);
+            found.lat = found.list.reduce((s, x) => s + x.exif.lat, 0) / found.list.length;
+            found.lon = found.list.reduce((s, x) => s + x.exif.lon, 0) / found.list.length;
+          } else {
+            clusters.push({ lat: p.exif.lat, lon: p.exif.lon, list: [p] });
+          }
+        });
+        const result = clusters.map((c, i) => {
+          const folderHint = c.list.find(x => x.folder)?.folder;
+          const title = folderHint || `Destino ${i + 1}`;
+          return computeClusterMeta(c.list, title, !folderHint);
+        });
+        if (noGps.length > 0) {
+          result.push(computeClusterMeta(noGps, 'Otros Recuerdos', false));
+        }
+        return result.sort((a, b) => a.minTs - b.minTs);
+      }
+
+      // Por defecto ('date_trip'): agrupa por saltos > 3 días o > 50 km
+      const trips = [];
+      const THREE_DAYS_MS = 3 * 24 * 3600 * 1000;
+      sorted.forEach(p => {
+        const prevTrip = trips[trips.length - 1];
+        if (!prevTrip) {
+          trips.push([p]);
+          return;
+        }
+        const lastPhoto = prevTrip[prevTrip.length - 1];
+        const timeGap = Math.abs((p.exif.timestamp || 0) - (lastPhoto.exif.timestamp || 0));
+        let distGap = 0;
+        if (typeof p.exif.lat === 'number' && typeof lastPhoto.exif.lat === 'number') {
+          distGap = haversineKm(lastPhoto.exif.lat, lastPhoto.exif.lon, p.exif.lat, p.exif.lon);
+        }
+        if (timeGap > THREE_DAYS_MS || distGap > 60) {
+          trips.push([p]);
+        } else {
+          prevTrip.push(p);
+        }
+      });
+
+      // Si todas las fotos no tenían fecha EXIF y cayeron en 1 bloque muy grande (>12 fotos), dividir en capítulos equilibrados
+      if (trips.length === 1 && trips[0].length > 12 && !trips[0].some(p => p.exif.hasExifDate)) {
+        const all = trips[0];
+        const chunkSize = Math.ceil(all.length / Math.ceil(all.length / 8));
+        const split = [];
+        for (let i = 0; i < all.length; i += chunkSize) split.push(all.slice(i, i + chunkSize));
+        return split.map((list, idx) => computeClusterMeta(list, `Escapada ${idx + 1}`, true));
+      }
+
+      return trips.map((list, idx) => {
+        const d = new Date(list[0].exif.timestamp || Date.now());
+        const month = d.toLocaleDateString('es-ES', { month: 'long' });
+        const fallbackTitle = list[0].folder
+          ? `${list[0].folder}${trips.length > 1 ? ` · Parte ${idx + 1}` : ''}`
+          : `Escapada ${idx + 1} · ${month.charAt(0).toUpperCase() + month.slice(1)}`;
+        return computeClusterMeta(list, fallbackTitle, true);
+      });
+    }
+
+    async function reverseGeocodeCity(lat, lon) {
+      const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+      if (geocodeCache.has(key)) return geocodeCache.get(key);
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 2800);
+        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=10&accept-language=es`;
+        const resp = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        const addr = data.address || {};
+        const place = addr.city || addr.town || addr.village || addr.municipality || addr.island || addr.county || addr.state;
+        const country = addr.country;
+        const label = place ? (country && country !== 'España' ? `${place}, ${country}` : place) : null;
+        geocodeCache.set(key, label);
+        return label;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function openAutoBookModal() {
+      if (state.photos.length === 0) {
+        switchLeftTab('photos');
+        showToast('Primero carga una carpeta o añade algunas fotos');
+        return;
+      }
+      document.getElementById('autobook-progress-box').classList.add('hidden');
+      document.getElementById('btn-run-autobook').disabled = false;
+      updateAutoBookPreview();
+      const modal = document.getElementById('autobook-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeAutoBookModal() {
+      const modal = document.getElementById('autobook-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function updateAutoBookPreview() {
+      const strategy = document.getElementById('auto-strategy').value;
+      const rhythm = document.getElementById('auto-rhythm').value;
+      const includeIntro = document.getElementById('auto-opt-intro').checked;
+      const padToMin = document.getElementById('auto-opt-minpages').checked;
+
+      const strategyHints = {
+        smart: 'Detecta automáticamente tus subcarpetas o separa cada escapada por fecha y distancia GPS.',
+        date_day: 'Crea un capítulo por cada día calendario en orden cronológico.',
+        days_places: 'Un capítulo por cada día, dividiendo internamente por cada lugar visitado ese día.',
+        places_days: 'Un capítulo por cada destino/lugar, dividiendo internamente jornada a jornada.',
+        date_trip: 'Agrupa días consecutivos como una misma escapada (corta si pasan > 3 días o > 60 km).',
+        date_month: 'Agrupa todas las fotos de cada mes como un anuario mensual.',
+        location: 'Agrupa las fotos por proximidad geográfica GPS (radio de 40 km).',
+        folder: 'Usa el nombre de cada subcarpeta cargada como capítulo.'
+      };
+      const hintEl = document.getElementById('auto-strategy-hint');
+      if (hintEl) hintEl.textContent = strategyHints[strategy] || '';
+
+      const chapters = clusterPhotosIntoChapters(state.photos, strategy);
+      const photosPerPage = rhythm === 'airy' ? 1.35 : (rhythm === 'dense' ? 2.8 : 2.1);
+      let estPages = includeIntro ? 4 : 0;
+      chapters.forEach(c => {
+        if (c.sections && c.sections.length > 0) {
+          const secPages = c.sections.reduce((acc, s) => acc + Math.max(1, Math.ceil(s.photos.length / photosPerPage)), 0);
+          estPages += 2 + secPages;
+        } else {
+          estPages += 2 + Math.max(1, Math.ceil(c.photos.length / photosPerPage));
+        }
+      });
+      const minKdp = state.kdp.binding === 'hardcover' ? 75 : 24;
+      const finalEst = padToMin ? Math.max(estPages, minKdp) : estPages;
+
+      document.getElementById('auto-preview-stats').textContent = `${chapters.length} cap. · ${state.photos.length} fotos · ~${finalEst} págs`;
+      document.getElementById('auto-preview-chapters').innerHTML = chapters.map((c, idx) => {
+        const subBadges = (c.sections && c.sections.length > 1)
+          ? `<div class="mt-1 pl-4 flex flex-wrap gap-1">
+              ${c.sections.map(s => `<span class="text-[9px] bg-studio-800/90 text-slate-300 border border-studio-700/80 px-1.5 py-0.5 rounded">↳ ${escapeHTMLAttr(s.title)} (${s.photos.length})</span>`).join('')}
+            </div>`
+          : '';
+        return `
+          <div class="bg-studio-900/90 border border-studio-800 px-2.5 py-1.5 rounded-lg">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <span class="text-sky-400 font-mono mr-1.5">${String(idx + 1).padStart(2, '0')}</span>
+                <span class="text-white font-semibold truncate">${escapeHTMLAttr(c.title)}</span>
+                ${!c.isDateChapter && c.dateSpan ? `<span class="text-[10px] text-slate-400 ml-1.5">(${c.dateSpan})</span>` : ''}
+                ${c.placeSummary ? `<span class="text-[10px] text-sky-300/90 ml-1.5">· ${escapeHTMLAttr(c.placeSummary)}</span>` : ''}
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${c.gpsLabel ? `<span class="text-[9px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded">GPS</span>` : ''}
+                <span class="text-[10px] font-mono text-slate-300">${c.photos.length} foto${c.photos.length === 1 ? '' : 's'}</span>
+              </div>
+            </div>
+            ${subBadges}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Crea un objeto de elemento de imagen listo para el lienzo
+    function makeAutoPhotoEl(photo, x, y, w, h, opts = {}) {
+      return {
+        id: uid(),
+        type: 'image',
+        photoId: photo.id,
+        src: photo.dataUrl,
+        natW: photo.width,
+        natH: photo.height,
+        exif: { ...photo.exif },
+        x, y, w, h,
+        rotation: opts.rotation || 0,
+        opacity: opts.opacity ?? 1,
+        radius: opts.radius || 0,
+        frameStyle: opts.frameStyle || 'none',
+        frameWidth: opts.frameWidth ?? 6,
+        frameColor: opts.frameColor || '#ffffff'
+      };
+    }
+
+    function makeAutoTextEl(text, x, y, w, h, opts = {}) {
+      return {
+        id: uid(),
+        type: 'text',
+        text,
+        font: opts.font || 'Lora',
+        fontSize: opts.fontSize || 11,
+        bold: !!opts.bold,
+        italic: !!opts.italic,
+        underline: !!opts.underline,
+        align: opts.align || 'center',
+        color: opts.color || '#1e293b',
+        bgColor: opts.bgColor || 'transparent',
+        lineHeight: opts.lineHeight || 1.35,
+        letterSpacing: opts.letterSpacing || 0,
+        x, y, w, h,
+        rotation: opts.rotation || 0,
+        opacity: opts.opacity ?? 1
+      };
+    }
+
+    function makeAutoShapeEl(shapeType, x, y, w, h, opts = {}) {
+      return {
+        id: uid(),
+        type: 'shape',
+        shapeType,
+        hasFill: opts.hasFill ?? true,
+        fillColor: opts.fillColor || '#cbd5e1',
+        strokeWidth: opts.strokeWidth ?? 0,
+        strokeColor: opts.strokeColor || '#334155',
+        radius: opts.radius || 0,
+        x, y, w, h,
+        rotation: opts.rotation || 0,
+        opacity: opts.opacity ?? 1
+      };
+    }
+
+    function formatPhotoCaption(photo) {
+      const parts = [];
+      if (photo.exif?.shortDate) parts.push(photo.exif.shortDate);
+      if (photo.exif?.gps) parts.push(photo.exif.gps);
+      else if (photo.exif?.camera) parts.push(photo.exif.camera);
+      return parts.join('  ·  ');
+    }
+
+    function getAutoSafeBox(pageIdx, dim) {
+      const isOdd = (pageIdx + 1) % 2 === 1;
+      const gPad = Math.max(dim.gutter + 0.18, 0.58);
+      const oPad = Math.max(dim.outerMargin + 0.15, 0.52);
+      const left = isOdd ? gPad : oPad;
+      const right = isOdd ? oPad : gPad;
+      const top = Math.max(dim.outerMargin + 0.18, 0.58);
+      const bottom = Math.max(dim.outerMargin + 0.22, 0.62);
+      return { x: left, y: top, w: dim.intW - left - right, h: dim.intH - top - bottom, isOdd };
+    }
+
+    function buildPhotoLayoutPage(batch, layoutKind, pageIdx, dim, theme, includeExif, chapterTitle, sectionHeader = null) {
+      const safe = getAutoSafeBox(pageIdx, dim);
+      const bg = (pageIdx % 3 === 0) ? theme.altBg : theme.pageBg;
+      const els = [];
+      const gap = 0.16;
+
+      // Si esta página inicia una subsección (lugar dentro de un día, o día dentro de un lugar),
+      // reservamos una franja superior limpia con su título y reducimos el área de fotos para evitar solapes.
+      if (sectionHeader) {
+        if (layoutKind === 'fullbleed') layoutKind = 'hero';
+        const headerH = 0.62;
+        const secKicker = makeAutoTextEl(
+          `${sectionHeader.kicker}  ·  ${sectionHeader.title.toUpperCase()}`,
+          safe.x, safe.y, safe.w, 0.28, {
+            font: theme.subFont, fontSize: 10, bold: true, align: 'left', color: theme.textPrimary, letterSpacing: 1.5
+          }
+        );
+        secKicker.role = 'section-title';
+        els.push(secKicker);
+
+        if (sectionHeader.subtitle) {
+          const secSub = makeAutoTextEl(sectionHeader.subtitle, safe.x, safe.y + 0.25, safe.w, 0.24, {
+            font: theme.metaFont, fontSize: 8, align: 'left', color: theme.textSecondary, letterSpacing: 0.6
+          });
+          secSub.role = 'section-subtitle';
+          els.push(secSub);
+        }
+
+        els.push(makeAutoShapeEl('line', safe.x, safe.y + 0.51, safe.w, 0.04, {
+          hasFill: false, strokeWidth: 1, strokeColor: theme.accent, opacity: 0.65
+        }));
+
+        safe.y += headerH;
+        safe.h = Math.max(2.2, safe.h - headerH);
+      }
+
+      if (layoutKind === 'fullbleed') {
+        const p = batch[0];
+        els.push(makeAutoPhotoEl(p, 0, 0, dim.intW, dim.intH, { frameStyle: 'none' }));
+        const cap = (includeExif && formatPhotoCaption(p)) || chapterTitle.toUpperCase();
+        els.push(makeAutoTextEl(cap, safe.x + safe.w * 0.12, dim.intH - 1.05, safe.w * 0.76, 0.36, {
+          font: theme.metaFont, fontSize: 8.5, align: 'center',
+          color: '#ffffff', bgColor: '#0f172a', opacity: 0.85, letterSpacing: 1
+        }));
+      } else if (layoutKind === 'hero') {
+        const p = batch[0];
+        const aspect = p.width / p.height;
+        const maxH = safe.h * 0.76;
+        let w = safe.w * 0.94;
+        let h = w / aspect;
+        if (h > maxH) { h = maxH; w = Math.min(safe.w, h * aspect); }
+        const x = safe.x + (safe.w - w) / 2;
+        const y = safe.y + (maxH - h) / 2 + 0.1;
+        els.push(makeAutoPhotoEl(p, x, y, w, h, {
+          frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth
+        }));
+        const cap = (includeExif && formatPhotoCaption(p)) || `${chapterTitle} · Recuerdo destacado`;
+        els.push(makeAutoTextEl(cap, safe.x + 0.2, y + h + 0.22, safe.w - 0.4, 0.55, {
+          font: theme.metaFont, fontSize: 8.5, italic: false, align: 'center',
+          color: theme.textSecondary, letterSpacing: 0.5
+        }));
+      } else if (layoutKind === 'diptych') {
+        const [p1, p2] = batch;
+        const bothPortrait = (p1.height >= p1.width) && (p2.height >= p2.width);
+        const capH = includeExif ? 0.5 : 0.15;
+        const availH = safe.h - capH;
+        if (bothPortrait) {
+          const cw = (safe.w - gap) / 2;
+          const ch = Math.min(availH * 0.88, cw * 1.38);
+          const py = safe.y + (availH - ch) / 2;
+          els.push(makeAutoPhotoEl(p1, safe.x, py, cw, ch, { frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth }));
+          els.push(makeAutoPhotoEl(p2, safe.x + cw + gap, py, cw, ch, { frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth }));
+        } else {
+          const ch = (availH - gap) / 2;
+          els.push(makeAutoPhotoEl(p1, safe.x, safe.y, safe.w, ch, { frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth }));
+          els.push(makeAutoPhotoEl(p2, safe.x, safe.y + ch + gap, safe.w, ch, { frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth }));
+        }
+        if (includeExif) {
+          const cap = formatPhotoCaption(p1) || formatPhotoCaption(p2) || chapterTitle;
+          els.push(makeAutoTextEl(cap, safe.x, safe.y + availH + 0.12, safe.w, 0.35, {
+            font: theme.metaFont, fontSize: 8, align: 'center', color: theme.textSecondary
+          }));
+        }
+      } else if (layoutKind === 'triptych') {
+        const [p1, p2, p3] = batch;
+        const capH = 0.55;
+        const availH = safe.h - capH;
+        const topH = availH * 0.56;
+        const botH = availH - topH - gap;
+        const botW = (safe.w - gap) / 2;
+        els.push(makeAutoPhotoEl(p1, safe.x, safe.y, safe.w, topH, { frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth }));
+        els.push(makeAutoPhotoEl(p2, safe.x, safe.y + topH + gap, botW, botH, { frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth }));
+        els.push(makeAutoPhotoEl(p3, safe.x + botW + gap, safe.y + topH + gap, botW, botH, { frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth }));
+        const cap = (includeExif && (formatPhotoCaption(p1) || formatPhotoCaption(p2))) || `${chapterTitle} · Detalles del viaje`;
+        els.push(makeAutoTextEl(cap, safe.x, safe.y + availH + 0.15, safe.w, 0.4, {
+          font: theme.bodyFont, fontSize: 9.5, italic: true, align: 'center', color: theme.textSecondary
+        }));
+      } else if (layoutKind === 'mosaic') {
+        const noteH = 1.15;
+        const gridH = safe.h - noteH - 0.18;
+        const cw = (safe.w - gap) / 2;
+        const ch = (gridH - gap) / 2;
+        const slots = [
+          [safe.x, safe.y],
+          [safe.x + cw + gap, safe.y],
+          [safe.x, safe.y + ch + gap],
+          [safe.x + cw + gap, safe.y + ch + gap]
+        ];
+        batch.slice(0, 4).forEach((p, idx) => {
+          els.push(makeAutoPhotoEl(p, slots[idx][0], slots[idx][1], cw, ch, {
+            frameStyle: theme.frameStyle === 'polaroid' ? 'solid' : theme.frameStyle,
+            frameColor: theme.frameColor,
+            frameWidth: Math.min(6, theme.frameWidth)
+          }));
+        });
+        els.push(makeAutoShapeEl('line', safe.x, safe.y + gridH + 0.14, safe.w * 0.25, 0.05, {
+          hasFill: false, strokeWidth: 1.2, strokeColor: theme.accent
+        }));
+        const metaNote = includeExif && formatPhotoCaption(batch[0]) ? `\n${formatPhotoCaption(batch[0])}` : '';
+        els.push(makeAutoTextEl(
+          `${chapterTitle.toUpperCase()} · ANÉCDOTA\nEscribe aquí qué restaurante descubristeis, qué anécdota os hizo reír o qué olor recordáis de este día.${metaNote}`,
+          safe.x, safe.y + gridH + 0.24, safe.w, noteH - 0.15, {
+            font: theme.bodyFont, fontSize: 9.5, align: 'left', color: theme.textSecondary, lineHeight: 1.45
+          }
+        ));
+      } else if (layoutKind === 'collage') {
+        // Collage orgánico estilo Polaroid con ligera rotación artística
+        const count = Math.min(batch.length, 4);
+        const rotations = [-3, 2.5, -2, 3];
+        if (count <= 2) {
+          const pw = safe.w * 0.66;
+          const ph = safe.h * 0.44;
+          els.push(makeAutoPhotoEl(batch[0], safe.x + 0.12, safe.y + 0.15, pw, ph, {
+            frameStyle: 'polaroid', frameColor: '#ffffff', frameWidth: 8, rotation: -3
+          }));
+          if (batch[1]) {
+            els.push(makeAutoPhotoEl(batch[1], safe.x + safe.w - pw - 0.1, safe.y + safe.h - ph - 0.65, pw, ph, {
+              frameStyle: 'polaroid', frameColor: '#ffffff', frameWidth: 8, rotation: 2.5
+            }));
+          }
+        } else {
+          const pw = safe.w * 0.51;
+          const ph = safe.h * 0.42;
+          const coords = [
+            [safe.x + 0.05, safe.y + 0.1],
+            [safe.x + safe.w - pw - 0.05, safe.y + 0.35],
+            [safe.x + 0.12, safe.y + ph + 0.22],
+            [safe.x + safe.w - pw - 0.1, safe.y + ph + 0.42]
+          ];
+          batch.slice(0, 4).forEach((p, idx) => {
+            els.push(makeAutoPhotoEl(p, coords[idx][0], coords[idx][1], pw, ph, {
+              frameStyle: 'polaroid', frameColor: '#ffffff', frameWidth: 7, rotation: rotations[idx]
+            }));
+          });
+        }
+        const tag = (includeExif && formatPhotoCaption(batch[0])) || `${chapterTitle} · Instantes`;
+        els.push(makeAutoTextEl(tag, safe.x, safe.y + safe.h - 0.42, safe.w, 0.36, {
+          font: theme.metaFont, fontSize: 8.5, align: 'center', color: theme.textSecondary, letterSpacing: 1
+        }));
+      }
+
+      // Número de página discreto en el margen inferior exterior
+      els.push(makeAutoTextEl(String(pageIdx + 1), safe.isOdd ? safe.x + safe.w - 0.6 : safe.x, dim.intH - 0.42, 0.6, 0.25, {
+        font: theme.metaFont, fontSize: 8, align: safe.isOdd ? 'right' : 'left', color: theme.textSecondary, opacity: 0.7
+      }));
+
+      return { id: uid(), bg, elements: els };
+    }
+
+    function buildBreathingNotesPage(pageIdx, dim, theme, heading, subtext) {
+      const safe = getAutoSafeBox(pageIdx, dim);
+      const els = [
+        makeAutoShapeEl('line', safe.x + safe.w * 0.35, safe.y + safe.h * 0.34, safe.w * 0.3, 0.06, {
+          hasFill: false, strokeWidth: 1.2, strokeColor: theme.accent
+        }),
+        makeAutoTextEl(heading, safe.x + 0.3, safe.y + safe.h * 0.38, safe.w - 0.6, 0.7, {
+          font: theme.titleFont, fontSize: 20, bold: true, align: 'center', color: theme.textPrimary
+        }),
+        makeAutoTextEl(subtext, safe.x + 0.5, safe.y + safe.h * 0.48, safe.w - 1.0, 2.2, {
+          font: theme.bodyFont, fontSize: 10.5, italic: true, align: 'center', color: theme.textSecondary, lineHeight: 1.7
+        })
+      ];
+      return { id: uid(), bg: theme.altBg, elements: els };
+    }
+
+    function buildAutoCoverDesign(chapters, theme) {
+      const dim = getKDPDimensions();
+      const wrap = dim.wrap;
+      const hinge = dim.hinge || 0;
+      const backX = wrap + 0.45;
+      const backW = dim.boardW - hinge - 0.9;
+      const spineCenterX = wrap + dim.boardW + dim.spineW / 2;
+      const frontX = wrap + dim.boardW + dim.spineW + hinge + 0.45;
+      const frontW = dim.boardW - hinge - 0.9;
+      const titleText = (document.getElementById('project-title').value || state.title || 'Anuario de Viajes').trim();
+
+      const els = [];
+
+      // Marco decorativo minimalista en la portada delantera
+      els.push(makeAutoShapeEl('frame', frontX, wrap + 0.45, frontW, dim.boardH - 0.9, {
+        hasFill: false, strokeWidth: 1.5, strokeColor: theme.accent, opacity: 0.65
+      }));
+
+      // Pin GPS superior en portada
+      els.push(makeAutoShapeEl('gpsPin', frontX + frontW / 2 - 0.22, wrap + 1.0, 0.44, 0.44, {
+        hasFill: true, fillColor: theme.accent
+      }));
+
+      // Título principal en portada
+      const covTitleEl = makeAutoTextEl(titleText.toUpperCase(), frontX + 0.3, wrap + 1.65, frontW - 0.6, 1.3, {
+        font: theme.titleFont, fontSize: 30, bold: true, align: 'center', color: theme.textPrimary, letterSpacing: 2, lineHeight: 1.15
+      });
+      covTitleEl.role = 'book-title';
+      els.push(covTitleEl);
+
+      // Subtítulo editorial
+      const destCount = chapters.length;
+      const covSubEl = makeAutoTextEl(
+        `${destCount} DESTINO${destCount === 1 ? '' : 'S'} · ${state.photos.length} FOTOGRAFÍAS`,
+        frontX + 0.3, wrap + 3.05, frontW - 0.6, 0.4, {
+          font: theme.subFont, fontSize: 9.5, bold: true, align: 'center', color: theme.textSecondary, letterSpacing: 2.2
+        }
+      );
+      covSubEl.role = 'book-subtitle';
+      els.push(covSubEl);
+
+      // Foto destacada en portada (primera foto horizontal o primera disponible)
+      const heroPhoto = state.photos.find(p => p.width >= p.height) || state.photos[0];
+      if (heroPhoto) {
+        const photoW = frontW - 1.1;
+        const photoH = Math.min(dim.boardH * 0.4, photoW * 0.72);
+        els.push(makeAutoPhotoEl(heroPhoto, frontX + 0.55, wrap + 3.7, photoW, photoH, {
+          frameStyle: 'solid', frameColor: '#ffffff', frameWidth: 8
+        }));
+      }
+
+      // Texto en el lomo (solo si cumple el mínimo oficial de 79 páginas de KDP)
+      if (state.pages.length >= 79) {
+        const spineTextW = dim.boardH * 0.68;
+        const spineTextH = Math.max(0.28, dim.spineW * 0.85);
+        const spineFontSize = Math.min(13, Math.max(7.5, Math.floor(dim.spineW * 30)));
+        const spineEl = makeAutoTextEl(titleText.toUpperCase(), spineCenterX - spineTextW / 2, dim.covH / 2 - spineTextH / 2, spineTextW, spineTextH, {
+          font: theme.subFont, fontSize: spineFontSize, bold: true, align: 'center', color: theme.textPrimary, rotation: 90, letterSpacing: 2
+        });
+        spineEl.role = 'book-title';
+        els.push(spineEl);
+      }
+
+      // Contraportada: lista de capítulos por encima del área reservada de ISBN
+      const chapterListText = chapters.slice(0, 10).map(c => `· ${c.title}`).join('\n');
+      els.push(makeAutoTextEl('NUESTROS DESTINOS', backX + 0.2, wrap + 1.3, backW - 0.4, 0.4, {
+        font: theme.subFont, fontSize: 10, bold: true, align: 'center', color: theme.textPrimary, letterSpacing: 2
+      }));
+      els.push(makeAutoShapeEl('line', backX + backW * 0.35, wrap + 1.8, backW * 0.3, 0.05, {
+        hasFill: false, strokeWidth: 1.2, strokeColor: theme.accent
+      }));
+      const backChaptersEl = makeAutoTextEl(chapterListText, backX + 0.25, wrap + 2.1, backW - 0.5, Math.max(1.5, dim.boardH - 4.4), {
+        font: theme.bodyFont, fontSize: 10.5, italic: false, align: 'center', color: theme.textSecondary, lineHeight: 1.8
+      });
+      backChaptersEl.role = 'cover-chapters';
+      els.push(backChaptersEl);
+
+      state.cover = { bg: theme.coverBg, elements: els };
+    }
+
+    async function generateAutoBook() {
+      if (state.photos.length === 0) return showToast('Carga fotos antes de generar el libro');
+      const btn = document.getElementById('btn-run-autobook');
+      btn.disabled = true;
+
+      const progBox = document.getElementById('autobook-progress-box');
+      const progText = document.getElementById('autobook-progress-text');
+      const progPct = document.getElementById('autobook-progress-pct');
+      const progBar = document.getElementById('autobook-progress-bar');
+      const setProg = (pct, txt) => {
+        progBox.classList.remove('hidden');
+        progPct.textContent = pct + '%';
+        progBar.style.width = pct + '%';
+        progText.textContent = txt;
+      };
+
+      try {
+        const strategy = document.getElementById('auto-strategy').value;
+        const rhythm = document.getElementById('auto-rhythm').value;
+        const themeId = document.querySelector('input[name="auto-theme"]:checked')?.value || 'kinfolk';
+        const theme = AUTO_THEMES[themeId] || AUTO_THEMES.kinfolk;
+        const includeIntro = document.getElementById('auto-opt-intro').checked;
+        const includeExif = document.getElementById('auto-opt-exif').checked;
+        const genCover = document.getElementById('auto-opt-cover').checked;
+        const padToMin = document.getElementById('auto-opt-minpages').checked;
+        const resolveCities = document.getElementById('auto-opt-geocode').checked;
+
+        setProg(10, 'Agrupando fotos en capítulos...');
+        await new Promise(r => setTimeout(r, 30));
+
+        const chapters = clusterPhotosIntoChapters(state.photos, strategy);
+
+        // Detección opcional de nombres de ciudades mediante GPS (con fallback seguro y caché)
+        if (resolveCities) {
+          const targets = [];
+          chapters.forEach(c => {
+            if (c.canGeocode && c.lat !== null) targets.push({ target: c, lat: c.lat, lon: c.lon, isChapter: true });
+            if (c.sections) {
+              c.sections.forEach(s => {
+                if (s.canGeocode && s.lat !== null) targets.push({ target: s, lat: s.lat, lon: s.lon, isChapter: false });
+              });
+            }
+          });
+
+          let netCalls = 0;
+          for (let i = 0; i < targets.length; i++) {
+            const item = targets[i];
+            const cacheKey = `${item.lat.toFixed(2)},${item.lon.toFixed(2)}`;
+            let city = geocodeCache.get(cacheKey);
+            if (city === undefined && netCalls < 12) {
+              setProg(15 + Math.round(((i + 1) / Math.max(1, targets.length)) * 25), `Detectando ubicación GPS (${i + 1}/${targets.length})...`);
+              city = await reverseGeocodeCity(item.lat, item.lon);
+              netCalls++;
+              await new Promise(r => setTimeout(r, 220));
+            }
+            if (city) {
+              if (item.isChapter && item.target.isDateChapter) {
+                item.target.placeName = city;
+              } else {
+                item.target.title = city;
+              }
+            }
+          }
+
+          // Actualizar el resumen de lugares en capítulos de "Días y Lugares"
+          chapters.forEach(c => {
+            if (c.sections && c.isDateChapter) {
+              const names = [...new Set(c.sections.map(s => s.title).filter(t => !t.startsWith('Parada ') && !t.startsWith('Momento ')))];
+              if (names.length > 0) c.placeSummary = names.join(' · ');
+            }
+          });
+        }
+
+        pushHistory();
+        const dim = getKDPDimensions();
+        const titleText = (document.getElementById('project-title').value || state.title || 'Anuario de Viajes').trim();
+        const newPages = [];
+        let indexListEl = null;
+
+        setProg(45, 'Maquetando portada interior e índice...');
+        await new Promise(r => setTimeout(r, 25));
+
+        // 1. PÁGINAS INICIALES (Portadilla, Prólogo, Índice)
+        if (includeIntro) {
+          // Pág 1 (Derecha): Portadilla del libro
+          const s0 = getAutoSafeBox(0, dim);
+          const allTs = state.photos.map(p => p.exif.timestamp).filter(Boolean);
+          const fullSpan = allTs.length ? formatDateSpan(Math.min(...allTs), Math.max(...allTs)) : 'EDICIÓN ESPECIAL';
+          const introTitleEl = makeAutoTextEl(titleText.toUpperCase(), s0.x + 0.35, s0.y + s0.h * 0.35, s0.w - 0.7, 1.3, {
+            font: theme.titleFont, fontSize: 32, bold: true, align: 'center', color: theme.textPrimary, letterSpacing: 2, lineHeight: 1.2
+          });
+          introTitleEl.role = 'book-title';
+          const introSubEl = makeAutoTextEl(fullSpan.toUpperCase(), s0.x + 0.4, s0.y + s0.h * 0.58, s0.w - 0.8, 0.5, {
+            font: theme.metaFont, fontSize: 9.5, align: 'center', color: theme.textSecondary, letterSpacing: 1.5
+          });
+          introSubEl.role = 'book-subtitle';
+          newPages.push({
+            id: uid(),
+            bg: theme.altBg,
+            elements: [
+              makeAutoShapeEl('frame', s0.x + 0.15, s0.y + 0.15, s0.w - 0.3, s0.h - 0.3, {
+                hasFill: false, strokeWidth: 1, strokeColor: theme.accent, opacity: 0.45
+              }),
+              makeAutoShapeEl('gpsPin', s0.x + s0.w / 2 - 0.2, s0.y + s0.h * 0.25, 0.4, 0.4, {
+                hasFill: true, fillColor: theme.accent
+              }),
+              introTitleEl,
+              makeAutoShapeEl('line', s0.x + s0.w * 0.35, s0.y + s0.h * 0.53, s0.w * 0.3, 0.06, {
+                hasFill: false, strokeWidth: 1.5, strokeColor: theme.accent
+              }),
+              introSubEl
+            ]
+          });
+
+          // Pág 2 (Izquierda): Dedicatoria / Prólogo
+          newPages.push(buildBreathingNotesPage(
+            1, dim, theme,
+            'Para recordar cada kilómetro',
+            `Este volumen reúne ${chapters.length} destino${chapters.length === 1 ? '' : 's'} y ${state.photos.length} fotografías elegidas para guardar lo que nos hizo felices este año.\n\n(Haz doble clic para personalizar tu dedicatoria)`
+          ));
+
+          // Pág 3 (Derecha): Índice automático de capítulos
+          const s2 = getAutoSafeBox(2, dim);
+          const tocHeadingEl = makeAutoTextEl('ÍNDICE DE VIAJES', s2.x + 0.2, s2.y + 0.35, s2.w - 0.4, 0.55, {
+            font: theme.titleFont, fontSize: 22, bold: true, align: 'left', color: theme.textPrimary, letterSpacing: 1.5
+          });
+          tocHeadingEl.role = 'toc-title';
+          indexListEl = makeAutoTextEl('Calculando índice...', s2.x + 0.3, s2.y + 1.35, s2.w - 0.6, s2.h - 1.6, {
+            font: theme.bodyFont, fontSize: 11.5, align: 'left', color: theme.textPrimary, lineHeight: 1.9
+          });
+          indexListEl.role = 'toc-list';
+          newPages.push({
+            id: uid(),
+            bg: theme.pageBg,
+            elements: [
+              tocHeadingEl,
+              makeAutoShapeEl('line', s2.x + 0.2, s2.y + 0.98, s2.w * 0.35, 0.06, {
+                hasFill: false, strokeWidth: 1.5, strokeColor: theme.accent
+              }),
+              indexListEl
+            ]
+          });
+
+          // Pág 4 (Izquierda): Respiro antes del Capítulo 1 para que abra en página impar (derecha)
+          newPages.push(buildBreathingNotesPage(
+            3, dim, theme,
+            '«Viajar es vivir dos veces»',
+            'Primero cuando lo disfrutas, y una segunda vez cada vez que pasas estas páginas.'
+          ));
+        }
+
+        // 2. MAQUETACIÓN DE CADA CAPÍTULO
+        const variedPatterns = ['hero', 'diptych', 'triptych', 'mosaic', 'collage', 'fullbleed'];
+        const airyPatterns = ['hero', 'fullbleed', 'diptych', 'hero'];
+        const densePatterns = ['mosaic', 'collage', 'triptych', 'diptych'];
+        let patternCursor = 0;
+
+        for (let cIdx = 0; cIdx < chapters.length; cIdx++) {
+          const ch = chapters[cIdx];
+          setProg(50 + Math.round(((cIdx + 1) / chapters.length) * 38), `Maquetando capítulo ${cIdx + 1}/${chapters.length}: ${ch.title}...`);
+          await new Promise(r => setTimeout(r, 15));
+
+          // Asegurar que cada capítulo abre en página impar (derecha) si estamos en modo espacioso/variado
+          if (rhythm !== 'dense' && newPages.length % 2 === 1) {
+            newPages.push(buildBreathingNotesPage(
+              newPages.length, dim, theme,
+              '3 momentos para recordar',
+              '1. Nuestro rincón favorito:\n\n2. La mejor comida del viaje:\n\n3. Una anécdota que no queremos olvidar:'
+            ));
+          }
+
+          ch.startPage = newPages.length + 1;
+
+          // Portadilla de Capítulo
+          const sCh = getAutoSafeBox(newPages.length, dim);
+          const subtitleParts = [];
+          if (ch.isDateChapter) {
+            if (ch.placeSummary) subtitleParts.push(ch.placeSummary);
+            else if (ch.placeName) subtitleParts.push(ch.placeName);
+            if (includeExif && ch.gpsLabel) subtitleParts.push(ch.gpsLabel);
+          } else {
+            if (ch.sections && ch.sections.length > 1) {
+              subtitleParts.push(`${ch.sections.length} jornadas · ${ch.dateSpan}`);
+            } else if (ch.dateSpan) {
+              subtitleParts.push(ch.dateSpan);
+            }
+            if (includeExif && ch.gpsLabel) subtitleParts.push(ch.gpsLabel);
+          }
+          const chMetaLines = subtitleParts.filter(Boolean).join('\n');
+
+          const chKickerEl = makeAutoTextEl(ch.kickerLabel || `CAPÍTULO ${String(cIdx + 1).padStart(2, '0')}`, sCh.x + 0.2, sCh.y + sCh.h * 0.24, sCh.w - 0.4, 0.35, {
+            font: theme.subFont, fontSize: 10, bold: true, align: 'center', color: theme.accent, letterSpacing: 3
+          });
+          chKickerEl.role = 'chapter-kicker';
+          const chTitleEl = makeAutoTextEl(ch.title.toUpperCase(), sCh.x + 0.2, sCh.y + sCh.h * 0.32, sCh.w - 0.4, 1.15, {
+            font: theme.titleFont, fontSize: 30, bold: true, align: 'center', color: theme.textPrimary, letterSpacing: 1.5, lineHeight: 1.15
+          });
+          chTitleEl.role = 'chapter-title';
+          const chSubEl = makeAutoTextEl(chMetaLines || `${ch.photos.length} fotografías`, sCh.x + 0.3, sCh.y + sCh.h * 0.54, sCh.w - 0.6, 0.85, {
+            font: theme.metaFont, fontSize: 9.5, align: 'center', color: theme.textSecondary, lineHeight: 1.7, letterSpacing: 1
+          });
+          chSubEl.role = 'chapter-subtitle';
+          const chEls = [
+            chKickerEl,
+            chTitleEl,
+            makeAutoShapeEl('line', sCh.x + sCh.w * 0.38, sCh.y + sCh.h * 0.5, sCh.w * 0.24, 0.05, {
+              hasFill: false, strokeWidth: 1.5, strokeColor: theme.accent
+            }),
+            chSubEl
+          ];
+          if (ch.gpsLabel) {
+            chEls.unshift(makeAutoShapeEl('gpsPin', sCh.x + sCh.w / 2 - 0.18, sCh.y + sCh.h * 0.15, 0.36, 0.36, {
+              hasFill: true, fillColor: theme.accent
+            }));
+          }
+          newPages.push({ id: uid(), bg: theme.altBg, elements: chEls });
+
+          // Repartir fotos del capítulo (por subsecciones de Lugar/Día si existen, o en bloque único)
+          const blocksToLayout = (ch.sections && ch.sections.length > 0)
+            ? ch.sections.map(sec => ({
+                photos: sec.photos,
+                contextTitle: `${ch.title} · ${sec.title}`,
+                header: ch.sections.length > 1 ? sec : null
+              }))
+            : [{
+                photos: ch.photos,
+                contextTitle: ch.title,
+                header: null
+              }];
+
+          for (const block of blocksToLayout) {
+            let idx = 0;
+            const total = block.photos.length;
+            let isFirstPageOfBlock = true;
+
+            while (idx < total) {
+              const rem = total - idx;
+              const seq = rhythm === 'airy' ? airyPatterns : (rhythm === 'dense' ? densePatterns : variedPatterns);
+              let chosen = seq[patternCursor % seq.length];
+              patternCursor++;
+
+              // Primera foto panorámica luce espectacular como protagonista o fullbleed
+              if (idx === 0 && rhythm !== 'dense' && block.photos[0].width > block.photos[0].height * 1.15) {
+                chosen = (cIdx % 2 === 0 && !(isFirstPageOfBlock && block.header)) ? 'fullbleed' : 'hero';
+              }
+
+              // Adaptar tamaño del lote a las fotos restantes
+              let take = 1;
+              if (chosen === 'mosaic') {
+                if (rem >= 4) take = 4;
+                else if (rem === 3) { chosen = 'triptych'; take = 3; }
+                else if (rem === 2) { chosen = 'diptych'; take = 2; }
+                else { chosen = 'hero'; take = 1; }
+              } else if (chosen === 'collage') {
+                if (rem >= 4 && rhythm === 'dense') take = 4;
+                else if (rem >= 3) take = 3;
+                else if (rem === 2) take = 2;
+                else { chosen = 'hero'; take = 1; }
+              } else if (chosen === 'triptych') {
+                if (rem >= 3) take = 3;
+                else if (rem === 2) { chosen = 'diptych'; take = 2; }
+                else { chosen = 'hero'; take = 1; }
+              } else if (chosen === 'diptych') {
+                if (rem >= 2) take = 2;
+                else { chosen = 'hero'; take = 1; }
+              } else {
+                take = 1;
+              }
+
+              const batch = block.photos.slice(idx, idx + take);
+              const activeHeader = isFirstPageOfBlock ? block.header : null;
+              newPages.push(buildPhotoLayoutPage(batch, chosen, newPages.length, dim, theme, includeExif, block.contextTitle, activeHeader));
+              isFirstPageOfBlock = false;
+              idx += take;
+            }
+          }
+        }
+
+        // 3. RELLENAR EL ÍNDICE CON LOS NÚMEROS DE PÁGINA REALES
+        if (indexListEl) {
+          indexListEl.text = chapters.map((c, i) =>
+            `${String(i + 1).padStart(2, '0')}  ·  ${c.title}   —   Pág. ${c.startPage}`
+          ).join('\n');
+        }
+
+        // 4. COMPLETAR HASTA EL MÍNIMO OFICIAL DE PÁGINAS KDP SI ESTÁ ACTIVO
+        const minKdp = state.kdp.binding === 'hardcover' ? 75 : 24;
+        if (padToMin && newPages.length < minKdp) {
+          setProg(92, `Ajustando al mínimo de ${minKdp} páginas KDP...`);
+          const extraPrompts = [
+            ['Notas de viaje', 'Espacio libre para pegar entradas, billetes o escribir recuerdos de vuestras próximas escapadas.'],
+            ['Lista de próximos destinos', '1.\n\n2.\n\n3.\n\n4.'],
+            ['Recuerdos y detalles', 'Guarda aquí una postal, un ticket o una frase especial de este año.']
+          ];
+          let eIdx = 0;
+          while (newPages.length < minKdp - 1) {
+            const [h, s] = extraPrompts[eIdx % extraPrompts.length];
+            newPages.push(buildBreathingNotesPage(newPages.length, dim, theme, h, s));
+            eIdx++;
+          }
+          // Colofón final
+          newPages.push(buildBreathingNotesPage(
+            newPages.length, dim, theme,
+            titleText,
+            `Maquetado especialmente con ${state.photos.length} recuerdos.\nListo para imprenta Amazon KDP.`
+          ));
+        }
+
+        state.pages = newPages;
+        state.currentPageIndex = 0;
+        state.selectedId = null;
+
+        // 5. DISEÑAR PORTADA COMPLETA CON EL LOMO EXACTO YA CALCULADO
+        if (genCover) {
+          setProg(96, 'Diseñando portada completa y lomo KDP...');
+          buildAutoCoverDesign(chapters, theme);
+        }
+
+        setProg(100, '¡Libro generado!');
+        await new Promise(r => setTimeout(r, 180));
+
+        closeAutoBookModal();
+        setMode('interior');
+        setViewMode('spread');
+        showToast(`¡Libro creado! ${chapters.length} capítulo(s) y ${state.pages.length} páginas listas para editar`);
+      } catch (err) {
+        console.error('Error generando libro automático:', err);
+        showToast('Hubo un problema al generar el libro automático');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    /* =========================================================================
        17. GUARDADO / CARGA JSON Y MANIFEST PWA
        ========================================================================= */
     function saveProjectJSON() {
@@ -2810,27 +4841,39 @@
     }
 
     /* =========================================================================
-       18. INICIALIZACIÓN
+       18. INICIALIZACIÓN DE LA APLICACIÓN
        ========================================================================= */
-    window.onload = () => {
-      setupPWAManifest();
-      setupWorkspaceZoomAndPan();
-      // Cargar preferencias guardadas
+    window.addEventListener('DOMContentLoaded', () => {
       try {
-        const saved = JSON.parse(localStorage.getItem('kdp_studio_prefs'));
-        if (saved?.kdp) state.kdp = saved.kdp;
-        if (saved?.title) {
+        const saved = JSON.parse(localStorage.getItem('kdp_studio_prefs') || 'null');
+        if (saved && saved.kdp) {
+          state.kdp = { ...state.kdp, ...saved.kdp };
+        }
+        if (saved && saved.title) {
           state.title = saved.title;
           document.getElementById('project-title').value = saved.title;
         }
       } catch (e) {}
 
-      // Aplicar una portadilla de ejemplo en la página 1
-      applyTravelTemplate('chapter');
+      document.getElementById('project-title').addEventListener('input', (e) => {
+        state.title = e.target.value;
+        [...state.pages.flatMap(p => p.elements), ...state.cover.elements].forEach(el => {
+          if (el.type === 'text' && el.role === 'book-title') el.text = state.title;
+        });
+        renderStage();
+        renderOutlinePanel();
+        saveLightPreferences();
+      });
+
+      setupPWAManifest();
+      setupWorkspaceZoomAndPan();
       refreshAll();
-      setTimeout(fitZoom, 100);
-      window.addEventListener('resize', fitZoom);
-    };
+      fitZoom();
+    });
+
+    window.addEventListener('resize', () => {
+      fitZoom();
+    });
   </script>
 </body>
 </html>
