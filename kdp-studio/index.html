@@ -2020,12 +2020,16 @@
         ? formatTocLines(mainHeadings)
         : 'Aún no hay capítulos o títulos en el libro.';
 
-      // 1. Actualizar cualquier página de Índice existente
+      // 1. Actualizar cualquier página de Índice existente (ajustando tamaño si hay muchos capítulos)
+      const autoTocSize = mainHeadings.length > 22 ? 8.5 : (mainHeadings.length > 14 ? 9.5 : 11.5);
+      const autoTocLineH = mainHeadings.length > 22 ? 1.45 : (mainHeadings.length > 14 ? 1.6 : 1.9);
       state.pages.forEach(p => {
         p.elements.forEach(el => {
           if (isTocListElement(el)) {
             el.role = 'toc-list';
             el.text = tocText;
+            el.fontSize = autoTocSize;
+            el.lineHeight = autoTocLineH;
           }
         });
       });
@@ -3237,6 +3241,7 @@
       copy.y += 0.25;
       getActiveCanvasData().elements.push(copy);
       state.selectedId = copy.id;
+      syncIndexWithHeadings();
       refreshAll();
     }
 
@@ -3247,6 +3252,7 @@
       pushHistory();
       data.elements.splice(idx, 1);
       state.selectedId = null;
+      syncIndexWithHeadings();
       refreshAll();
     }
 
@@ -3389,6 +3395,15 @@
         roundRectPath(ctx, 0, 0, w, h, rad);
         ctx.fill();
         ctx.shadowColor = 'transparent';
+
+        if (el.frameStyle === 'double') {
+          const lineW = Math.max(1 * scaleFactor, fw * 0.25);
+          const offset = Math.max(2 * scaleFactor, fw * 0.4) + lineW / 2;
+          ctx.strokeStyle = el.frameColor || '#ffffff';
+          ctx.lineWidth = lineW;
+          roundRectPath(ctx, -offset, -offset, w + offset * 2, h + offset * 2, rad);
+          ctx.stroke();
+        }
       }
 
       const ix = fw, iy = fw, iw = Math.max(1, w - fw * 2), ih = Math.max(1, h - fw - pb);
@@ -4354,16 +4369,20 @@
 
     function buildBreathingNotesPage(pageIdx, dim, theme, heading, subtext) {
       const safe = getAutoSafeBox(pageIdx, dim);
+      const headingEl = makeAutoTextEl(heading, safe.x + 0.3, safe.y + safe.h * 0.38, safe.w - 0.6, 0.7, {
+        font: theme.titleFont, fontSize: 20, bold: true, align: 'center', color: theme.textPrimary
+      });
+      headingEl.role = 'notes-title';
+      const subtextEl = makeAutoTextEl(subtext, safe.x + 0.5, safe.y + safe.h * 0.48, safe.w - 1.0, 2.2, {
+        font: theme.bodyFont, fontSize: 10.5, italic: true, align: 'center', color: theme.textSecondary, lineHeight: 1.7
+      });
+      subtextEl.role = 'notes-body';
       const els = [
         makeAutoShapeEl('line', safe.x + safe.w * 0.35, safe.y + safe.h * 0.34, safe.w * 0.3, 0.06, {
           hasFill: false, strokeWidth: 1.2, strokeColor: theme.accent
         }),
-        makeAutoTextEl(heading, safe.x + 0.3, safe.y + safe.h * 0.38, safe.w - 0.6, 0.7, {
-          font: theme.titleFont, fontSize: 20, bold: true, align: 'center', color: theme.textPrimary
-        }),
-        makeAutoTextEl(subtext, safe.x + 0.5, safe.y + safe.h * 0.48, safe.w - 1.0, 2.2, {
-          font: theme.bodyFont, fontSize: 10.5, italic: true, align: 'center', color: theme.textSecondary, lineHeight: 1.7
-        })
+        headingEl,
+        subtextEl
       ];
       return { id: uid(), bg: theme.altBg, elements: els };
     }
@@ -4759,6 +4778,7 @@
         state.pages = newPages;
         state.currentPageIndex = 0;
         state.selectedId = null;
+        syncIndexWithHeadings();
 
         // 5. DISEÑAR PORTADA COMPLETA CON EL LOMO EXACTO YA CALCULADO
         if (genCover) {
