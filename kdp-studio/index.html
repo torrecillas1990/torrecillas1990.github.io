@@ -3217,7 +3217,7 @@
       }
 
       if (elId) {
-        state.selectedId = elId;
+        setSingleSelection(elId);
         renderStage();
         renderInspector();
       }
@@ -3407,7 +3407,7 @@
     }
 
     function inspectPhoto(photoId) {
-      state.selectedId = null;
+      clearElementSelection();
       state.inspectedPhotoId = photoId;
       renderStage();
       renderInspector();
@@ -3461,7 +3461,7 @@
         cropZoom: 1
       };
       getActiveCanvasData().elements.push(el);
-      state.selectedId = el.id;
+      setSingleSelection(el.id);
       state.inspectedPhotoId = null;
       refreshAll();
     }
@@ -3529,7 +3529,7 @@
         opacity: 1
       };
       getActiveCanvasData().elements.push(el);
-      state.selectedId = el.id;
+      setSingleSelection(el.id);
       syncIndexWithHeadings();
       refreshAll();
     }
@@ -3567,7 +3567,7 @@
         opacity: 1
       };
       getActiveCanvasData().elements.push(el);
-      state.selectedId = el.id;
+      setSingleSelection(el.id);
       refreshAll();
     }
 
@@ -3631,7 +3631,7 @@
           { id: uid(), type: 'text', text: 'MOMENTO INOLVIDABLE', font: 'Montserrat', fontSize: 13, bold: true, italic: false, underline: false, align: 'center', color: '#ffffff', bgColor: '#0f172a', lineHeight: 1.4, letterSpacing: 2.5, x: cx - 2, y: dim.activeH - 1.2, w: 4, h: 0.48, rotation: 0, opacity: 0.9 }
         ];
       }
-      state.selectedId = null;
+      clearElementSelection();
       syncIndexWithHeadings();
       refreshAll();
       showToast('Plantilla editorial aplicada');
@@ -3798,6 +3798,8 @@
             el.text = value;
           }
         });
+		
+		syncRunningHeadersIfEnabled();
       } else if (field === 'subtitle') {
         [...state.pages.flatMap(p => p.elements), ...state.cover.elements].forEach(el => {
           if (el.type === 'text' && el.role === 'book-subtitle') {
@@ -3819,7 +3821,7 @@
       el.text = newValue;
       syncIndexWithHeadings();
       renderStage();
-	  onOutlineHeadingInput(pageIndex, elId, newValue)
+      updatePageThumbnail(pageIndex);
       renderInspector();
     }
 
@@ -3872,7 +3874,7 @@
       };
       page.elements.push(subEl);
       state.currentPageIndex = pageIndex;
-      state.selectedId = subEl.id;
+      setSingleSelection(subEl.id);
       syncIndexWithHeadings();
       refreshAll();
       showToast('Subtítulo añadido a la página ' + (pageIndex + 1));
@@ -3926,7 +3928,7 @@
         opacity: 1
       };
       page.elements.push(titleEl, subEl);
-      state.selectedId = titleEl.id;
+      setSingleSelection(titleEl.id);
       syncIndexWithHeadings();
       refreshAll();
       showToast('Título y subtítulo añadidos en la página ' + (state.currentPageIndex + 1));
@@ -4996,7 +4998,7 @@
       return e.touches ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : { x: e.clientX, y: e.clientY };
     }
 	
-	function collectSnapTargets(pageData, excludeId, pageIndex, dim) {
+	function collectSnapTargets(pageData, excludeIds, pageIndex, dim) {
       const x = [];
       const y = [];
 
@@ -6352,11 +6354,15 @@
 
       // Si no hay nada seleccionado
       if (!el) {		
-        const pasteBtnHTML = elementClipboard ? `
+        const clipItems = elementClipboard?.elements || (elementClipboard?.element ? [elementClipboard.element] : []);
+        const pasteLabel = clipItems.length > 1
+          ? `${clipItems.length} elementos`
+          : (clipItems[0]?.type === 'image' ? 'foto' : (clipItems[0]?.type === 'text' ? 'texto' : 'forma'));
+        const pasteBtnHTML = clipItems.length > 0 ? `
           <button type="button" onclick="pasteClipboardElement()"
             class="w-full py-2 px-3 bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-500/40 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5">
             <span>📋</span>
-            <span>Pegar ${elementClipboard.element.type === 'image' ? 'foto' : (elementClipboard.element.type === 'text' ? 'texto' : 'forma')} aquí (Ctrl+V)</span>
+            <span>Pegar ${pasteLabel} aquí (Ctrl+V)</span>
           </button>
         ` : '';
 
@@ -7813,7 +7819,7 @@
       }
 
       if (elId) {
-        state.selectedId = elId;
+        setSingleSelection(elId);
         renderStage();
         renderInspector();
       } else {
