@@ -200,6 +200,89 @@
       pointer-events: none;
       z-index: 44;
     }
+	
+	/* Miniaturas de páginas en la barra inferior */
+    .page-thumb-viewport {
+      position: relative;
+      overflow: hidden;
+      border-radius: 4px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+    }
+    .page-thumb-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: top left;
+      pointer-events: none;
+    }
+    .page-thumb-gutter-left::after {
+      content: '';
+      position: absolute;
+      top: 0; bottom: 0; right: 0;
+      width: 6px;
+      background: linear-gradient(to left, rgba(15,23,42,0.22), transparent);
+      pointer-events: none;
+      z-index: 5;
+    }
+    .page-thumb-gutter-right::after {
+      content: '';
+      position: absolute;
+      top: 0; bottom: 0; left: 0;
+      width: 6px;
+      background: linear-gradient(to right, rgba(15,23,42,0.22), transparent);
+      pointer-events: none;
+      z-index: 5;
+    }
+	
+	/* Estados de arrastrar y soltar miniaturas de páginas */
+    .page-thumb-card.dragging-page {
+      opacity: 0.38;
+      transform: scale(0.95);
+    }
+    .page-thumb-card.drop-before::before,
+    .page-thumb-card.drop-after::after {
+      content: '';
+      position: absolute;
+      top: -2px;
+      height: 88px;
+      width: 3px;
+      background: #38bdf8;
+      border-radius: 999px;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
+      pointer-events: none;
+      z-index: 30;
+    }
+    .page-thumb-card.drop-before::before {
+      left: -6px;
+    }
+    .page-thumb-card.drop-after::after {
+      right: -6px;
+    }
+	
+	/* Organizador de páginas (Vista Cuadrícula) */
+    .grid-page-card {
+      position: relative;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .grid-page-card.dragging-grid-page {
+      opacity: 0.35;
+      transform: scale(0.95);
+    }
+    .grid-page-card.grid-drop-before::before,
+    .grid-page-card.grid-drop-after::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 24px;
+      width: 4px;
+      background: #38bdf8;
+      border-radius: 999px;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.95);
+      pointer-events: none;
+      z-index: 30;
+    }
+    .grid-page-card.grid-drop-before::before { left: -10px; }
+    .grid-page-card.grid-drop-after::after { right: -10px; }
 
     /* Inputs compactos */
     input[type="color"] {
@@ -264,6 +347,11 @@
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="9" height="16" rx="1"/><rect x="13" y="4" width="9" height="16" rx="1"/></svg>
         <span class="hidden xl:inline">2 Páginas (Pliego)</span>
         <span class="xl:hidden">Pliego</span>
+      </button>
+	  <button id="view-grid-btn" onclick="openPageGridModal()" title="Organizador de páginas (Vista Cuadrícula)"
+        class="px-2.5 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white hover:bg-studio-800">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span class="hidden xl:inline">Cuadrícula</span>
       </button>
     </div>
 
@@ -407,18 +495,39 @@
       <div id="panel-photos" class="left-panel hidden space-y-3">
         <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Biblioteca de Fotos</h2>
         <div class="grid grid-cols-1 gap-2">
-          <button onclick="document.getElementById('folder-input').click()"
-            class="w-full py-2 px-3 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition shadow">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
-            Cargar carpeta de fotos
+          <div class="flex gap-1.5">
+            <button onclick="openPhotoFolder()"
+              class="flex-1 py-2 px-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+              <span>Cargar carpeta</span>
+            </button>
+            <button id="btn-refresh-folder" onclick="refreshPhotoFolder()"
+              title="Releer EXIF, añadir fotos nuevas y quitar eliminadas de la carpeta"
+              class="py-2 px-2.5 bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white border border-studio-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition shrink-0">
+              <svg id="refresh-folder-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              <span>Refrescar</span>
+            </button>
+          </div>
+
+          <div id="linked-folder-status" class="hidden text-[10px] text-slate-400 bg-studio-950/70 border border-studio-800 rounded-lg px-2 py-1 flex items-center justify-between gap-1">
+            <span class="truncate">📁 <span id="linked-folder-name" class="text-slate-200 font-medium"></span></span>
+            <span id="linked-folder-badge" class="text-[9px] text-emerald-400 shrink-0">1 clic</span>
+          </div>
+		  
+		  <button onclick="syncAllExifCaptions()"
+            class="w-full py-1.5 px-2.5 bg-studio-850 hover:bg-studio-800 text-emerald-300 border border-emerald-500/30 rounded-lg text-[11px] font-semibold transition">
+            🔗 Sincronizar pies de foto con EXIF
           </button>
+
           <button onclick="document.getElementById('files-input').click()"
             class="w-full py-2 px-3 bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
             Añadir fotos sueltas
           </button>
-          <input id="folder-input" type="file" webkitdirectory directory multiple accept="image/*,.heic,.heif,image/heic,image/heif" class="hidden" onchange="handlePhotoFiles(this.files); this.value='';" />
-          <input id="files-input" type="file" multiple accept="image/*,.heic,.heif,image/heic,image/heif" class="hidden" onchange="handlePhotoFiles(this.files); this.value='';" />
+
+          <input id="folder-input" type="file" webkitdirectory directory multiple accept="image/*,.heic,.heif,image/heic,image/heif" class="hidden" onchange="handlePhotoFiles(this.files, 'folder'); this.value='';" />
+          <input id="refresh-folder-input" type="file" webkitdirectory directory multiple accept="image/*,.heic,.heif,image/heic,image/heif" class="hidden" onchange="syncFromFileList(this.files); this.value='';" />
+          <input id="files-input" type="file" multiple accept="image/*,.heic,.heif,image/heic,image/heif" class="hidden" onchange="handlePhotoFiles(this.files, 'loose'); this.value='';" />
         </div>
 
         <!-- Botón de Auto-Maquetación Inteligente -->
@@ -454,6 +563,62 @@
             class="py-1 px-1 rounded-md font-semibold transition text-slate-400 hover:text-white">
             Usadas (0)
           </button>
+        </div>
+		<!-- Selección múltiple y edición EXIF por lotes -->
+        <div id="photo-batch-wrapper" class="hidden space-y-2">
+          <div class="flex items-center justify-between gap-1.5">
+            <button id="btn-toggle-batch" type="button" onclick="togglePhotoBatchMode()"
+              class="flex-1 py-1.5 px-2 bg-studio-850 hover:bg-studio-800 text-slate-300 hover:text-white border border-studio-700 rounded-lg text-[10px] font-semibold transition flex items-center justify-center gap-1.5">
+              <span>☑</span>
+              <span id="btn-toggle-batch-label">Selección múltiple (EXIF lote)</span>
+            </button>
+          </div>
+
+          <div id="photo-batch-bar" class="hidden bg-studio-950/90 border border-amber-500/40 rounded-xl p-2.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-1 text-[10px]">
+              <span id="batch-selected-count" class="font-bold text-amber-300">0 seleccionadas</span>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="selectAllVisiblePhotos()" class="px-1.5 py-0.5 rounded bg-studio-800 hover:bg-studio-700 text-slate-200 transition" title="Seleccionar todas las fotos visibles del filtro actual">Visibles</button>
+                <button type="button" onclick="clearBatchPhotoSelection()" class="px-1.5 py-0.5 rounded bg-studio-800 hover:bg-studio-700 text-slate-400 hover:text-white transition">Ninguna</button>
+              </div>
+            </div>
+            <p class="text-[9px] text-slate-400 leading-snug">Clic en las fotos para marcar · <strong>Mayús + clic</strong> selecciona un rango.</p>
+
+            <!-- Bloque Ubicación / GPS en lote -->
+            <div class="space-y-1.5 pt-1 border-t border-studio-800">
+              <label class="flex items-center gap-1.5 text-[10px] font-semibold text-sky-300 cursor-pointer">
+                <input id="batch-apply-location" type="checkbox" checked class="accent-amber-500 w-3.5 h-3.5" />
+                <span>Aplicar ubicación / GPS</span>
+              </label>
+              <div class="flex gap-1">
+                <input id="batch-exif-place" type="text" placeholder="Ej. Kioto, Japón"
+                  class="flex-1 min-w-0 bg-studio-800 border border-studio-700 focus:border-amber-400 rounded px-2 py-1 text-[11px] text-white focus:outline-none" />
+                <button id="btn-batch-geocode" type="button" onclick="geocodeBatchPlaceInput()" title="Buscar coordenadas GPS"
+                  class="px-2 py-1 bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white border border-studio-700 rounded text-[11px] transition shrink-0">🔍</button>
+              </div>
+              <input id="batch-exif-coords" type="text" placeholder="Coordenadas opcionales (35.0116, 135.7681)"
+                class="w-full bg-studio-800 border border-studio-700 focus:border-amber-400 rounded px-2 py-1 text-[10px] font-mono text-white focus:outline-none" />
+            </div>
+
+            <!-- Bloque Fecha en lote -->
+            <div class="space-y-1.5 pt-1 border-t border-studio-800">
+              <label class="flex items-center gap-1.5 text-[10px] font-semibold text-sky-300 cursor-pointer">
+                <input id="batch-apply-date" type="checkbox" class="accent-amber-500 w-3.5 h-3.5" />
+                <span>Aplicar fecha y hora</span>
+              </label>
+              <input id="batch-exif-date" type="datetime-local"
+                class="w-full bg-studio-800 border border-studio-700 focus:border-amber-400 rounded px-2 py-1 text-[11px] text-white focus:outline-none" />
+              <label class="flex items-center gap-1.5 text-[10px] text-slate-400 cursor-pointer">
+                <input id="batch-keep-time" type="checkbox" checked class="accent-sky-500 w-3 h-3" />
+                <span>Conservar la hora original de cada foto (solo cambiar día)</span>
+              </label>
+            </div>
+
+            <button id="btn-apply-batch-exif" type="button" onclick="applyBatchExifEdit()"
+              class="w-full py-1.5 px-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 rounded-lg text-[11px] font-bold transition">
+              Aplicar a 0 fotos
+            </button>
+          </div>
         </div>
         <div id="photo-gallery" class="grid grid-cols-2 gap-2 pt-1">
           <div class="col-span-2 text-center py-8 text-xs text-slate-500 border border-dashed border-studio-700 rounded-lg">
@@ -604,6 +769,10 @@
             <span>Incluir subtítulos en el índice</span>
             <input id="outline-toc-subtitles" type="checkbox" onchange="toggleTocSubtitles(this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
           </label>
+		  <label class="flex items-center justify-between text-[11px] text-slate-300 cursor-pointer">
+            <span>Incluir subsecciones (lugares/días)</span>
+            <input id="outline-toc-sections" type="checkbox" onchange="toggleTocSections(this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+          </label>
           <button onclick="createOrUpdateTocPage()"
             class="w-full py-1.5 px-2.5 bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5">
             <span>↻</span> Crear / Actualizar página de Índice
@@ -672,13 +841,13 @@
       </div>
 
       <!-- BARRA INFERIOR DE PÁGINAS (Solo en Modo Interior) -->
-      <div id="pages-bar" class="h-24 bg-studio-900 border-t border-studio-800 flex items-center px-3 gap-2 shrink-0 overflow-x-auto z-20">
-        <div id="pages-list" class="flex items-center gap-2"></div>
-        <button onclick="addPage()" class="h-16 px-3 rounded-lg border-2 border-dashed border-studio-700 hover:border-sky-500 hover:text-sky-400 text-slate-400 flex flex-col items-center justify-center gap-1 shrink-0 transition text-[11px] font-semibold">
+      <div id="pages-bar" class="h-32 bg-studio-900 border-t border-studio-800 flex items-center px-3 gap-2 shrink-0 overflow-x-auto z-20">
+        <div id="pages-list" class="flex items-center"></div>
+        <button onclick="addPage()" class="h-[84px] px-3 rounded-lg border-2 border-dashed border-studio-700 hover:border-sky-500 hover:text-sky-400 text-slate-400 flex flex-col items-center justify-center gap-1 shrink-0 transition text-[11px] font-semibold mb-4">
           <span class="text-lg leading-none">+</span>
           <span>Página</span>
         </button>
-        <button onclick="addSpread()" class="h-16 px-3 rounded-lg border-2 border-dashed border-studio-700 hover:border-indigo-400 hover:text-indigo-300 text-slate-400 flex flex-col items-center justify-center gap-1 shrink-0 transition text-[11px] font-semibold" title="Añadir un pliego completo (2 páginas)">
+        <button onclick="addSpread()" class="h-[84px] px-3 rounded-lg border-2 border-dashed border-studio-700 hover:border-indigo-400 hover:text-indigo-300 text-slate-400 flex flex-col items-center justify-center gap-1 shrink-0 transition text-[11px] font-semibold mb-4" title="Añadir un pliego completo (2 páginas)">
           <span class="text-lg leading-none">+2</span>
           <span>Pliego</span>
         </button>
@@ -801,6 +970,7 @@
               <option value="places_days">Por Lugares y Días (Capítulos por destino, subsecciones por día)</option>
               <option value="date_trip">Por Escapadas (Continuidad temporal > 3 días)</option>
               <option value="date_month">Anuario Cronológico (Por Mes y Año)</option>
+              <option value="month_places">Por Mes y Lugares (Capítulos por mes, subsecciones por lugar)</option>
               <option value="location">Por Lugar / Ubicación GPS (Radio 40 km)</option>
               <option value="folder">Por Subcarpetas de la carpeta cargada</option>
             </select>
@@ -882,6 +1052,10 @@
               <input id="auto-opt-intro" type="checkbox" checked onchange="updateAutoBookPreview()" class="accent-sky-500 w-4 h-4" />
               <span class="text-slate-200">Portadilla, prólogo e índice con páginas</span>
             </label>
+			<label class="flex items-center gap-2 p-2.5 rounded-xl bg-studio-850 border border-studio-800 cursor-pointer">
+              <input id="auto-opt-toc-sections" type="checkbox" checked class="accent-sky-500 w-4 h-4" />
+              <span class="text-slate-200">Incluir subsecciones de lugares en el índice</span>
+            </label>
             <label class="flex items-center gap-2 p-2.5 rounded-xl bg-studio-850 border border-studio-800 cursor-pointer">
               <input id="auto-opt-exif" type="checkbox" checked class="accent-sky-500 w-4 h-4" />
               <span class="text-slate-200">Añadir fechas y GPS (metadatos EXIF)</span>
@@ -894,7 +1068,7 @@
               <input id="auto-opt-minpages" type="checkbox" checked onchange="updateAutoBookPreview()" class="accent-sky-500 w-4 h-4" />
               <span class="text-slate-200">Completar mínimo KDP (75 págs dura / 24 blanda)</span>
             </label>
-            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-studio-850 border border-studio-800 cursor-pointer sm:col-span-2">
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-studio-850 border border-studio-800 cursor-pointer">
               <input id="auto-opt-geocode" type="checkbox" checked class="accent-sky-500 w-4 h-4" />
               <span class="text-slate-200">Detectar nombres reales de ciudades con GPS (si hay conexión; si no usa carpetas/fechas)</span>
             </label>
@@ -932,6 +1106,69 @@
             <span>✨</span> Generar Libro Ahora
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+  
+  <!-- ==================== MODAL ORGANIZADOR DE PÁGINAS (VISTA CUADRÍCULA) ==================== -->
+  <div id="page-grid-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50 p-3 sm:p-5">
+    <div class="bg-studio-900 border border-studio-700 rounded-2xl max-w-7xl w-full h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- Cabecera -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-studio-800 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+              <span>Organizador de Páginas</span>
+              <span id="grid-total-badge" class="text-[11px] font-mono bg-studio-800 text-sky-300 border border-studio-700 px-2 py-0.5 rounded-full">0 págs</span>
+            </h3>
+            <p class="text-[11px] text-slate-400">Clic: seleccionar · Mayús+clic: rango · Arrastra para mover 1 página o el bloque seleccionado · Doble clic: editar</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- Tamaño de miniaturas -->
+          <div class="flex items-center bg-studio-950 p-0.5 rounded-lg border border-studio-800 text-[10px]">
+            <button id="grid-size-sm" type="button" onclick="setPageGridSize('sm')" class="px-2 py-1 rounded font-semibold text-slate-400 hover:text-white transition" title="Miniaturas compactas">S</button>
+            <button id="grid-size-md" type="button" onclick="setPageGridSize('md')" class="px-2 py-1 rounded font-semibold bg-studio-800 text-sky-300 transition" title="Miniaturas medianas">M</button>
+            <button id="grid-size-lg" type="button" onclick="setPageGridSize('lg')" class="px-2 py-1 rounded font-semibold text-slate-400 hover:text-white transition" title="Miniaturas grandes">L</button>
+          </div>
+
+          <!-- Deshacer / Rehacer -->
+          <div class="flex items-center bg-studio-800 rounded-lg border border-studio-700">
+            <button type="button" onclick="undo()" title="Deshacer (Ctrl+Z)" class="p-1.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-l-lg text-xs">↶</button>
+            <button type="button" onclick="redo()" title="Rehacer (Ctrl+Y)" class="p-1.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-r-lg border-l border-studio-700 text-xs">↷</button>
+          </div>
+
+          <button type="button" onclick="closePageGridModal()" class="text-slate-400 hover:text-white px-2 py-1 rounded-lg hover:bg-studio-800 text-sm font-bold">✕</button>
+        </div>
+      </div>
+
+      <!-- Barra de acciones en lote -->
+      <div class="px-5 py-2.5 bg-studio-950/70 border-b border-studio-800 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span id="grid-selected-badge" class="font-bold text-amber-300 mr-1">0 seleccionadas</span>
+          <button type="button" onclick="selectAllGridPages()" class="px-2 py-1 rounded-md bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 text-[11px] transition">Todas</button>
+          <button type="button" onclick="clearGridSelection()" class="px-2 py-1 rounded-md bg-studio-800 hover:bg-studio-700 text-slate-400 hover:text-white border border-studio-700 text-[11px] transition">Ninguna</button>
+          <div class="w-px h-4 bg-studio-700 mx-1"></div>
+          <button id="btn-grid-duplicate" type="button" onclick="duplicateSelectedGridPages()" disabled
+            class="px-2.5 py-1 rounded-md bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-500/40 disabled:opacity-35 disabled:cursor-not-allowed text-[11px] font-semibold transition">
+            ❐ Duplicar
+          </button>
+          <button id="btn-grid-delete" type="button" onclick="deleteSelectedGridPages()" disabled
+            class="px-2.5 py-1 rounded-md bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 disabled:opacity-35 disabled:cursor-not-allowed text-[11px] font-semibold transition">
+            🗑 Eliminar
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="addPagesFromGrid(1)" class="px-2.5 py-1 rounded-md bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 text-[11px] font-semibold transition">+ Página</button>
+          <button type="button" onclick="addPagesFromGrid(2)" class="px-2.5 py-1 rounded-md bg-studio-800 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/40 text-[11px] font-semibold transition">+ Pliego (2 págs)</button>
+        </div>
+      </div>
+
+      <!-- Cuadrícula scrollable -->
+      <div id="page-grid-scroll" class="flex-1 overflow-y-auto p-5 bg-studio-950/40">
+        <div id="page-grid-container" class="flex flex-wrap gap-x-5 gap-y-6 content-start"></div>
       </div>
     </div>
   </div>
@@ -998,6 +1235,7 @@
       viewMode: 'single', // 'single' | 'spread'
       showMargins: true,
       includeSubtitlesInToc: false,
+	  includeSectionsInToc: false,
       zoom: 0.8,
       kdp: {
         binding: 'hardcover',
@@ -1063,6 +1301,14 @@
       if (el.photoId) {
         const p = photoMapCache.get(el.photoId) || state.photos.find(ph => ph.id === el.photoId);
         if (p) return p.objectUrl || p.dataUrl || '';
+      }
+      return el.src || '';
+    }
+	
+	function getElementPhotoThumbSrc(el) {
+      if (el.photoId) {
+        const p = photoMapCache.get(el.photoId) || state.photos.find(ph => ph.id === el.photoId);
+        if (p) return p.thumbUrl || p.objectUrl || p.dataUrl || '';
       }
       return el.src || '';
     }
@@ -1580,11 +1826,71 @@
       syncIndexWithHeadings();
       refreshAll();
     }
+	
+	let draggedPageIndex = null;
+    let pageBarScrollTimer = null;
+
+    function clearPageDragIndicators() {
+      document.querySelectorAll('.page-thumb-card').forEach(el => {
+        el.classList.remove('dragging-page', 'drop-before', 'drop-after');
+      });
+      clearInterval(pageBarScrollTimer);
+      pageBarScrollTimer = null;
+    }
+
+    function updatePageBarAutoScroll(clientX) {
+      const bar = document.getElementById('pages-bar');
+      if (!bar) return;
+      const rect = bar.getBoundingClientRect();
+      const edgeZone = 64;
+      let speed = 0;
+
+      if (clientX < rect.left + edgeZone) {
+        speed = -Math.ceil(((rect.left + edgeZone - clientX) / edgeZone) * 14);
+      } else if (clientX > rect.right - edgeZone) {
+        speed = Math.ceil(((clientX - (rect.right - edgeZone)) / edgeZone) * 14);
+      }
+
+      clearInterval(pageBarScrollTimer);
+      pageBarScrollTimer = null;
+      if (speed !== 0) {
+        pageBarScrollTimer = setInterval(() => {
+          bar.scrollLeft += speed;
+        }, 16);
+      }
+    }
+
+    function reorderPageTo(fromIdx, toIdx) {
+      if (
+        fromIdx === null || toIdx === null ||
+        fromIdx === toIdx ||
+        fromIdx < 0 || fromIdx >= state.pages.length ||
+        toIdx < 0 || toIdx >= state.pages.length
+      ) return;
+
+      pushHistory();
+      const activePageObj = state.pages[state.currentPageIndex];
+      const [movedPage] = state.pages.splice(fromIdx, 1);
+      state.pages.splice(toIdx, 0, movedPage);
+
+      // Mantener seleccionada la página que estaba activa (o seguir la página movida si era la activa)
+      if (fromIdx === state.currentPageIndex) {
+        state.currentPageIndex = toIdx;
+      } else {
+        const newActiveIdx = state.pages.indexOf(activePageObj);
+        state.currentPageIndex = newActiveIdx !== -1 ? newActiveIdx : toIdx;
+      }
+
+      syncIndexWithHeadings();
+      refreshAll();
+      showToast(`Página movida a la posición ${toIdx + 1} · Índice actualizado`);
+    }
 
     function selectPage(idx) {
       state.currentPageIndex = idx;
       state.selectedId = null;
       refreshAll();
+	  scrollActiveThumbIntoView();
     }
 
     /* =========================================================================
@@ -1741,7 +2047,7 @@
       throw new Error('No se pudo inicializar el decodificador HEIC en este navegador.');
     }
 
-    async function handlePhotoFiles(fileList) {
+    async function handlePhotoFiles(fileList, source = 'auto') {
       const files = Array.from(fileList).filter(f => f.type.startsWith('image/') || isHeicFile(f));
       if (files.length === 0) return;
       const fromFolder = files.some(f => f.webkitRelativePath && f.webkitRelativePath.includes('/'));
@@ -1765,10 +2071,22 @@
           const processed = await processPhotoBlobForLibrary(rawBlob);
           const folder = extractSubfolderName(file.webkitRelativePath || '');
 
+          const relPath = file.webkitRelativePath || file.name;
+          const detectedSource = source === 'auto'
+            ? (relPath.includes('/') ? 'folder' : 'loose')
+            : source;
+          if (detectedSource === 'folder' && relPath.includes('/')) {
+            activeFolderName = relPath.split('/')[0];
+          }
+
           state.photos.push({
             id: uid(),
             name: file.name,
             folder,
+            relPath,
+            fileSize: file.size || 0,
+            fileLastModified: file.lastModified || 0,
+            source: detectedSource,
             blob: processed.blob,
             thumbBlob: processed.thumbBlob,
             objectUrl: processed.objectUrl,
@@ -1787,6 +2105,7 @@
         }
       }
       renderPhotoGallery();
+	  updateLinkedFolderUI();
       switchLeftTab('photos');
       if (failedHeic > 0 && loadedCount === 0) {
         showToast(`No se pudieron decodificar ${failedHeic} archivo(s) HEIC (${lastHeicError})`);
@@ -1796,6 +2115,387 @@
         showToast(fromFolder
           ? `${loadedCount} fotos cargadas · Pulsa "Crear libro automáticamente" para maquetar`
           : `${loadedCount} foto(s) añadidas a la biblioteca`);
+      }
+    }
+	
+	let activeDirectoryHandle = null;
+    let activeFolderName = '';
+    let isSyncingFolder = false;
+
+    function revokeSinglePhotoUrls(p) {
+      if (!p) return;
+      if (p.objectUrl && p.objectUrl.startsWith('blob:')) URL.revokeObjectURL(p.objectUrl);
+      if (p.thumbUrl && p.thumbUrl.startsWith('blob:')) URL.revokeObjectURL(p.thumbUrl);
+    }
+
+    function updateLinkedFolderUI() {
+      const box = document.getElementById('linked-folder-status');
+      const nameEl = document.getElementById('linked-folder-name');
+      const badgeEl = document.getElementById('linked-folder-badge');
+      if (!box || !nameEl || !badgeEl) return;
+
+      if (activeDirectoryHandle || activeFolderName) {
+        box.classList.remove('hidden');
+        nameEl.textContent = activeDirectoryHandle ? activeDirectoryHandle.name : activeFolderName;
+        badgeEl.textContent = activeDirectoryHandle ? 'Refresco 1 clic' : 'Reseleccionar';
+        badgeEl.className = activeDirectoryHandle
+          ? 'text-[9px] text-emerald-400 shrink-0'
+          : 'text-[9px] text-amber-400 shrink-0';
+      } else {
+        box.classList.add('hidden');
+      }
+    }
+
+    async function readDirectoryHandleRecursive(rootHandle) {
+      const entries = [];
+      const rootName = rootHandle.name || 'Carpeta';
+
+      async function walk(dirHandle, subPrefix) {
+        for await (const [entryName, handle] of dirHandle.entries()) {
+          if (handle.kind === 'directory') {
+            await walk(handle, subPrefix ? `${subPrefix}/${entryName}` : entryName);
+          } else if (handle.kind === 'file') {
+            const file = await handle.getFile();
+            if (file.type.startsWith('image/') || isHeicFile(file)) {
+              const relPath = subPrefix
+                ? `${rootName}/${subPrefix}/${entryName}`
+                : `${rootName}/${entryName}`;
+              entries.push({ file, relPath });
+            }
+          }
+        }
+      }
+
+      await walk(rootHandle, '');
+      return entries;
+    }
+
+    async function openPhotoFolder() {
+      if (typeof window.showDirectoryPicker === 'function') {
+        try {
+          const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+          activeDirectoryHandle = dirHandle;
+          activeFolderName = dirHandle.name;
+          updateLinkedFolderUI();
+
+          showToast(`Leyendo carpeta "${dirHandle.name}"...`);
+          const entries = await readDirectoryHandleRecursive(dirHandle);
+          await syncFolderEntries(entries);
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          console.warn('Fallback a input webkitdirectory:', err);
+        }
+      }
+      document.getElementById('folder-input').click();
+    }
+
+    async function refreshPhotoFolder() {
+      if (isSyncingFolder) return;
+
+      // Caso 1: tenemos acceso directo a la carpeta (Chrome / Edge en HTTPS o localhost)
+      if (activeDirectoryHandle) {
+        try {
+          let perm = 'granted';
+          if (typeof activeDirectoryHandle.queryPermission === 'function') {
+            perm = await activeDirectoryHandle.queryPermission({ mode: 'read' });
+            if (perm !== 'granted' && typeof activeDirectoryHandle.requestPermission === 'function') {
+              perm = await activeDirectoryHandle.requestPermission({ mode: 'read' });
+            }
+          }
+          if (perm === 'granted') {
+            showToast(`Refrescando "${activeDirectoryHandle.name}"...`);
+            const entries = await readDirectoryHandleRecursive(activeDirectoryHandle);
+            await syncFolderEntries(entries);
+            return;
+          }
+        } catch (err) {
+          console.warn('No se pudo re-leer el handle guardado:', err);
+        }
+      }
+
+      // Caso 2: sin handle directo -> pedir carpeta para sincronizar (y vincularla si el navegador lo permite)
+      if (typeof window.showDirectoryPicker === 'function') {
+        try {
+          const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+          activeDirectoryHandle = dirHandle;
+          activeFolderName = dirHandle.name;
+          updateLinkedFolderUI();
+
+          showToast(`Sincronizando "${dirHandle.name}"...`);
+          const entries = await readDirectoryHandleRecursive(dirHandle);
+          await syncFolderEntries(entries);
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      document.getElementById('refresh-folder-input').click();
+    }
+
+    async function syncFromFileList(fileList) {
+      const files = Array.from(fileList).filter(f => f.type.startsWith('image/') || isHeicFile(f));
+      if (files.length === 0) return;
+      const firstRel = files[0].webkitRelativePath || '';
+      if (firstRel.includes('/')) {
+        activeFolderName = firstRel.split('/')[0];
+        updateLinkedFolderUI();
+      }
+      const entries = files.map(file => ({
+        file,
+        relPath: file.webkitRelativePath || file.name
+      }));
+      await syncFolderEntries(entries);
+    }
+
+    function propagatePhotoUpdateToElements(photo, onBeforeTextMutate = null) {
+      let updatedCaptions = 0;
+
+      const updateList = (elements) => {
+        for (const el of elements) {
+          if (el.type === 'image' && el.photoId === photo.id) {
+            el.exif = { ...photo.exif };
+            el.natW = photo.width;
+            el.natH = photo.height;
+          } else if (el.type === 'text' && el.exifPhotoId === photo.id && el.exifAutoSync !== false) {
+            const nextText = buildLinkedExifText(photo, el.exifField, el.exifFallback || '');
+            if (nextText && el.text !== nextText) {
+              if (typeof onBeforeTextMutate === 'function') onBeforeTextMutate();
+              el.text = nextText;
+              updatedCaptions++;
+            }
+          }
+        }
+      };
+
+      state.pages.forEach(p => updateList(p.elements));
+      updateList(state.cover.elements);
+      return updatedCaptions;
+    }
+
+    function syncAllExifCaptions() {
+      let updated = 0;
+      let pushed = false;
+      const armHistory = () => {
+        if (!pushed) {
+          pushHistory();
+          pushed = true;
+        }
+      };
+
+      for (const p of state.photos) {
+        updated += propagatePhotoUpdateToElements(p, armHistory);
+      }
+
+      if (updated > 0) {
+        syncIndexWithHeadings();
+        refreshAll();
+        showToast(`${updated} pie${updated === 1 ? '' : 's'} de foto actualizado${updated === 1 ? '' : 's'} desde EXIF`);
+      } else {
+        showToast('Todos los pies vinculados ya coinciden con el EXIF actual');
+      }
+    }
+
+    async function syncFolderEntries(entries) {
+      if (isSyncingFolder) return;
+      isSyncingFolder = true;
+      const btn = document.getElementById('btn-refresh-folder');
+      const icon = document.getElementById('refresh-folder-icon');
+      if (btn) btn.disabled = true;
+      if (icon) icon.classList.add('animate-spin');
+
+      let added = 0;
+      let exifUpdated = 0;
+	  let captionsUpdated = 0;
+      let historyArmedForCaptions = false;
+      let fileUpdated = 0;
+      let removed = 0;
+      let failedHeic = 0;
+
+      try {
+        // Índices de fotos existentes (por ruta relativa y respaldo por carpeta + nombre)
+        const byRelPath = new Map();
+        const byFolderName = new Map();
+        for (const p of state.photos) {
+          if (p.relPath) byRelPath.set(p.relPath, p);
+          const fallbackKey = `${(p.folder || '').toLowerCase()}::${(p.name || '').toLowerCase()}`;
+          if (!byFolderName.has(fallbackKey)) byFolderName.set(fallbackKey, p);
+        }
+
+        const matchedIds = new Set();
+        const total = entries.length;
+
+        for (let i = 0; i < total; i++) {
+          const { file, relPath } = entries[i];
+          const isHeic = isHeicFile(file);
+          const folder = extractSubfolderName(relPath);
+          const fallbackKey = `${folder.toLowerCase()}::${file.name.toLowerCase()}`;
+
+          const existing = byRelPath.get(relPath) || byFolderName.get(fallbackKey);
+
+          try {
+            if (i % 10 === 0 || isHeic) {
+              showToast(`Sincronizando ${i + 1}/${total}: ${file.name}`);
+              await new Promise(r => setTimeout(r, 0));
+            }
+
+            if (existing) {
+              matchedIds.add(existing.id);
+              existing.relPath = relPath;
+              existing.folder = folder;
+              existing.source = 'folder';
+
+              // 1. Comprobar si cambió el archivo físico en disco (tamaño o fecha de modificación)
+              const hasFileChange = Boolean(
+                existing.fileSize && (existing.fileSize !== file.size || existing.fileLastModified !== file.lastModified)
+              );
+
+              // 2. Releer EXIF de disco salvo que exista una edición manual en la app y el archivo no haya cambiado
+              let hasExifChange = false;
+              let freshExif = existing.exif;
+              if (!existing.exifManualOverride || hasFileChange) {
+                freshExif = await extractExifSafe(file);
+                hasExifChange = JSON.stringify(existing.exif || {}) !== JSON.stringify(freshExif || {});
+                if (hasFileChange) existing.exifManualOverride = false;
+              }
+
+              // 2.1. Comprobar si cambió el archivo físico (tamaño o mtime)
+              if (hasFileChange) {
+                const rawBlob = isHeic ? await convertHeicToBlob(file) : file;
+                const processed = await processPhotoBlobForLibrary(rawBlob);
+                revokeSinglePhotoUrls(existing);
+                existing.blob = processed.blob;
+                existing.thumbBlob = processed.thumbBlob;
+                existing.objectUrl = processed.objectUrl;
+                existing.thumbUrl = processed.thumbUrl;
+                existing.width = processed.width;
+                existing.height = processed.height;
+                fileUpdated++;
+              }
+
+              existing.fileSize = file.size || 0;
+              existing.fileLastModified = file.lastModified || 0;
+
+              if (hasExifChange) {
+                existing.exif = freshExif;
+                exifUpdated++;
+              }
+
+              if (hasExifChange || hasFileChange) {
+                captionsUpdated += propagatePhotoUpdateToElements(existing, () => {
+                  if (!historyArmedForCaptions) {
+                    pushHistory();
+                    historyArmedForCaptions = true;
+                  }
+                });
+              }
+            } else {
+              // Foto nueva en la carpeta
+              const exif = await extractExifSafe(file);
+              const rawBlob = isHeic ? await convertHeicToBlob(file) : file;
+              const processed = await processPhotoBlobForLibrary(rawBlob);
+
+              const newPhoto = {
+                id: uid(),
+                name: file.name,
+                folder,
+                relPath,
+                fileSize: file.size || 0,
+                fileLastModified: file.lastModified || 0,
+                source: 'folder',
+                blob: processed.blob,
+                thumbBlob: processed.thumbBlob,
+                objectUrl: processed.objectUrl,
+                thumbUrl: processed.thumbUrl,
+                width: processed.width,
+                height: processed.height,
+                exif
+              };
+              state.photos.push(newPhoto);
+              matchedIds.add(newPhoto.id);
+              added++;
+            }
+          } catch (err) {
+            if (isHeic) failedHeic++;
+            console.warn('Error sincronizando foto:', file.name, err);
+          }
+        }
+
+        // 3. Detectar fotos de la carpeta que ya no existen en disco (respetando fotos añadidas sueltas)
+        const missingPhotos = state.photos.filter(p => p.source !== 'loose' && !matchedIds.has(p.id));
+        if (missingPhotos.length > 0) {
+          const usageMap = getPhotoUsageMap();
+          const missingUsed = missingPhotos.filter(p => usageMap.has(p.id));
+          const missingUnused = missingPhotos.filter(p => !usageMap.has(p.id));
+
+          const idsToRemove = new Set(missingUnused.map(p => p.id));
+
+          if (missingUsed.length > 0) {
+            const removePlaced = confirm(
+              `Se han quitado de la carpeta ${missingUsed.length} foto(s) que ya están colocadas en el libro.\n\n` +
+              `Pulsa Aceptar para eliminarlas también de las páginas del libro, o Cancelar para conservarlas en el proyecto.`
+            );
+            if (removePlaced) {
+              pushHistory();
+              missingUsed.forEach(p => idsToRemove.add(p.id));
+              state.pages.forEach(page => {
+                page.elements = page.elements.filter(el => !(el.type === 'image' && idsToRemove.has(el.photoId)));
+              });
+              state.cover.elements = state.cover.elements.filter(el => !(el.type === 'image' && idsToRemove.has(el.photoId)));
+              state.selectedId = null;
+            }
+          }
+
+          if (idsToRemove.size > 0) {
+            state.photos = state.photos.filter(p => {
+              if (idsToRemove.has(p.id)) {
+                revokeSinglePhotoUrls(p);
+                removed++;
+                return false;
+              }
+              return true;
+            });
+            if (state.inspectedPhotoId && idsToRemove.has(state.inspectedPhotoId)) {
+              state.inspectedPhotoId = null;
+            }
+			const unlinkOrphans = (elements) => {
+              for (const el of elements) {
+                if (el.type === 'text' && idsToRemove.has(el.exifPhotoId)) {
+                  delete el.exifPhotoId;
+                  delete el.exifField;
+                  el.exifAutoSync = false;
+                }
+              }
+            };
+            state.pages.forEach(p => unlinkOrphans(p.elements));
+            unlinkOrphans(state.cover.elements);
+          }
+        }
+
+        renderPhotoGallery();
+        renderStage();
+        renderInspector();
+        switchLeftTab('photos');
+
+        const summary = [];
+        if (added) summary.push(`+${added} nueva${added === 1 ? '' : 's'}`);
+        if (exifUpdated) summary.push(`${exifUpdated} EXIF actualizado${exifUpdated === 1 ? '' : 's'}`);
+        if (fileUpdated) summary.push(`${fileUpdated} archivo${fileUpdated === 1 ? '' : 's'} recargado${fileUpdated === 1 ? '' : 's'}`);
+        if (removed) summary.push(`-${removed} eliminada${removed === 1 ? '' : 's'}`);
+        if (failedHeic) summary.push(`${failedHeic} HEIC omitidos`);
+		if (captionsUpdated) summary.push(`${captionsUpdated} pie${captionsUpdated === 1 ? '' : 's'} actualizado${captionsUpdated === 1 ? '' : 's'}`);
+
+        showToast(summary.length > 0
+          ? `Carpeta sincronizada: ${summary.join(' · ')}`
+          : 'Carpeta al día: sin cambios en fotos ni EXIF');
+      } catch (err) {
+        console.error('Error sincronizando carpeta:', err);
+        showToast('Error al sincronizar la carpeta de fotos');
+      } finally {
+        isSyncingFolder = false;
+        if (btn) btn.disabled = false;
+        if (icon) icon.classList.remove('animate-spin');
       }
     }
 
@@ -1888,6 +2588,257 @@
     function updateAutoBookBanner() {
       const badge = document.getElementById('autobook-photo-count');
       if (badge) badge.textContent = `${state.photos.length} foto${state.photos.length === 1 ? '' : 's'}`;
+    }
+	
+	let batchSelectMode = false;
+    let selectedPhotoIds = new Set();
+    let lastBatchAnchorId = null;
+
+    function togglePhotoBatchMode(forceVal = null) {
+      batchSelectMode = forceVal !== null ? Boolean(forceVal) : !batchSelectMode;
+      if (!batchSelectMode) {
+        selectedPhotoIds.clear();
+        lastBatchAnchorId = null;
+      }
+      syncBatchSelectionUI();
+    }
+
+    function handleBatchPhotoClick(photoId, event) {
+      const container = document.getElementById('photo-gallery');
+      const visibleIds = container
+        ? Array.from(container.querySelectorAll('.photo-card:not(.hidden)')).map(c => c.dataset.photoId)
+        : state.photos.map(p => p.id);
+
+      if (event && event.shiftKey && lastBatchAnchorId && visibleIds.includes(lastBatchAnchorId)) {
+        const fromIdx = visibleIds.indexOf(lastBatchAnchorId);
+        const toIdx = visibleIds.indexOf(photoId);
+        if (fromIdx !== -1 && toIdx !== -1) {
+          const [start, end] = fromIdx <= toIdx ? [fromIdx, toIdx] : [toIdx, fromIdx];
+          const shouldSelect = !selectedPhotoIds.has(photoId);
+          for (let i = start; i <= end; i++) {
+            if (shouldSelect) selectedPhotoIds.add(visibleIds[i]);
+            else selectedPhotoIds.delete(visibleIds[i]);
+          }
+          syncBatchSelectionUI();
+          return;
+        }
+      }
+
+      if (selectedPhotoIds.has(photoId)) selectedPhotoIds.delete(photoId);
+      else selectedPhotoIds.add(photoId);
+      lastBatchAnchorId = photoId;
+      syncBatchSelectionUI();
+    }
+
+    function selectAllVisiblePhotos() {
+      const container = document.getElementById('photo-gallery');
+      if (!container) return;
+      container.querySelectorAll('.photo-card:not(.hidden)').forEach(card => {
+        if (card.dataset.photoId) selectedPhotoIds.add(card.dataset.photoId);
+      });
+      syncBatchSelectionUI();
+    }
+
+    function clearBatchPhotoSelection() {
+      selectedPhotoIds.clear();
+      lastBatchAnchorId = null;
+      syncBatchSelectionUI();
+    }
+
+    function syncBatchSelectionUI() {
+      const wrapper = document.getElementById('photo-batch-wrapper');
+      const bar = document.getElementById('photo-batch-bar');
+      const toggleBtn = document.getElementById('btn-toggle-batch');
+      const toggleLabel = document.getElementById('btn-toggle-batch-label');
+      const countEl = document.getElementById('batch-selected-count');
+      const applyBtn = document.getElementById('btn-apply-batch-exif');
+      const container = document.getElementById('photo-gallery');
+
+      if (!wrapper) return;
+      const hasPhotos = state.photos.length > 0;
+      wrapper.classList.toggle('hidden', !hasPhotos);
+      if (!hasPhotos) {
+        batchSelectMode = false;
+        selectedPhotoIds.clear();
+        return;
+      }
+
+      // Depurar IDs que ya no existan en la biblioteca
+      const validIds = new Set(state.photos.map(p => p.id));
+      for (const id of Array.from(selectedPhotoIds)) {
+        if (!validIds.has(id)) selectedPhotoIds.delete(id);
+      }
+
+      const count = selectedPhotoIds.size;
+      if (bar) bar.classList.toggle('hidden', !batchSelectMode);
+      if (toggleBtn) {
+        toggleBtn.className = batchSelectMode
+          ? 'flex-1 py-1.5 px-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/50 rounded-lg text-[10px] font-semibold transition flex items-center justify-center gap-1.5'
+          : 'flex-1 py-1.5 px-2 bg-studio-850 hover:bg-studio-800 text-slate-300 hover:text-white border border-studio-700 rounded-lg text-[10px] font-semibold transition flex items-center justify-center gap-1.5';
+      }
+      if (toggleLabel) {
+        toggleLabel.textContent = batchSelectMode ? 'Salir de selección múltiple' : 'Selección múltiple (EXIF lote)';
+      }
+      if (countEl) {
+        countEl.textContent = `${count} seleccionada${count === 1 ? '' : 's'}`;
+      }
+      if (applyBtn) {
+        applyBtn.disabled = count === 0;
+        applyBtn.textContent = `Aplicar a ${count} foto${count === 1 ? '' : 's'}`;
+      }
+
+      if (container) {
+        container.querySelectorAll('.photo-card').forEach(card => {
+          const isSel = batchSelectMode && selectedPhotoIds.has(card.dataset.photoId);
+          card.classList.toggle('ring-2', isSel);
+          card.classList.toggle('ring-amber-400', isSel);
+
+          const chk = card.querySelector('.photo-batch-check');
+          if (chk) {
+            chk.classList.toggle('hidden', !batchSelectMode);
+            chk.classList.toggle('bg-amber-500', isSel);
+            chk.classList.toggle('border-amber-300', isSel);
+            chk.classList.toggle('text-slate-950', isSel);
+            chk.classList.toggle('bg-slate-900/80', !isSel);
+            chk.classList.toggle('border-slate-400', !isSel);
+            chk.classList.toggle('text-transparent', !isSel);
+          }
+
+          const img = card.querySelector('img');
+          if (img) {
+            img.draggable = !batchSelectMode;
+            img.title = batchSelectMode
+              ? 'Clic para seleccionar · Mayús+clic para rango'
+              : 'Clic para añadir al lienzo';
+          }
+        });
+      }
+    }
+
+    async function geocodeBatchPlaceInput() {
+      const placeEl = document.getElementById('batch-exif-place');
+      const coordsEl = document.getElementById('batch-exif-coords');
+      const btn = document.getElementById('btn-batch-geocode');
+      const query = (placeEl?.value || coordsEl?.value || '').trim();
+      if (!query) return showToast('Escribe un lugar o ciudad para buscar sus coordenadas');
+
+      if (btn) { btn.disabled = true; btn.textContent = '…'; }
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 4500);
+        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=es&q=${encodeURIComponent(query)}`;
+        const resp = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!resp.ok) throw new Error('Error de red');
+        const results = await resp.json();
+        if (!Array.isArray(results) || results.length === 0) {
+          return showToast(`No se encontraron coordenadas para "${query}"`);
+        }
+        const lat = parseFloat(results[0].lat);
+        const lon = parseFloat(results[0].lon);
+        if (coordsEl) coordsEl.value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+        if (placeEl && !placeEl.value.trim()) placeEl.value = results[0].name || query;
+        const locChk = document.getElementById('batch-apply-location');
+        if (locChk) locChk.checked = true;
+        showToast(`Coordenadas listas (${lat.toFixed(4)}, ${lon.toFixed(4)})`);
+      } catch (err) {
+        showToast('No se pudo consultar el lugar (comprueba la conexión)');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔍'; }
+      }
+    }
+
+    function applyBatchExifEdit() {
+      if (selectedPhotoIds.size === 0) return showToast('Selecciona al menos una foto primero');
+
+      const applyLoc = Boolean(document.getElementById('batch-apply-location')?.checked);
+      const applyDate = Boolean(document.getElementById('batch-apply-date')?.checked);
+      if (!applyLoc && !applyDate) {
+        return showToast('Marca al menos una opción: ubicación o fecha');
+      }
+
+      const placeVal = (document.getElementById('batch-exif-place')?.value || '').trim();
+      const coordsVal = (document.getElementById('batch-exif-coords')?.value || '').trim();
+      const dateVal = (document.getElementById('batch-exif-date')?.value || '').trim();
+      const keepTime = Boolean(document.getElementById('batch-keep-time')?.checked);
+
+      let parsedCoords = null;
+      if (applyLoc && coordsVal) {
+        parsedCoords = parseLatLonInput(coordsVal);
+        if (!parsedCoords) return showToast('Coordenadas no válidas. Ejemplo: 35.0116, 135.7681');
+      }
+
+      let baseDt = null;
+      if (applyDate && dateVal) {
+        baseDt = new Date(dateVal);
+        if (isNaN(baseDt.getTime())) return showToast('Fecha no válida');
+      }
+
+      let updatedPhotos = 0;
+      let updatedCaptions = 0;
+      let historyArmed = false;
+      const armHistory = () => {
+        if (!historyArmed) {
+          pushHistory();
+          historyArmed = true;
+        }
+      };
+
+      for (const pid of selectedPhotoIds) {
+        const photo = photoMapCache.get(pid) || state.photos.find(p => p.id === pid);
+        if (!photo) continue;
+
+        const nextExif = { ...(photo.exif || {}) };
+
+        if (applyLoc) {
+          nextExif.lat = parsedCoords ? parsedCoords.lat : null;
+          nextExif.lon = parsedCoords ? parsedCoords.lon : null;
+          nextExif.place = placeVal;
+          if (placeVal) {
+            nextExif.gps = placeVal;
+          } else if (parsedCoords) {
+            nextExif.gps = formatCoordsDecimal(parsedCoords.lat, parsedCoords.lon);
+          } else {
+            nextExif.gps = '';
+          }
+        }
+
+        if (applyDate) {
+          if (baseDt) {
+            const dt = new Date(baseDt.getTime());
+            if (keepTime && photo.exif?.hasExifDate && photo.exif?.timestamp) {
+              const orig = new Date(photo.exif.timestamp);
+              if (!isNaN(orig.getTime())) {
+                dt.setHours(orig.getHours(), orig.getMinutes(), orig.getSeconds(), orig.getMilliseconds());
+              }
+            }
+            const fecha = dt.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+            const hora = dt.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+            nextExif.date = `${fecha} · ${hora}`;
+            nextExif.shortDate = dt.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+            nextExif.timestamp = dt.getTime();
+            nextExif.hasExifDate = true;
+          } else {
+            nextExif.date = '';
+            nextExif.shortDate = '';
+            nextExif.hasExifDate = false;
+            nextExif.timestamp = photo.fileLastModified || Date.now();
+          }
+        }
+
+        photo.exif = nextExif;
+        photo.exifManualOverride = true;
+        updatedPhotos++;
+        updatedCaptions += propagatePhotoUpdateToElements(photo, armHistory);
+      }
+
+      renderPhotoGallery();
+      renderStage();
+      renderInspector();
+
+      showToast(updatedCaptions > 0
+        ? `Lote aplicado a ${updatedPhotos} foto${updatedPhotos === 1 ? '' : 's'} · ${updatedCaptions} pie${updatedCaptions === 1 ? '' : 's'} actualizado${updatedCaptions === 1 ? '' : 's'}`
+        : `EXIF actualizado en ${updatedPhotos} foto${updatedPhotos === 1 ? '' : 's'}`);
     }
 
     let photoGalleryFilter = 'all'; // 'all' | 'unused' | 'used'
@@ -2028,6 +2979,7 @@
       } else if (emptyMsg) {
         emptyMsg.classList.add('hidden');
       }
+	  syncBatchSelectionUI();
     }
 
     function renderPhotoGallery() {
@@ -2055,235 +3007,22 @@
         img.decoding = 'async';
         img.draggable = true;
         img.title = 'Clic para añadir al lienzo';
-        img.onclick = () => addPhotoToCanvas(p.id);
-        img.ondragstart = (e) => e.dataTransfer.setData('photoId', p.id);
-        card.appendChild(img);
-
-        // Insignia de uso en el libro (esquina superior izquierda)
-        const usageBadge = document.createElement('button');
-        usageBadge.className = 'photo-usage-badge hidden absolute top-1 left-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow cursor-pointer transition';
-        usageBadge.onclick = (e) => {
-          e.stopPropagation();
-          jumpToPhotoUsage(p.id);
+        img.onclick = (e) => {
+          if (batchSelectMode) handleBatchPhotoClick(p.id, e);
+          else addPhotoToCanvas(p.id);
         };
-        card.appendChild(usageBadge);
-
-        if (p.exif?.gps || p.exif?.date) {
-          const badges = document.createElement('div');
-          badges.className = 'absolute top-1 right-1 flex gap-1 pointer-events-none';
-          if (p.exif.gps) {
-            const b = document.createElement('span');
-            b.className = 'bg-emerald-600/90 text-white text-[9px] px-1 rounded';
-            b.title = 'Tiene GPS';
-            b.textContent = 'GPS';
-            badges.appendChild(b);
-          }
-          if (p.exif.date) {
-            const b = document.createElement('span');
-            b.className = 'bg-sky-600/90 text-white text-[9px] px-1 rounded';
-            b.title = 'Tiene Fecha';
-            b.textContent = '📅';
-            badges.appendChild(b);
-          }
-          card.appendChild(badges);
-        }
-
-        if (p.folder) {
-          const folderTag = document.createElement('div');
-          folderTag.className = 'absolute bottom-7 left-1 bg-black/70 text-[9px] text-slate-200 px-1.5 py-0.5 rounded max-w-[90%] truncate pointer-events-none';
-          folderTag.textContent = p.folder;
-          card.appendChild(folderTag);
-        }
-
-        const footer = document.createElement('div');
-        footer.className = 'p-1.5 flex items-center justify-between gap-1 bg-studio-900/90';
-
-        const nameSpan = document.createElement('span');
-        nameSpan.className = 'text-[10px] text-slate-300 truncate';
-        nameSpan.textContent = p.name;
-
-        const exifBtn = document.createElement('button');
-        exifBtn.className = 'text-[9px] bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white px-1.5 py-0.5 rounded shrink-0 transition';
-        exifBtn.title = 'Ver metadatos EXIF';
-        exifBtn.textContent = 'EXIF';
-        exifBtn.onclick = () => inspectPhoto(p.id);
-
-        footer.appendChild(nameSpan);
-        footer.appendChild(exifBtn);
-        card.appendChild(footer);
-        frag.appendChild(card);
-      }
-
-      container.appendChild(frag);
-      syncPhotoGalleryUsage();
-    }let photoGalleryFilter = 'all'; // 'all' | 'unused' | 'used'
-
-    function setPhotoGalleryFilter(mode) {
-      photoGalleryFilter = mode;
-      syncPhotoGalleryUsage();
-    }
-
-    function getPhotoUsageMap() {
-      const map = new Map();
-      const register = (photoId, location, mode, pageIndex, elId) => {
-        if (!photoId) return;
-        let entry = map.get(photoId);
-        if (!entry) {
-          entry = { count: 0, locations: [], firstTarget: { mode, pageIndex, elId } };
-          map.set(photoId, entry);
-        }
-        entry.count++;
-        if (!entry.locations.includes(location)) entry.locations.push(location);
-      };
-
-      state.pages.forEach((p, idx) => {
-        for (const el of p.elements) {
-          if (el.type === 'image' && el.photoId) {
-            register(el.photoId, `Pág. ${idx + 1}`, 'interior', idx, el.id);
-          }
-        }
-      });
-
-      for (const el of state.cover.elements) {
-        if (el.type === 'image' && el.photoId) {
-          register(el.photoId, 'Portada', 'cover', null, el.id);
-        }
-      }
-
-      return map;
-    }
-
-    function jumpToPhotoUsage(photoId) {
-      const usage = getPhotoUsageMap().get(photoId);
-      if (!usage || !usage.firstTarget) return;
-      const { mode, pageIndex, elId } = usage.firstTarget;
-      croppingId = null;
-
-      if (mode === 'cover') {
-        setMode('cover');
-      } else {
-        if (state.mode !== 'interior') setMode('interior');
-        if (typeof pageIndex === 'number' && pageIndex < state.pages.length) {
-          selectPage(pageIndex);
-        }
-      }
-
-      if (elId) {
-        state.selectedId = elId;
-        renderStage();
-        renderInspector();
-      }
-    }
-
-    function syncPhotoGalleryUsage() {
-      const bar = document.getElementById('photo-filter-bar');
-      const container = document.getElementById('photo-gallery');
-      if (!bar || !container) return;
-
-      const total = state.photos.length;
-      if (total === 0) {
-        bar.classList.add('hidden');
-        bar.classList.remove('grid');
-        return;
-      }
-
-      bar.classList.remove('hidden');
-      bar.classList.add('grid');
-
-      const usageMap = getPhotoUsageMap();
-      let usedCount = 0;
-      for (const p of state.photos) {
-        if (usageMap.has(p.id)) usedCount++;
-      }
-      const unusedCount = total - usedCount;
-
-      const btns = [
-        { id: 'filter-photos-all', mode: 'all', label: `Todas (${total})` },
-        { id: 'filter-photos-unused', mode: 'unused', label: `Pend. (${unusedCount})` },
-        { id: 'filter-photos-used', mode: 'used', label: `Usadas (${usedCount})` }
-      ];
-      for (const b of btns) {
-        const el = document.getElementById(b.id);
-        if (!el) continue;
-        el.textContent = b.label;
-        el.className = photoGalleryFilter === b.mode
-          ? 'py-1 px-1 rounded-md font-semibold transition bg-sky-600 text-white'
-          : 'py-1 px-1 rounded-md font-semibold transition text-slate-400 hover:text-white';
-      }
-
-      let visibleCards = 0;
-      const cards = container.querySelectorAll('.photo-card');
-      cards.forEach(card => {
-        const pid = card.dataset.photoId;
-        const usage = usageMap.get(pid);
-        const isUsed = Boolean(usage);
-
-        const badge = card.querySelector('.photo-usage-badge');
-        if (badge) {
-          if (isUsed) {
-            badge.textContent = `✓ ${usage.count}`;
-            badge.title = `Usada ${usage.count} ${usage.count === 1 ? 'vez' : 'veces'} (${usage.locations.join(', ')}) · Clic para ir`;
-            badge.classList.remove('hidden');
-          } else {
-            badge.classList.add('hidden');
-          }
-        }
-
-        card.classList.toggle('border-emerald-500/60', isUsed);
-        card.classList.toggle('border-studio-700', !isUsed);
-
-        const show = photoGalleryFilter === 'all'
-          || (photoGalleryFilter === 'unused' && !isUsed)
-          || (photoGalleryFilter === 'used' && isUsed);
-        card.classList.toggle('hidden', !show);
-        if (show) visibleCards++;
-      });
-
-      let emptyMsg = document.getElementById('photo-gallery-empty-filter');
-      if (visibleCards === 0 && cards.length > 0) {
-        if (!emptyMsg) {
-          emptyMsg = document.createElement('div');
-          emptyMsg.id = 'photo-gallery-empty-filter';
-          emptyMsg.className = 'col-span-2 text-center py-6 px-2 text-xs text-slate-400 border border-dashed border-studio-700 rounded-lg';
-          container.appendChild(emptyMsg);
-        }
-        emptyMsg.textContent = photoGalleryFilter === 'unused'
-          ? 'Todas las fotos de la biblioteca ya están colocadas en el libro.'
-          : 'Todavía no hay ninguna foto colocada en el libro.';
-        emptyMsg.classList.remove('hidden');
-      } else if (emptyMsg) {
-        emptyMsg.classList.add('hidden');
-      }
-    }
-
-    function renderPhotoGallery() {
-      rebuildPhotoIndex();
-      updateAutoBookBanner();
-      const container = document.getElementById('photo-gallery');
-      container.innerHTML = '';
-
-      if (state.photos.length === 0) {
-        container.innerHTML = `<div class="col-span-2 text-center py-8 text-xs text-slate-500 border border-dashed border-studio-700 rounded-lg">No hay fotos cargadas aún.</div>`;
-        syncPhotoGalleryUsage();
-        return;
-      }
-
-      const frag = document.createDocumentFragment();
-      for (const p of state.photos) {
-        const card = document.createElement('div');
-        card.className = 'photo-card group relative bg-studio-850 rounded-lg overflow-hidden border border-studio-700 hover:border-sky-500 transition';
-        card.dataset.photoId = p.id;
-
-        const img = document.createElement('img');
-        img.src = p.thumbUrl || p.objectUrl || p.dataUrl || '';
-        img.className = 'w-full h-24 object-cover cursor-pointer';
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        img.draggable = true;
-        img.title = 'Clic para añadir al lienzo';
-        img.onclick = () => addPhotoToCanvas(p.id);
         img.ondragstart = (e) => e.dataTransfer.setData('photoId', p.id);
         card.appendChild(img);
+		
+		const batchChk = document.createElement('button');
+        batchChk.type = 'button';
+        batchChk.className = 'photo-batch-check hidden absolute bottom-7 right-1 w-5 h-5 rounded-md border-2 text-[11px] font-extrabold flex items-center justify-center shadow transition cursor-pointer';
+        batchChk.textContent = '✓';
+        batchChk.onclick = (e) => {
+          e.stopPropagation();
+          handleBatchPhotoClick(p.id, e);
+        };
+        card.appendChild(batchChk);
 
         // Insignia de uso en el libro (esquina superior izquierda)
         const usageBadge = document.createElement('button');
@@ -2403,6 +3142,35 @@
       state.inspectedPhotoId = null;
       refreshAll();
     }
+	
+	function attachExifLink(textEl, photoId, exifField, fallbackText = '') {
+      if (!textEl || !photoId || !exifField) return textEl;
+      textEl.exifPhotoId = photoId;
+      textEl.exifField = exifField;
+      textEl.exifFallback = fallbackText;
+      textEl.exifAutoSync = true;
+      return textEl;
+    }
+
+    function buildLinkedExifText(photo, exifField, fallbackText = '') {
+      const exif = photo?.exif || {};
+      if (exifField === 'date') return exif.date || fallbackText;
+      if (exifField === 'gps') return exif.gps || fallbackText;
+      if (exifField === 'camera') return exif.camera || fallbackText;
+      if (exifField === 'settings') return exif.settings || fallbackText;
+      if (exifField === 'full') {
+        const block = [exif.date, exif.gps, exif.camera, exif.settings].filter(Boolean).join('\n');
+        return block || fallbackText;
+      }
+      if (exifField === 'autoCaption') {
+        return formatPhotoCaption(photo) || fallbackText;
+      }
+      if (exifField === 'mosaicNote') {
+        const meta = formatPhotoCaption(photo);
+        return meta ? `${fallbackText}\n${meta}` : fallbackText;
+      }
+      return fallbackText;
+    }
 
     function addTextElement(preset = 'body', customText = null) {
       pushHistory();
@@ -2443,10 +3211,15 @@
       refreshAll();
     }
 
-    function addMetadataText(text) {
+    function addMetadataText(text, photoId = null, exifField = null) {
       if (!text) return;
       addTextElement('caption', text);
-      showToast('Metadato añadido a la página');
+      const el = getSel();
+      if (el && photoId && exifField) {
+        attachExifLink(el, photoId, exifField, text);
+        renderInspector();
+      }
+      showToast(photoId ? 'Metadato vinculado a la foto añadido' : 'Metadato añadido a la página');
     }
 
     function addShapeElement(shapeType) {
@@ -2603,40 +3376,65 @@
 
     function formatTocLines(headings) {
       const includeSubs = !!state.includeSubtitlesInToc;
-      const mainHeadings = headings.filter(h => !h.isSubSection);
-      return mainHeadings.map((h, idx) => {
-        const num = String(idx + 1).padStart(2, '0');
-        const cleanTitle = (h.titleEl.text || '').replace(/\s*\n+\s*/g, ' ').trim() || `Sección ${idx + 1}`;
+      const includeSections = !!state.includeSectionsInToc;
+      const lines = [];
+      let mainIdx = 0;
+
+      for (const h of headings) {
+        if (h.isSubSection) {
+          if (!includeSections) continue;
+          const cleanSec = (h.titleEl.text || '')
+            .replace(/\s*\n+\s*/g, ' ')
+            .replace(/^LUGAR\s+\d+\s*·\s*/i, '')
+            .trim();
+          if (cleanSec) {
+            lines.push(`      ↳ ${cleanSec}   ·   Pág. ${h.pageNum}`);
+          }
+          continue;
+        }
+
+        mainIdx++;
+        const num = String(mainIdx).padStart(2, '0');
+        const cleanTitle = (h.titleEl.text || '').replace(/\s*\n+\s*/g, ' ').trim() || `Sección ${mainIdx}`;
         const cleanSub = h.subEl ? (h.subEl.text || '').split('\n')[0].trim() : '';
         if (includeSubs && cleanSub) {
-          return `${num}  ·  ${cleanTitle} — ${cleanSub}   ·   Pág. ${h.pageNum}`;
+          lines.push(`${num}  ·  ${cleanTitle} — ${cleanSub}   ·   Pág. ${h.pageNum}`);
+        } else {
+          lines.push(`${num}  ·  ${cleanTitle}   —   Pág. ${h.pageNum}`);
         }
-        return `${num}  ·  ${cleanTitle}   —   Pág. ${h.pageNum}`;
-      }).join('\n');
+      }
+
+      return lines.join('\n');
     }
 
     function syncIndexWithHeadings() {
       const headings = collectBookHeadings();
       const mainHeadings = headings.filter(h => !h.isSubSection);
-      const tocText = mainHeadings.length > 0
-        ? formatTocLines(mainHeadings)
-        : 'Aún no hay capítulos o títulos en el libro.';
+      const tocText = formatTocLines(headings) || 'Aún no hay capítulos o títulos en el libro.';
+      const lineCount = tocText.split('\n').length;
 
-      // 1. Actualizar cualquier página de Índice existente (ajustando tamaño si hay muchos capítulos)
-      const autoTocSize = mainHeadings.length > 22 ? 8.5 : (mainHeadings.length > 14 ? 9.5 : 11.5);
-      const autoTocLineH = mainHeadings.length > 22 ? 1.45 : (mainHeadings.length > 14 ? 1.6 : 1.9);
+      // 1. Actualizar cualquier página de Índice existente adaptando tamaño al número de líneas
+      let baseSize = 11.5;
+      let baseLineH = 1.9;
+      if (lineCount > 36)      { baseSize = 7.5; baseLineH = 1.25; }
+      else if (lineCount > 26) { baseSize = 8.2; baseLineH = 1.35; }
+      else if (lineCount > 18) { baseSize = 9.0; baseLineH = 1.5; }
+      else if (lineCount > 12) { baseSize = 10.0; baseLineH = 1.65; }
+
       state.pages.forEach(p => {
         p.elements.forEach(el => {
           if (isTocListElement(el)) {
             el.role = 'toc-list';
             el.text = tocText;
-            el.fontSize = autoTocSize;
-            el.lineHeight = autoTocLineH;
+            const availPt = Math.max(72, (el.h - 0.15) * 72);
+            const maxFitSize = availPt / (Math.max(1, lineCount) * baseLineH);
+            el.fontSize = Math.max(6.5, +Math.min(baseSize, maxFitSize).toFixed(1));
+            el.lineHeight = baseLineH;
           }
         });
       });
 
-      // 2. Actualizar lista de destinos en la contraportada si existe
+      // 2. Actualizar lista de destinos en la contraportada (solo capítulos principales)
       const backCoverListEl = state.cover.elements.find(e => e.type === 'text' && e.role === 'cover-chapters');
       if (backCoverListEl && mainHeadings.length > 0) {
         backCoverListEl.text = mainHeadings
@@ -2692,6 +3490,7 @@
       el.text = newValue;
       syncIndexWithHeadings();
       renderStage();
+	  onOutlineHeadingInput(pageIndex, elId, newValue)
       renderInspector();
     }
 
@@ -2701,6 +3500,15 @@
       syncIndexWithHeadings();
       renderStage();
       showToast(checked ? 'Subtítulos incluidos en el índice' : 'Subtítulos ocultados del índice');
+    }
+	
+	function toggleTocSections(checked) {
+      pushHistory();
+      state.includeSectionsInToc = checked;
+      syncIndexWithHeadings();
+      renderStage();
+      renderInspector();
+      showToast(checked ? 'Subsecciones incluidas en el índice' : 'Subsecciones ocultadas del índice');
     }
 
     function addSubtitleToHeadingPage(pageIndex, titleElId) {
@@ -2864,6 +3672,9 @@
 
       const tocSubChk = document.getElementById('outline-toc-subtitles');
       if (tocSubChk) tocSubChk.checked = !!state.includeSubtitlesInToc;
+	  
+	  const tocSecChk = document.getElementById('outline-toc-sections');
+      if (tocSecChk) tocSecChk.checked = !!state.includeSectionsInToc;
 
       const headings = collectBookHeadings();
       const countBadge = document.getElementById('outline-count-badge');
@@ -2937,6 +3748,7 @@
       renderInspector();
       renderOutlinePanel();
       syncPhotoGalleryUsage();
+      renderPageGrid();
     }
 
     function renderKDPPanel() {
@@ -3048,6 +3860,7 @@
           wrapper.appendChild(blank);
         }
       }
+	  scheduleActiveThumbRefresh();
     }
 
     function createPageCanvasDOM(pageData, wIn, hIn, pxPerIn, pageIndex, slot) {
@@ -3477,7 +4290,7 @@
         window.removeEventListener('mouseup', onUp);
         window.removeEventListener('touchmove', onMove);
         window.removeEventListener('touchend', onUp);
-        if (moved) { pushHistory(); renderInspector(); }
+        if (moved) { pushHistory(); renderInspector(); scheduleActiveThumbRefresh(); }
       };
 
       window.addEventListener('mousemove', onMove);
@@ -3553,6 +4366,7 @@
         window.removeEventListener('touchend', onUp);
         pushHistory();
         renderInspector();
+		scheduleActiveThumbRefresh();
       };
 
       window.addEventListener('mousemove', onMove);
@@ -3573,6 +4387,7 @@
         textBox.contentEditable = false;
         div.classList.remove('editing-text');
         if (el.text !== textBox.innerText) {
+          if (el.exifPhotoId) el.exifAutoSync = false;
           pushHistory();
           el.text = textBox.innerText;
           if (!isTocListElement(el)) syncIndexWithHeadings();
@@ -3682,6 +4497,7 @@
         window.removeEventListener('touchmove', onMove);
         window.removeEventListener('touchend', onUp);
         if (moved) pushHistory();
+		scheduleActiveThumbRefresh();
       };
 
       window.addEventListener('mousemove', onMove);
@@ -3693,31 +4509,736 @@
     /* =========================================================================
        13. BARRA INFERIOR DE PÁGINAS
        ========================================================================= */
+    let thumbRefreshTimer = null;
+
+    function getPageThumbMetrics(dim) {
+      const aspect = dim.intW / dim.intH;
+      let thumbH = 84;
+      let thumbW = Math.round(thumbH * aspect);
+      if (thumbW > 116) {
+        thumbW = 116;
+        thumbH = Math.max(48, Math.round(thumbW / aspect));
+      } else if (thumbW < 44) {
+        thumbW = 44;
+      }
+
+      const virtualH = 300;
+      const pxPerIn = virtualH / dim.intH;
+      const virtualW = dim.intW * pxPerIn;
+      const scale = Math.min(thumbW / virtualW, thumbH / virtualH);
+      const zoomScale = pxPerIn / PX_PER_INCH;
+
+      return { thumbW, thumbH, virtualW, virtualH, pxPerIn, scale, zoomScale };
+    }
+
+    function buildThumbElementDOM(el, pxPerIn, zoomScale) {
+      const div = document.createElement('div');
+      div.style.position = 'absolute';
+      div.style.left = (el.x * pxPerIn) + 'px';
+      div.style.top = (el.y * pxPerIn) + 'px';
+      div.style.width = (el.w * pxPerIn) + 'px';
+      div.style.height = (el.h * pxPerIn) + 'px';
+      div.style.transformOrigin = 'center center';
+      div.style.transform = `rotate(${el.rotation || 0}deg)`;
+      div.style.opacity = el.opacity ?? 1;
+
+      if (el.type === 'image') {
+        const wrap = document.createElement('div');
+        wrap.className = 'w-full h-full overflow-hidden relative';
+        const fw = (el.frameStyle !== 'none' ? (el.frameWidth || 0) : 0) * zoomScale;
+        const pb = el.frameStyle === 'polaroid' ? fw * 3.2 : fw;
+        const rad = (el.radius || 0) * zoomScale;
+        wrap.style.borderRadius = rad + 'px';
+
+        if (el.frameStyle !== 'none') {
+          wrap.style.padding = `${fw}px ${fw}px ${pb}px ${fw}px`;
+          wrap.style.backgroundColor = el.frameColor || '#ffffff';
+          if (el.frameStyle === 'polaroid' || el.frameStyle === 'shadow') {
+            wrap.style.boxShadow = '0 2px 6px rgba(0,0,0,0.28)';
+          } else if (el.frameStyle === 'double') {
+            wrap.style.outline = `${Math.max(1, fw * 0.25)}px solid ${el.frameColor || '#ffffff'}`;
+            wrap.style.outlineOffset = `${Math.max(1, fw * 0.4)}px`;
+          }
+        }
+
+        const iw = Math.max(1, el.w * pxPerIn - fw * 2);
+        const ih = Math.max(1, el.h * pxPerIn - fw - pb);
+        const geom = computeImageCropGeometry(iw, ih, el.natW, el.natH, el);
+
+        const vp = document.createElement('div');
+        vp.className = 'relative w-full h-full overflow-hidden';
+        vp.style.borderRadius = el.frameStyle === 'none' ? rad + 'px' : '0px';
+
+        const img = document.createElement('img');
+        img.src = getElementPhotoThumbSrc(el);
+        img.loading = 'lazy';
+        img.decoding = 'async';
+		img.draggable = false;
+        img.style.position = 'absolute';
+        img.style.maxWidth = 'none';
+        img.style.maxHeight = 'none';
+        img.style.width = geom.dispW + 'px';
+        img.style.height = geom.dispH + 'px';
+        img.style.left = geom.offsetX + 'px';
+        img.style.top = geom.offsetY + 'px';
+
+        vp.appendChild(img);
+        wrap.appendChild(vp);
+        div.appendChild(wrap);
+      } else if (el.type === 'text') {
+        const box = document.createElement('div');
+        box.className = 'w-full h-full overflow-hidden whitespace-pre-wrap break-words';
+        box.style.padding = (4 * zoomScale) + 'px';
+        box.style.fontFamily = `'${el.font}', sans-serif`;
+        box.style.fontSize = (el.fontSize * (pxPerIn / 72)) + 'px';
+        box.style.fontWeight = el.bold ? '700' : '400';
+        box.style.fontStyle = el.italic ? 'italic' : 'normal';
+        box.style.textDecoration = el.underline ? 'underline' : 'none';
+        box.style.textAlign = el.align || 'left';
+        box.style.color = el.color || '#1e293b';
+        box.style.backgroundColor = el.bgColor && el.bgColor !== 'transparent' ? el.bgColor : 'transparent';
+        box.style.lineHeight = el.lineHeight || 1.35;
+        box.style.letterSpacing = ((el.letterSpacing || 0) * zoomScale) + 'px';
+        box.textContent = el.text || '';
+        div.appendChild(box);
+      } else if (el.type === 'shape') {
+        div.appendChild(buildShapeDOM(el, pxPerIn));
+      }
+
+      return div;
+    }
+
+    function buildPageThumbCanvas(pageData, metrics) {
+      const canvas = document.createElement('div');
+      canvas.className = 'page-thumb-canvas';
+      canvas.style.width = metrics.virtualW + 'px';
+      canvas.style.height = metrics.virtualH + 'px';
+      canvas.style.backgroundColor = pageData.bg || '#ffffff';
+      canvas.style.transform = `scale(${metrics.scale})`;
+
+      for (const el of pageData.elements) {
+        canvas.appendChild(buildThumbElementDOM(el, metrics.pxPerIn, metrics.zoomScale));
+      }
+      return canvas;
+    }
+
+    function updatePageThumbnail(pageIndex) {
+      if (state.mode !== 'interior') return;
+      const page = state.pages[pageIndex];
+      if (!page) return;
+      const card = document.querySelector(`.page-thumb-card[data-page-index="${pageIndex}"]`);
+      if (!card) return;
+
+      const viewport = card.querySelector('.page-thumb-viewport');
+      if (!viewport) return;
+
+      const metrics = getPageThumbMetrics(getKDPDimensions());
+      viewport.innerHTML = '';
+      viewport.appendChild(buildPageThumbCanvas(page, metrics));
+      card.title = `Página ${pageIndex + 1} (${page.elements.length} elemento${page.elements.length === 1 ? '' : 's'})`;
+    }
+
+    function scheduleActiveThumbRefresh(pageIndex = null) {
+      if (state.mode !== 'interior') return;
+      const idx = pageIndex !== null ? pageIndex : state.currentPageIndex;
+      clearTimeout(thumbRefreshTimer);
+      thumbRefreshTimer = setTimeout(() => updatePageThumbnail(idx), 120);
+    }
+
+    function scrollActiveThumbIntoView() {
+      const card = document.querySelector(`.page-thumb-card[data-page-index="${state.currentPageIndex}"]`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+      }
+    }
+
     function renderPagesBar() {
+      clearTimeout(thumbRefreshTimer);
       const list = document.getElementById('pages-list');
+      const bar = document.getElementById('pages-bar');
+      if (!list) return;
+
+      const prevScroll = bar ? bar.scrollLeft : 0;
       const sp = getVisibleSpread();
-      list.innerHTML = state.pages.map((p, i) => {
+      const dim = getKDPDimensions();
+      const metrics = getPageThumbMetrics(dim);
+
+      list.innerHTML = '';
+      const frag = document.createDocumentFragment();
+
+      state.pages.forEach((p, i) => {
         const isCurrent = i === state.currentPageIndex;
         const isInSpread = state.viewMode === 'spread' && (i === sp.left || i === sp.right);
-        const sideLabel = (i + 1) % 2 === 1 ? 'Der' : 'Izq';
+        const isOdd = (i + 1) % 2 === 1;
+        const sideLabel = isOdd ? 'Der' : 'Izq';
+
+        // Agrupar visualmente pliegos (Pág. 1 sola, luego 2-3, 4-5, etc.)
+        const spacingCls = (i === 0 || i % 2 === 0) ? 'mr-3' : 'mr-0.5';
+
+        const card = document.createElement('div');
+        card.className = `page-thumb-card group relative flex flex-col items-center shrink-0 cursor-pointer select-none ${spacingCls}`;
+        card.dataset.pageIndex = i;
+        card.title = `Página ${i + 1} (${p.elements.length} elemento${p.elements.length === 1 ? '' : 's'})`;
+        card.onclick = () => selectPage(i);
+		
+		card.draggable = true;
+
+        card.ondragstart = (e) => {
+          if (e.target.closest('button')) {
+            e.preventDefault();
+            return;
+          }
+          draggedPageIndex = i;
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('application/x-kdp-page', String(i));
+          requestAnimationFrame(() => card.classList.add('dragging-page'));
+        };
+
+        card.ondragover = (e) => {
+          if (draggedPageIndex === null) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          updatePageBarAutoScroll(e.clientX);
+
+          const rect = card.getBoundingClientRect();
+          const insertAfter = (e.clientX - rect.left) > rect.width / 2;
+
+          document.querySelectorAll('.page-thumb-card').forEach(c => {
+            if (c !== card) c.classList.remove('drop-before', 'drop-after');
+          });
+          card.classList.toggle('drop-after', insertAfter);
+          card.classList.toggle('drop-before', !insertAfter);
+        };
+
+        card.ondragleave = (e) => {
+          if (!card.contains(e.relatedTarget)) {
+            card.classList.remove('drop-before', 'drop-after');
+          }
+        };
+
+        card.ondrop = (e) => {
+          if (draggedPageIndex === null) return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          const fromIdx = draggedPageIndex;
+          const rect = card.getBoundingClientRect();
+          const insertAfter = (e.clientX - rect.left) > rect.width / 2;
+
+          let targetIdx = insertAfter
+            ? (fromIdx < i ? i : i + 1)
+            : (fromIdx < i ? i - 1 : i);
+
+          targetIdx = Math.max(0, Math.min(state.pages.length - 1, targetIdx));
+          draggedPageIndex = null;
+          clearPageDragIndicators();
+          reorderPageTo(fromIdx, targetIdx);
+        };
+
+        card.ondragend = () => {
+          draggedPageIndex = null;
+          clearPageDragIndicators();
+        };
+
         const borderCls = isCurrent
-          ? 'border-sky-500 ring-2 ring-sky-500/40'
-          : (isInSpread ? 'border-indigo-400 ring-1 ring-indigo-400/30' : 'border-studio-700 hover:border-slate-500');
-        return `
-          <div onclick="selectPage(${i})"
-            class="group relative w-16 h-16 rounded-lg border-2 cursor-pointer flex flex-col items-center justify-center shrink-0 transition ${borderCls}"
-            style="background:${p.bg}">
-            <span class="text-xs font-bold px-1.5 py-0.5 rounded bg-black/65 text-white">${i + 1} <span class="text-[8px] font-normal opacity-80">${sideLabel}</span></span>
-            <span class="text-[9px] text-slate-800 bg-white/80 px-1 rounded mt-0.5">${p.elements.length} elem.</span>
-            <div class="absolute -top-2 -right-2 hidden group-hover:flex gap-0.5 z-10">
-              <button onclick="movePage(${i}, -1, event)" class="w-4 h-4 bg-studio-800 text-white rounded text-[9px] hover:bg-sky-600" title="Mover izquierda">‹</button>
-              <button onclick="movePage(${i}, 1, event)" class="w-4 h-4 bg-studio-800 text-white rounded text-[9px] hover:bg-sky-600" title="Mover derecha">›</button>
-              <button onclick="duplicatePage(${i}, event)" class="w-4 h-4 bg-studio-800 text-white rounded text-[9px] hover:bg-sky-600" title="Duplicar">❐</button>
-              <button onclick="deletePage(${i}, event)" class="w-4 h-4 bg-rose-600 text-white rounded text-[9px] hover:bg-rose-500" title="Eliminar">×</button>
-            </div>
-          </div>
+          ? 'border-sky-400 ring-2 ring-sky-500/50'
+          : (isInSpread ? 'border-indigo-400 ring-1 ring-indigo-400/40' : 'border-studio-700 group-hover:border-slate-400');
+
+        const viewport = document.createElement('div');
+        viewport.className = `page-thumb-viewport border-2 transition ${borderCls} ${isOdd ? 'page-thumb-gutter-right' : 'page-thumb-gutter-left'}`;
+        viewport.style.width = metrics.thumbW + 'px';
+        viewport.style.height = metrics.thumbH + 'px';
+        viewport.appendChild(buildPageThumbCanvas(p, metrics));
+        card.appendChild(viewport);
+
+        // Etiqueta inferior limpia con número de página y lado
+        const label = document.createElement('div');
+        label.className = `mt-1 text-[10px] leading-none font-semibold px-1.5 py-0.5 rounded transition ${isCurrent ? 'bg-sky-600 text-white' : (isInSpread ? 'bg-indigo-500/30 text-indigo-200' : 'text-slate-400 group-hover:text-slate-200')}`;
+        label.innerHTML = `${i + 1} <span class="text-[8px] font-normal opacity-75">${sideLabel}</span>`;
+        card.appendChild(label);
+
+        // Botones de acción al pasar el ratón
+        const actions = document.createElement('div');
+        actions.className = 'absolute -top-1.5 -right-1.5 hidden group-hover:flex gap-0.5 z-20 bg-studio-950/90 p-0.5 rounded-md border border-studio-700 shadow-lg';
+
+        const mkBtn = (txt, title, cls, fn) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = txt;
+          b.title = title;
+          b.className = `w-4 h-4 rounded text-[9px] flex items-center justify-center transition ${cls}`;
+          b.onclick = (ev) => fn(i, ev);
+          return b;
+        };
+
+        actions.appendChild(mkBtn('‹', 'Mover izquierda', 'bg-studio-800 text-white hover:bg-sky-600', (idx, ev) => movePage(idx, -1, ev)));
+        actions.appendChild(mkBtn('›', 'Mover derecha', 'bg-studio-800 text-white hover:bg-sky-600', (idx, ev) => movePage(idx, 1, ev)));
+        actions.appendChild(mkBtn('❐', 'Duplicar página', 'bg-studio-800 text-white hover:bg-sky-600', duplicatePage));
+        actions.appendChild(mkBtn('×', 'Eliminar página', 'bg-rose-600 text-white hover:bg-rose-500', deletePage));
+        card.appendChild(actions);
+
+        frag.appendChild(card);
+      });
+
+      list.appendChild(frag);
+      if (bar) bar.scrollLeft = prevScroll;
+    }
+	
+	/* =========================================================================
+       13B. ORGANIZADOR DE PÁGINAS (VISTA CUADRÍCULA CON SELECCIÓN MÚLTIPLE)
+       ========================================================================= */
+    let gridSelectedPageIds = new Set();
+    let gridLastAnchorPageId = null;
+    let gridDraggedPageIds = [];
+    let gridThumbSize = 'md'; // 'sm' | 'md' | 'lg'
+    let gridAutoScrollTimer = null;
+
+    function isPageGridOpen() {
+      const m = document.getElementById('page-grid-modal');
+      return Boolean(m && !m.classList.contains('hidden'));
+    }
+
+    function openPageGridModal() {
+      if (state.mode !== 'interior') setMode('interior');
+      const modal = document.getElementById('page-grid-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      renderPageGrid();
+    }
+
+    function closePageGridModal() {
+      clearGridDragIndicators();
+      gridDraggedPageIds = [];
+      const modal = document.getElementById('page-grid-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function setPageGridSize(size) {
+      gridThumbSize = size;
+      ['sm', 'md', 'lg'].forEach(s => {
+        const btn = document.getElementById('grid-size-' + s);
+        if (!btn) return;
+        btn.className = s === size
+          ? 'px-2 py-1 rounded font-semibold bg-studio-800 text-sky-300 transition'
+          : 'px-2 py-1 rounded font-semibold text-slate-400 hover:text-white transition';
+      });
+      renderPageGrid();
+    }
+
+    function getGridThumbMetrics(dim) {
+      const targetH = gridThumbSize === 'sm' ? 118 : (gridThumbSize === 'lg' ? 220 : 165);
+      const aspect = dim.intW / dim.intH;
+      let thumbH = targetH;
+      let thumbW = Math.round(thumbH * aspect);
+      const maxW = Math.round(targetH * 1.45);
+      if (thumbW > maxW) {
+        thumbW = maxW;
+        thumbH = Math.max(72, Math.round(thumbW / aspect));
+      }
+      const virtualH = 360;
+      const pxPerIn = virtualH / dim.intH;
+      const virtualW = dim.intW * pxPerIn;
+      const scale = Math.min(thumbW / virtualW, thumbH / virtualH);
+      const zoomScale = pxPerIn / PX_PER_INCH;
+      return { thumbW, thumbH, virtualW, virtualH, pxPerIn, scale, zoomScale };
+    }
+
+    function getPageHeadingBadge(page) {
+      if (!page || !Array.isArray(page.elements)) return null;
+      const els = page.elements.filter(e => e.type === 'text');
+      if (els.some(e => e.role === 'toc-list' || e.role === 'toc-title')) {
+        return { text: 'ÍNDICE', cls: 'bg-indigo-600/95 text-white' };
+      }
+      const ch = els.find(e => e.role === 'chapter-title');
+      if (ch && ch.text) {
+        return { text: ch.text.replace(/\s+/g, ' ').trim(), cls: 'bg-sky-600/95 text-white' };
+      }
+      const sec = els.find(e => e.role === 'section-title');
+      if (sec && sec.text) {
+        const clean = sec.text.replace(/^LUGAR\s+\d+\s*·\s*/i, '').replace(/\s+/g, ' ').trim();
+        return { text: clean, cls: 'bg-emerald-600/95 text-white' };
+      }
+      if (els.some(e => e.role === 'book-title')) {
+        return { text: 'PORTADILLA', cls: 'bg-amber-600/95 text-white' };
+      }
+      return null;
+    }
+
+    function clearGridDragIndicators() {
+      document.querySelectorAll('.grid-page-card').forEach(c => {
+        c.classList.remove('dragging-grid-page', 'grid-drop-before', 'grid-drop-after');
+      });
+      clearInterval(gridAutoScrollTimer);
+      gridAutoScrollTimer = null;
+    }
+
+    function updateGridAutoScroll(clientY) {
+      const box = document.getElementById('page-grid-scroll');
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      const edge = 70;
+      let speed = 0;
+
+      if (clientY < rect.top + edge) {
+        speed = -Math.ceil(((rect.top + edge - clientY) / edge) * 16);
+      } else if (clientY > rect.bottom - edge) {
+        speed = Math.ceil(((clientY - (rect.bottom - edge)) / edge) * 16);
+      }
+
+      clearInterval(gridAutoScrollTimer);
+      gridAutoScrollTimer = null;
+      if (speed !== 0) {
+        gridAutoScrollTimer = setInterval(() => {
+          box.scrollTop += speed;
+        }, 16);
+      }
+    }
+
+    function handleGridPageClick(pageId, event) {
+      const pageIds = state.pages.map(p => p.id);
+
+      if (event && event.shiftKey && gridLastAnchorPageId && pageIds.includes(gridLastAnchorPageId)) {
+        const fromIdx = pageIds.indexOf(gridLastAnchorPageId);
+        const toIdx = pageIds.indexOf(pageId);
+        if (fromIdx !== -1 && toIdx !== -1) {
+          const [start, end] = fromIdx <= toIdx ? [fromIdx, toIdx] : [toIdx, fromIdx];
+          const shouldSelect = !gridSelectedPageIds.has(pageId);
+          for (let i = start; i <= end; i++) {
+            if (shouldSelect) gridSelectedPageIds.add(pageIds[i]);
+            else gridSelectedPageIds.delete(pageIds[i]);
+          }
+          syncPageGridSelectionUI();
+          return;
+        }
+      }
+
+      if (gridSelectedPageIds.has(pageId)) gridSelectedPageIds.delete(pageId);
+      else gridSelectedPageIds.add(pageId);
+      gridLastAnchorPageId = pageId;
+      syncPageGridSelectionUI();
+    }
+
+    function selectAllGridPages() {
+      state.pages.forEach(p => gridSelectedPageIds.add(p.id));
+      syncPageGridSelectionUI();
+    }
+
+    function clearGridSelection() {
+      gridSelectedPageIds.clear();
+      gridLastAnchorPageId = null;
+      syncPageGridSelectionUI();
+    }
+
+    function syncPageGridSelectionUI() {
+      const validIds = new Set(state.pages.map(p => p.id));
+      for (const id of Array.from(gridSelectedPageIds)) {
+        if (!validIds.has(id)) gridSelectedPageIds.delete(id);
+      }
+
+      const count = gridSelectedPageIds.size;
+      const selBadge = document.getElementById('grid-selected-badge');
+      const dupBtn = document.getElementById('btn-grid-duplicate');
+      const delBtn = document.getElementById('btn-grid-delete');
+
+      if (selBadge) selBadge.textContent = `${count} seleccionada${count === 1 ? '' : 's'}`;
+      if (dupBtn) dupBtn.disabled = count === 0;
+      if (delBtn) delBtn.disabled = count === 0;
+
+      document.querySelectorAll('.grid-page-card').forEach(card => {
+        const pid = card.dataset.pageId;
+        const isSel = gridSelectedPageIds.has(pid);
+        const vp = card.querySelector('.page-thumb-viewport');
+        const chk = card.querySelector('.grid-page-check');
+
+        if (vp) {
+          vp.classList.toggle('ring-2', isSel);
+          vp.classList.toggle('ring-amber-400', isSel);
+          vp.classList.toggle('border-amber-400', isSel);
+        }
+        if (chk) {
+          chk.classList.toggle('bg-amber-500', isSel);
+          chk.classList.toggle('border-amber-300', isSel);
+          chk.classList.toggle('text-slate-950', isSel);
+          chk.classList.toggle('bg-slate-900/75', !isSel);
+          chk.classList.toggle('border-slate-500', !isSel);
+          chk.classList.toggle('text-transparent', !isSel);
+        }
+      });
+    }
+
+    function reorderGridPagesBlock(movingIds, targetPageId, insertAfter) {
+      if (!movingIds || movingIds.length === 0 || !targetPageId) return;
+      const movingSet = new Set(movingIds);
+      if (movingSet.has(targetPageId)) return;
+
+      const activePageObj = state.pages[state.currentPageIndex];
+      const movingPages = state.pages.filter(p => movingSet.has(p.id));
+      const remainingPages = state.pages.filter(p => !movingSet.has(p.id));
+      const anchorIdx = remainingPages.findIndex(p => p.id === targetPageId);
+      if (anchorIdx === -1) return;
+
+      const insertPos = insertAfter ? anchorIdx + 1 : anchorIdx;
+      const nextPages = [...remainingPages];
+      nextPages.splice(insertPos, 0, ...movingPages);
+
+      const changed = nextPages.some((p, idx) => p !== state.pages[idx]);
+      if (!changed) return;
+
+      pushHistory();
+      state.pages = nextPages;
+      const newActiveIdx = state.pages.indexOf(activePageObj);
+      state.currentPageIndex = newActiveIdx !== -1 ? newActiveIdx : Math.min(insertPos, state.pages.length - 1);
+
+      syncIndexWithHeadings();
+      refreshAll();
+      showToast(movingPages.length > 1
+        ? `${movingPages.length} páginas movidas a la posición ${insertPos + 1} · Índice actualizado`
+        : `Página movida a la posición ${insertPos + 1} · Índice actualizado`);
+    }
+
+    function duplicateSelectedGridPages() {
+      if (gridSelectedPageIds.size === 0) return;
+      const selectedIndices = [];
+      state.pages.forEach((p, idx) => {
+        if (gridSelectedPageIds.has(p.id)) selectedIndices.push(idx);
+      });
+      if (selectedIndices.length === 0) return;
+
+      pushHistory();
+      const insertAt = selectedIndices[selectedIndices.length - 1] + 1;
+      const clones = selectedIndices.map(idx => {
+        const copy = JSON.parse(JSON.stringify(state.pages[idx]));
+        copy.id = uid();
+        copy.elements.forEach(el => { el.id = uid(); });
+        return copy;
+      });
+
+      state.pages.splice(insertAt, 0, ...clones);
+      gridSelectedPageIds = new Set(clones.map(c => c.id));
+      syncIndexWithHeadings();
+      refreshAll();
+      showToast(`${clones.length} página${clones.length === 1 ? '' : 's'} duplicada${clones.length === 1 ? '' : 's'}`);
+    }
+
+    function deleteSelectedGridPages() {
+      const count = gridSelectedPageIds.size;
+      if (count === 0) return;
+      if (state.pages.length - count < 1) {
+        return showToast('El libro debe conservar al menos 1 página');
+      }
+      if (count > 1 && !confirm(`¿Eliminar las ${count} páginas seleccionadas del libro? (Puedes deshacer con Ctrl+Z)`)) {
+        return;
+      }
+
+      pushHistory();
+      const activePageObj = state.pages[state.currentPageIndex];
+      state.pages = state.pages.filter(p => !gridSelectedPageIds.has(p.id));
+      gridSelectedPageIds.clear();
+      gridLastAnchorPageId = null;
+
+      const newActiveIdx = state.pages.indexOf(activePageObj);
+      state.currentPageIndex = newActiveIdx !== -1 ? newActiveIdx : Math.max(0, Math.min(state.currentPageIndex, state.pages.length - 1));
+      state.selectedId = null;
+
+      syncIndexWithHeadings();
+      refreshAll();
+      showToast(`${count} página${count === 1 ? '' : 's'} eliminada${count === 1 ? '' : 's'}`);
+    }
+
+    function addPagesFromGrid(count = 1) {
+      pushHistory();
+      const bg = state.pages[state.currentPageIndex]?.bg || '#ffffff';
+      let insertAt = state.pages.length;
+
+      if (gridSelectedPageIds.size > 0) {
+        for (let i = state.pages.length - 1; i >= 0; i--) {
+          if (gridSelectedPageIds.has(state.pages[i].id)) {
+            insertAt = i + 1;
+            break;
+          }
+        }
+      }
+
+      const added = [];
+      for (let i = 0; i < count; i++) {
+        added.push({ id: uid(), bg, elements: [] });
+      }
+      state.pages.splice(insertAt, 0, ...added);
+      gridSelectedPageIds = new Set(added.map(p => p.id));
+      syncIndexWithHeadings();
+      refreshAll();
+      showToast(count === 2 ? 'Pliego de 2 páginas insertado' : 'Página nueva insertada');
+    }
+
+    function openPageFromGrid(idx) {
+      closePageGridModal();
+      selectPage(idx);
+    }
+
+    function renderPageGrid() {
+      if (!isPageGridOpen()) return;
+      const container = document.getElementById('page-grid-container');
+      const scrollBox = document.getElementById('page-grid-scroll');
+      const totalBadge = document.getElementById('grid-total-badge');
+      if (!container) return;
+
+      const prevScrollTop = scrollBox ? scrollBox.scrollTop : 0;
+      const dim = getKDPDimensions();
+      const metrics = getGridThumbMetrics(dim);
+      const minP = state.kdp.binding === 'hardcover' ? 75 : 24;
+
+      if (totalBadge) {
+        totalBadge.textContent = `${state.pages.length} págs · mín. ${minP}`;
+      }
+
+      container.innerHTML = '';
+      const frag = document.createDocumentFragment();
+
+      state.pages.forEach((p, i) => {
+        const isCurrent = i === state.currentPageIndex;
+        const isOdd = (i + 1) % 2 === 1;
+        const sideLabel = isOdd ? 'Der' : 'Izq';
+        const headingBadge = getPageHeadingBadge(p);
+
+        const card = document.createElement('div');
+        card.className = 'grid-page-card group flex flex-col items-center cursor-pointer select-none';
+        card.style.width = metrics.thumbW + 'px';
+        card.dataset.pageId = p.id;
+        card.dataset.pageIndex = i;
+        card.draggable = true;
+
+        card.onclick = (e) => {
+          if (e.target.closest('.grid-edit-btn')) return;
+          handleGridPageClick(p.id, e);
+        };
+        card.ondblclick = (e) => {
+          e.stopPropagation();
+          openPageFromGrid(i);
+        };
+
+        // Marco visual de la miniatura
+        const viewport = document.createElement('div');
+        viewport.className = `page-thumb-viewport border-2 transition ${isCurrent ? 'border-sky-400' : 'border-studio-700 group-hover:border-slate-400'} ${isOdd ? 'page-thumb-gutter-right' : 'page-thumb-gutter-left'}`;
+        viewport.style.width = metrics.thumbW + 'px';
+        viewport.style.height = metrics.thumbH + 'px';
+        viewport.appendChild(buildPageThumbCanvas(p, metrics));
+
+        // Casilla de selección múltiple (esquina superior izquierda)
+        const chk = document.createElement('button');
+        chk.type = 'button';
+        chk.className = 'grid-page-check absolute top-1.5 left-1.5 w-5 h-5 rounded-md border-2 text-[11px] font-extrabold flex items-center justify-center shadow z-20 transition';
+        chk.textContent = '✓';
+        chk.title = 'Seleccionar página';
+        chk.onclick = (e) => {
+          e.stopPropagation();
+          handleGridPageClick(p.id, e);
+        };
+        viewport.appendChild(chk);
+
+        // Etiqueta de capítulo / índice / lugar si aplica
+        if (headingBadge) {
+          const pill = document.createElement('div');
+          pill.className = `absolute bottom-1.5 left-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded truncate pointer-events-none z-20 shadow ${headingBadge.cls}`;
+          pill.textContent = headingBadge.text;
+          viewport.appendChild(pill);
+        }
+
+        // Botón rápido "Editar" al pasar el ratón
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'grid-edit-btn hidden group-hover:flex absolute top-1.5 right-1.5 bg-studio-950/90 hover:bg-sky-600 text-sky-300 hover:text-white border border-studio-700 text-[9px] font-semibold px-1.5 py-0.5 rounded z-20 transition';
+        editBtn.textContent = 'Editar ↗';
+        editBtn.title = `Ir a la página ${i + 1}`;
+        editBtn.onclick = (e) => {
+          e.stopPropagation();
+          openPageFromGrid(i);
+        };
+        viewport.appendChild(editBtn);
+
+        card.appendChild(viewport);
+
+        // Pie de tarjeta con número, lado y estado activa
+        const footer = document.createElement('div');
+        footer.className = 'w-full mt-1.5 flex items-center justify-between gap-1 text-[10px] px-0.5';
+        footer.innerHTML = `
+          <span class="font-bold ${isCurrent ? 'text-sky-400' : 'text-slate-200'}">Pág. ${i + 1}</span>
+          <span class="text-[9px] text-slate-400">${sideLabel}${isCurrent ? ' · Activa' : ''}</span>
         `;
-      }).join('');
+        card.appendChild(footer);
+
+        // Eventos Drag & Drop (mueve bloque seleccionado o página individual)
+        card.ondragstart = (e) => {
+          if (e.target.closest('button')) {
+            e.preventDefault();
+            return;
+          }
+          if (gridSelectedPageIds.has(p.id) && gridSelectedPageIds.size > 1) {
+            gridDraggedPageIds = state.pages.filter(pg => gridSelectedPageIds.has(pg.id)).map(pg => pg.id);
+          } else {
+            gridDraggedPageIds = [p.id];
+          }
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('application/x-kdp-grid-pages', JSON.stringify(gridDraggedPageIds));
+
+          requestAnimationFrame(() => {
+            const dragSet = new Set(gridDraggedPageIds);
+            document.querySelectorAll('.grid-page-card').forEach(c => {
+              if (dragSet.has(c.dataset.pageId)) c.classList.add('dragging-grid-page');
+            });
+          });
+        };
+
+        card.ondragover = (e) => {
+          if (gridDraggedPageIds.length === 0) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          updateGridAutoScroll(e.clientY);
+
+          if (gridDraggedPageIds.includes(p.id)) return;
+          const rect = card.getBoundingClientRect();
+          const insertAfter = (e.clientX - rect.left) > rect.width / 2;
+
+          document.querySelectorAll('.grid-page-card').forEach(c => {
+            if (c !== card) c.classList.remove('grid-drop-before', 'grid-drop-after');
+          });
+          card.classList.toggle('grid-drop-after', insertAfter);
+          card.classList.toggle('grid-drop-before', !insertAfter);
+        };
+
+        card.ondragleave = (e) => {
+          if (!card.contains(e.relatedTarget)) {
+            card.classList.remove('grid-drop-before', 'grid-drop-after');
+          }
+        };
+
+        card.ondrop = (e) => {
+          if (gridDraggedPageIds.length === 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          const movingIds = [...gridDraggedPageIds];
+          const rect = card.getBoundingClientRect();
+          const insertAfter = (e.clientX - rect.left) > rect.width / 2;
+
+          gridDraggedPageIds = [];
+          clearGridDragIndicators();
+          reorderGridPagesBlock(movingIds, p.id, insertAfter);
+        };
+
+        card.ondragend = () => {
+          gridDraggedPageIds = [];
+          clearGridDragIndicators();
+        };
+
+        frag.appendChild(card);
+      });
+
+      container.appendChild(frag);
+      syncPageGridSelectionUI();
+      if (scrollBox) scrollBox.scrollTop = prevScrollTop;
     }
 
     /* =========================================================================
@@ -3737,7 +5258,7 @@
             <img src="${p.thumbUrl || p.objectUrl || p.dataUrl || ''}" class="w-full h-32 object-cover rounded-lg border border-studio-700" />
             <div class="text-xs font-semibold text-white truncate">${p.name}</div>
             <div class="text-[11px] text-slate-400">Resolución: ${p.width} × ${p.height} px</div>
-            ${renderExifButtonsHTML(p.exif)}
+            ${renderExifButtonsHTML(p.exif, p.id)}
             <button onclick="addPhotoToCanvas('${p.id}')" class="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold">
               + Insertar foto en el lienzo
             </button>
@@ -3846,12 +5367,34 @@
           </div>
           <div class="space-y-2 border-b border-studio-800 pb-3">
             <div class="text-xs font-bold text-sky-400">Metadatos EXIF de la foto</div>
-            ${renderExifButtonsHTML(el.exif || {})}
+			${renderExifButtonsHTML((photoMapCache.get(el.photoId)?.exif || el.exif || {}), el.photoId)}
           </div>
         `;
       } else if (el.type === 'text') {
+        let exifLinkHTML = '';
+        if (el.exifPhotoId) {
+          const linkedPhoto = photoMapCache.get(el.exifPhotoId) || state.photos.find(ph => ph.id === el.exifPhotoId);
+          const photoLabel = linkedPhoto ? linkedPhoto.name : 'Foto no encontrada';
+          const isAuto = el.exifAutoSync !== false;
+          exifLinkHTML = `
+            <div id="insp-exif-link-box" class="bg-studio-850 p-2 rounded-lg border ${isAuto ? 'border-emerald-500/40' : 'border-amber-500/40'} space-y-1.5">
+              <div class="flex items-center justify-between gap-1 text-[10px]">
+                <span id="insp-exif-link-label" class="font-semibold ${isAuto ? 'text-emerald-300' : 'text-amber-300'} truncate">
+                  ${isAuto ? '🔗 Auto-sync EXIF' : '⏸ Editado manualmente'}
+                </span>
+                <button onclick="unlinkSelectedExifCaption()" class="text-slate-400 hover:text-rose-300 shrink-0">Desvincular</button>
+              </div>
+              <div class="text-[10px] text-slate-400 truncate">Foto: ${escapeHTMLAttr(photoLabel)}</div>
+              <button onclick="resyncSelectedExifCaption()"
+                class="w-full py-1 bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white border border-studio-700 rounded text-[10px] font-semibold transition">
+                ↻ Actualizar texto desde EXIF
+              </button>
+            </div>
+          `;
+        }
         specificHTML = `
           <div class="space-y-3 border-b border-studio-800 pb-3">
+            ${exifLinkHTML}
             <div>
               <label class="block text-[11px] text-slate-400 mb-1">Contenido</label>
               <textarea rows="3" oninput="updateEl('text', this.value)" class="w-full bg-studio-800 border border-studio-700 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-sky-500">${escapeHTMLAttr(el.text)}</textarea>
@@ -3969,19 +5512,102 @@
         </div>
       `;
     }
+	
+	function toDateTimeLocalValue(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      if (isNaN(d.getTime())) return '';
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
 
-    function renderExifButtonsHTML(exif) {
+    function formatCoordsDecimal(lat, lon) {
+      const latDir = lat >= 0 ? 'N' : 'S';
+      const lonDir = lon >= 0 ? 'E' : 'W';
+      return `${Math.abs(lat).toFixed(4)}° ${latDir}, ${Math.abs(lon).toFixed(4)}° ${lonDir}`;
+    }
+
+    function renderExifEditorHTML(exif, photoId, openByDefault = false) {
+      if (!photoId) return '';
+      const photo = photoMapCache.get(photoId) || state.photos.find(p => p.id === photoId);
+      const dateInputVal = exif?.hasExifDate && exif?.timestamp ? toDateTimeLocalValue(exif.timestamp) : '';
+      const coordsInputVal = (typeof exif?.lat === 'number' && typeof exif?.lon === 'number')
+        ? `${exif.lat.toFixed(5)}, ${exif.lon.toFixed(5)}`
+        : '';
+      const placeInputVal = exif?.place || (exif?.gps && !coordsInputVal ? exif.gps : '');
+      const isManual = Boolean(photo?.exifManualOverride);
+
+      return `
+        <details ${openByDefault ? 'open' : ''} class="bg-studio-950/80 border border-studio-800 rounded-lg p-2 space-y-2">
+          <summary class="text-[11px] font-semibold text-sky-300 cursor-pointer flex items-center justify-between select-none">
+            <span>✏️ Editar fecha y ubicación</span>
+            ${isManual ? `<span class="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">Editado</span>` : ''}
+          </summary>
+
+          <div class="space-y-2 pt-1.5 border-t border-studio-800/80">
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Fecha y hora</label>
+              <input id="exif-edit-date" type="datetime-local" value="${escapeHTMLAttr(dateInputVal)}"
+                class="w-full bg-studio-800 border border-studio-700 focus:border-sky-500 rounded px-2 py-1 text-[11px] text-white focus:outline-none" />
+            </div>
+
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Lugar / Etiqueta (opcional)</label>
+              <div class="flex gap-1">
+                <input id="exif-edit-place" type="text" value="${escapeHTMLAttr(placeInputVal)}"
+                  placeholder="Ej. Cala Macarella, Menorca"
+                  class="flex-1 min-w-0 bg-studio-800 border border-studio-700 focus:border-sky-500 rounded px-2 py-1 text-[11px] text-white focus:outline-none" />
+                <button id="btn-exif-geocode" type="button" onclick="geocodePlaceInput()"
+                  title="Buscar coordenadas GPS de este lugar"
+                  class="px-2 py-1 bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white border border-studio-700 rounded text-[11px] transition shrink-0">
+                  🔍
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Coordenadas GPS (Lat, Lon)</label>
+              <input id="exif-edit-coords" type="text" value="${escapeHTMLAttr(coordsInputVal)}"
+                placeholder="Ej. 39.9378, 3.9375 (Google Maps)"
+                class="w-full bg-studio-800 border border-studio-700 focus:border-sky-500 rounded px-2 py-1 text-[11px] font-mono text-white focus:outline-none" />
+            </div>
+
+            <div class="flex gap-1.5 pt-0.5">
+              <button type="button" onclick="saveManualExifEdit('${photoId}')"
+                class="flex-1 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-md text-[11px] font-semibold transition">
+                Guardar y sincronizar
+              </button>
+              <button type="button" onclick="clearManualExifFields()"
+                title="Vaciar campos del formulario"
+                class="px-2 py-1.5 bg-studio-800 hover:bg-studio-700 text-slate-300 border border-studio-700 rounded-md text-[10px] transition">
+                Limpiar
+              </button>
+            </div>
+          </div>
+        </details>
+      `;
+    }
+
+    function renderExifButtonsHTML(exif, photoId = null) {
       const items = [
-        { label: 'Fecha', val: exif.date },
-        { label: 'GPS', val: exif.gps },
-        { label: 'Cámara', val: exif.camera },
-        { label: 'Ajustes', val: exif.settings }
+        { key: 'date', label: 'Fecha', val: exif.date },
+        { key: 'gps', label: 'Ubicación / GPS', val: exif.gps },
+        { key: 'camera', label: 'Cámara', val: exif.camera },
+        { key: 'settings', label: 'Ajustes', val: exif.settings }
       ].filter(i => i.val);
 
+      const editorHTML = renderExifEditorHTML(exif, photoId, items.length === 0);
+
       if (items.length === 0) {
-        return `<div class="text-[11px] text-slate-500 italic">Esta imagen no contiene metadatos EXIF legibles.</div>`;
+        return `
+          <div class="space-y-2">
+            <div class="text-[11px] text-slate-500 italic">Esta imagen no contiene metadatos EXIF legibles.</div>
+            ${editorHTML}
+          </div>
+        `;
       }
 
+      const pidArg = photoId ? `'${photoId}'` : 'null';
       const fullBlock = items.map(i => i.val).join('\n');
       return `
         <div class="space-y-1.5">
@@ -3989,18 +5615,156 @@
             <div class="bg-studio-850 p-2 rounded-lg border border-studio-800">
               <div class="flex items-center justify-between gap-1">
                 <span class="text-[10px] text-slate-400 font-semibold">${i.label}</span>
-                <button onclick="addMetadataText(${JSON.stringify(i.val).replace(/"/g, '&quot;')})"
+                <button onclick="addMetadataText(${JSON.stringify(i.val).replace(/"/g, '&quot;')}, ${pidArg}, '${i.key}')"
                   class="text-[10px] text-sky-400 hover:text-sky-300 font-semibold">+ Añadir</button>
               </div>
-              <div class="text-[11px] text-slate-200 truncate mt-0.5">${i.val}</div>
+              <div class="text-[11px] text-slate-200 truncate mt-0.5">${escapeHTMLAttr(i.val)}</div>
             </div>
           `).join('')}
-          <button onclick="addMetadataText(${JSON.stringify(fullBlock).replace(/"/g, '&quot;')})"
+          <button onclick="addMetadataText(${JSON.stringify(fullBlock).replace(/"/g, '&quot;')}, ${pidArg}, 'full')"
             class="w-full py-1.5 bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 rounded-lg text-[11px] font-semibold transition">
-            + Añadir bloque completo
+            + Añadir bloque completo (vinculado)
           </button>
+          ${editorHTML}
         </div>
       `;
+    }
+	
+	function parseLatLonInput(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return null;
+
+      // Formato con puntos cardinales: "39.8628° N, 4.0273° W" (acepta W u O)
+      const cardinal = s.match(/(-?\d+(?:\.\d+)?)\s*°?\s*([NSns])\s*[,;\s]+\s*(-?\d+(?:\.\d+)?)\s*°?\s*([EWOewo])/);
+      if (cardinal) {
+        let lat = parseFloat(cardinal[1]);
+        let lon = parseFloat(cardinal[3]);
+        if (cardinal[2].toUpperCase() === 'S') lat = -Math.abs(lat);
+        if (['W', 'O'].includes(cardinal[4].toUpperCase())) lon = -Math.abs(lon);
+        if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { lat, lon };
+        return null;
+      }
+
+      // Formato decimal de Google Maps: "39.9378, -3.9375"
+      const decimal = s.match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]+\s*(-?\d+(?:\.\d+)?)$/);
+      if (decimal) {
+        const lat = parseFloat(decimal[1]);
+        const lon = parseFloat(decimal[2]);
+        if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { lat, lon };
+      }
+      return null;
+    }
+
+    function clearManualExifFields() {
+      const d = document.getElementById('exif-edit-date');
+      const p = document.getElementById('exif-edit-place');
+      const c = document.getElementById('exif-edit-coords');
+      if (d) d.value = '';
+      if (p) p.value = '';
+      if (c) c.value = '';
+    }
+
+    async function geocodePlaceInput() {
+      const placeEl = document.getElementById('exif-edit-place');
+      const coordsEl = document.getElementById('exif-edit-coords');
+      const btn = document.getElementById('btn-exif-geocode');
+      const query = (placeEl?.value || coordsEl?.value || '').trim();
+      if (!query) return showToast('Escribe un lugar o ciudad para buscar sus coordenadas');
+
+      if (btn) { btn.disabled = true; btn.textContent = '…'; }
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 4500);
+        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=es&q=${encodeURIComponent(query)}`;
+        const resp = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!resp.ok) throw new Error('Error de red');
+        const results = await resp.json();
+        if (!Array.isArray(results) || results.length === 0) {
+          return showToast(`No se encontraron coordenadas para "${query}"`);
+        }
+        const lat = parseFloat(results[0].lat);
+        const lon = parseFloat(results[0].lon);
+        if (coordsEl) coordsEl.value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+        if (placeEl && !placeEl.value.trim()) {
+          placeEl.value = results[0].name || query;
+        }
+        showToast(`Coordenadas encontradas (${lat.toFixed(4)}, ${lon.toFixed(4)}) · Pulsa Guardar`);
+      } catch (err) {
+        showToast('No se pudo consultar el lugar (comprueba la conexión)');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔍'; }
+      }
+    }
+
+    function saveManualExifEdit(photoId) {
+      const photo = photoMapCache.get(photoId) || state.photos.find(p => p.id === photoId);
+      if (!photo) return showToast('No se encontró la foto en la biblioteca');
+
+      const dateVal = (document.getElementById('exif-edit-date')?.value || '').trim();
+      const coordsVal = (document.getElementById('exif-edit-coords')?.value || '').trim();
+      const placeVal = (document.getElementById('exif-edit-place')?.value || '').trim();
+
+      let lat = null, lon = null;
+      if (coordsVal) {
+        const parsed = parseLatLonInput(coordsVal);
+        if (!parsed) {
+          return showToast('Coordenadas no válidas. Ejemplo: 39.9378, 3.9375');
+        }
+        lat = parsed.lat;
+        lon = parsed.lon;
+      }
+
+      const nextExif = { ...(photo.exif || {}) };
+
+      // 1. Fecha y hora
+      if (dateVal) {
+        const dt = new Date(dateVal);
+        if (!isNaN(dt.getTime())) {
+          const fecha = dt.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+          const hora = dt.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+          nextExif.date = `${fecha} · ${hora}`;
+          nextExif.shortDate = dt.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+          nextExif.timestamp = dt.getTime();
+          nextExif.hasExifDate = true;
+        }
+      } else {
+        nextExif.date = '';
+        nextExif.shortDate = '';
+        nextExif.hasExifDate = false;
+        nextExif.timestamp = photo.fileLastModified || Date.now();
+      }
+
+      // 2. Coordenadas GPS (para auto-maquetación) y texto de ubicación (para pies de foto)
+      nextExif.lat = lat;
+      nextExif.lon = lon;
+      nextExif.place = placeVal;
+      if (placeVal) {
+        nextExif.gps = placeVal;
+      } else if (lat !== null && lon !== null) {
+        nextExif.gps = formatCoordsDecimal(lat, lon);
+      } else {
+        nextExif.gps = '';
+      }
+
+      photo.exif = nextExif;
+      photo.exifManualOverride = true;
+
+      let pushed = false;
+      const captionsUpdated = propagatePhotoUpdateToElements(photo, () => {
+        if (!pushed) {
+          pushHistory();
+          pushed = true;
+        }
+      });
+
+      renderPhotoGallery();
+      renderStage();
+      renderInspector();
+
+      showToast(captionsUpdated > 0
+        ? `EXIF actualizado · ${captionsUpdated} pie${captionsUpdated === 1 ? '' : 's'} de foto sincronizado${captionsUpdated === 1 ? '' : 's'}`
+        : 'Fecha y ubicación EXIF guardadas');
     }
 
     function getSel() {
@@ -4028,6 +5792,20 @@
       lastInspectorHistoryTime = now;
 
       el[prop] = val;
+	  if (prop === 'text' && el.exifPhotoId && el.exifAutoSync !== false) {
+        el.exifAutoSync = false;
+        const linkBox = document.getElementById('insp-exif-link-box');
+        const linkLabel = document.getElementById('insp-exif-link-label');
+        if (linkBox) {
+          linkBox.classList.remove('border-emerald-500/40');
+          linkBox.classList.add('border-amber-500/40');
+        }
+        if (linkLabel) {
+          linkLabel.textContent = '⏸ Editado manualmente';
+          linkLabel.classList.remove('text-emerald-300');
+          linkLabel.classList.add('text-amber-300');
+        }
+      }
       if (prop === 'text' && !isTocListElement(el)) {
         syncIndexWithHeadings();
         renderOutlinePanel();
@@ -4035,6 +5813,32 @@
       renderStage();
 	  if (['cropX', 'cropY', 'cropZoom', 'frameWidth'].includes(prop)) syncCropInspectorLive(el);
       if (['frameStyle', 'hasFill', 'bold', 'italic', 'underline', 'align'].includes(prop)) renderInspector();
+    }
+	
+	function resyncSelectedExifCaption() {
+      const el = getSel();
+      if (!el || el.type !== 'text' || !el.exifPhotoId) return;
+      const photo = photoMapCache.get(el.exifPhotoId) || state.photos.find(ph => ph.id === el.exifPhotoId);
+      if (!photo) return showToast('La foto vinculada ya no está en la biblioteca');
+      const nextText = buildLinkedExifText(photo, el.exifField, el.exifFallback || '');
+      pushHistory();
+      el.exifAutoSync = true;
+      if (nextText) el.text = nextText;
+      renderStage();
+      renderInspector();
+      showToast('Pie de foto sincronizado con el EXIF actual');
+    }
+
+    function unlinkSelectedExifCaption() {
+      const el = getSel();
+      if (!el || el.type !== 'text') return;
+      pushHistory();
+      delete el.exifPhotoId;
+      delete el.exifField;
+      delete el.exifFallback;
+      el.exifAutoSync = false;
+      renderInspector();
+      showToast('Pie de foto desvinculado del EXIF');
     }
 
     function duplicateSelected() {
@@ -4109,6 +5913,36 @@
        ========================================================================= */
     window.addEventListener('keydown', (e) => {
       if (isEditingText || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+	  
+	  if (isPageGridOpen()) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          if (gridSelectedPageIds.size > 0) clearGridSelection();
+          else closePageGridModal();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+          e.preventDefault();
+          selectAllGridPages();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          undo();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault();
+          redo();
+          return;
+        }
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault();
+          deleteSelectedGridPages();
+          return;
+        }
+        return;
+      }
 
       if (e.code === 'Space' && !isSpacePressed) {
         e.preventDefault();
@@ -5033,6 +6867,68 @@ function measureTextWithSpacing(ctx, text, lsPx) {
           };
         });
     }
+	
+	// Sub-agrupa cronológicamente las fotos de un mismo mes por cada lugar visitado
+    function subclusterByPlaceWithinMonth(monthPhotos) {
+      const sorted = [...monthPhotos].sort((a, b) => (a.exif?.timestamp || 0) - (b.exif?.timestamp || 0));
+      const groups = [];
+
+      sorted.forEach(p => {
+        const hasGps = typeof p.exif?.lat === 'number' && typeof p.exif?.lon === 'number';
+        const explicitPlace = (p.exif?.place || p.folder || '').trim();
+        const prev = groups[groups.length - 1];
+
+        if (prev) {
+          let samePlace = false;
+          if (explicitPlace && prev.explicitPlace) {
+            samePlace = explicitPlace.toLowerCase() === prev.explicitPlace.toLowerCase();
+          } else if (hasGps && prev.lat !== null) {
+            samePlace = haversineKm(prev.lat, prev.lon, p.exif.lat, p.exif.lon) <= 15;
+          } else if (!explicitPlace && !prev.explicitPlace && !hasGps && prev.lat === null) {
+            samePlace = true;
+          }
+
+          if (samePlace) {
+            prev.list.push(p);
+            if (!prev.explicitPlace && explicitPlace) prev.explicitPlace = explicitPlace;
+            if (hasGps) {
+              const gpsList = prev.list.filter(x => typeof x.exif?.lat === 'number' && typeof x.exif?.lon === 'number');
+              prev.lat = gpsList.reduce((s, x) => s + x.exif.lat, 0) / gpsList.length;
+              prev.lon = gpsList.reduce((s, x) => s + x.exif.lon, 0) / gpsList.length;
+            }
+            return;
+          }
+        }
+
+        groups.push({
+          explicitPlace,
+          lat: hasGps ? p.exif.lat : null,
+          lon: hasGps ? p.exif.lon : null,
+          list: [p]
+        });
+      });
+
+      return groups.map((g, idx) => {
+        const tsList = g.list.map(x => x.exif?.timestamp).filter(Boolean);
+        const dateSpan = tsList.length ? formatDateSpan(Math.min(...tsList), Math.max(...tsList)) : '';
+        const gpsLabel = g.lat !== null
+          ? `${Math.abs(g.lat).toFixed(4)}° ${g.lat >= 0 ? 'N' : 'S'}, ${Math.abs(g.lon).toFixed(4)}° ${g.lon >= 0 ? 'E' : 'W'}`
+          : '';
+        const title = g.explicitPlace || (g.lat !== null ? `Parada ${idx + 1}` : `Sin ubicación ${idx + 1}`);
+
+        return {
+          kicker: `LUGAR ${String(idx + 1).padStart(2, '0')}`,
+          title,
+          canGeocode: !g.explicitPlace && g.lat !== null,
+          lat: g.lat,
+          lon: g.lon,
+          gpsLabel,
+          dateSpan,
+          subtitle: [dateSpan, gpsLabel].filter(Boolean).join(' · ') || `${g.list.length} foto${g.list.length === 1 ? '' : 's'}`,
+          photos: g.list
+        };
+      });
+    }
 
     function clusterPhotosIntoChapters(photos, strategy) {
       if (!photos || photos.length === 0) return [];
@@ -5170,6 +7066,36 @@ function measureTextWithSpacing(ctx, text, lsPx) {
           .sort((a, b) => a[0].localeCompare(b[0]))
           .map(([, obj]) => computeClusterMeta(obj.list, obj.label, false));
       }
+	  
+	  if (effectiveStrategy === 'month_places') {
+        const groups = new Map();
+        sorted.forEach(p => {
+          const d = new Date(p.exif?.timestamp || Date.now());
+          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          const label = d.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+          const capLabel = label.charAt(0).toUpperCase() + label.slice(1);
+          if (!groups.has(key)) groups.set(key, { label: capLabel, list: [] });
+          groups.get(key).list.push(p);
+        });
+
+        return Array.from(groups.entries())
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([, obj], idx) => {
+            const sections = subclusterByPlaceWithinMonth(obj.list);
+            const uniquePlaces = [...new Set(
+              sections.map(s => s.title).filter(t => !t.startsWith('Parada ') && !t.startsWith('Sin ubicación '))
+            )];
+            const extra = {
+              kickerLabel: `MES ${String(idx + 1).padStart(2, '0')}`,
+              placeSummary: uniquePlaces.join(' · '),
+              sections,
+              isDateChapter: true
+            };
+            // Evitar mostrar un punto medio GPS artificial en la portadilla del mes si hubo varios destinos
+            if (sections.length > 1) extra.gpsLabel = '';
+            return computeClusterMeta(obj.list, obj.label, false, extra);
+          });
+      }
 
       if (effectiveStrategy === 'location') {
         const clusters = [];
@@ -5302,7 +7228,8 @@ function measureTextWithSpacing(ctx, text, lsPx) {
         date_trip: 'Agrupa días consecutivos como una misma escapada (corta si pasan > 3 días o > 60 km).',
         date_month: 'Agrupa todas las fotos de cada mes como un anuario mensual.',
         location: 'Agrupa las fotos por proximidad geográfica GPS (radio de 40 km).',
-        folder: 'Usa el nombre de cada subcarpeta cargada como capítulo.'
+        folder: 'Usa el nombre de cada subcarpeta cargada como capítulo.',
+		month_places: 'Crea un capítulo por cada mes en orden cronológico, con subsecciones ordenadas por cada lugar visitado.'
       };
       const hintEl = document.getElementById('auto-strategy-hint');
       if (hintEl) hintEl.textContent = strategyHints[strategy] || '';
@@ -5465,11 +7392,14 @@ function measureTextWithSpacing(ctx, text, lsPx) {
       if (layoutKind === 'fullbleed') {
         const p = batch[0];
         els.push(makeAutoPhotoEl(p, 0, 0, dim.intW, dim.intH, { frameStyle: 'none' }));
-        const cap = (includeExif && formatPhotoCaption(p)) || chapterTitle.toUpperCase();
-        els.push(makeAutoTextEl(cap, safe.x + safe.w * 0.12, dim.intH - 1.05, safe.w * 0.76, 0.36, {
+		const fallback = chapterTitle.toUpperCase();
+        const cap = (includeExif && formatPhotoCaption(p)) || fallback;
+        const capEl = makeAutoTextEl(cap, safe.x + safe.w * 0.12, dim.intH - 1.05, safe.w * 0.76, 0.36, {
           font: theme.metaFont, fontSize: 8.5, align: 'center',
           color: '#ffffff', bgColor: '#0f172a', opacity: 0.85, letterSpacing: 1
-        }));
+        });
+        if (includeExif) attachExifLink(capEl, p.id, 'autoCaption', fallback);
+        els.push(capEl);
       } else if (layoutKind === 'hero') {
         const p = batch[0];
         const aspect = p.width / p.height;
@@ -5482,11 +7412,14 @@ function measureTextWithSpacing(ctx, text, lsPx) {
         els.push(makeAutoPhotoEl(p, x, y, w, h, {
           frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth
         }));
-        const cap = (includeExif && formatPhotoCaption(p)) || `${chapterTitle} · Recuerdo destacado`;
-        els.push(makeAutoTextEl(cap, safe.x + 0.2, y + h + 0.22, safe.w - 0.4, 0.55, {
+        const fallback = `${chapterTitle} · Recuerdo destacado`;
+        const cap = (includeExif && formatPhotoCaption(p)) || fallback;
+        const capEl = makeAutoTextEl(cap, safe.x + 0.2, y + h + 0.22, safe.w - 0.4, 0.55, {
           font: theme.metaFont, fontSize: 8.5, italic: false, align: 'center',
           color: theme.textSecondary, letterSpacing: 0.5
-        }));
+        });
+        if (includeExif) attachExifLink(capEl, p.id, 'autoCaption', fallback);
+        els.push(capEl);
       } else if (layoutKind === 'diptych') {
         const [p1, p2] = batch;
         const bothPortrait = (p1.height >= p1.width) && (p2.height >= p2.width);
@@ -5504,10 +7437,13 @@ function measureTextWithSpacing(ctx, text, lsPx) {
           els.push(makeAutoPhotoEl(p2, safe.x, safe.y + ch + gap, safe.w, ch, { frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth }));
         }
         if (includeExif) {
-          const cap = formatPhotoCaption(p1) || formatPhotoCaption(p2) || chapterTitle;
-          els.push(makeAutoTextEl(cap, safe.x, safe.y + availH + 0.12, safe.w, 0.35, {
+          const capPhoto = formatPhotoCaption(p1) ? p1 : (formatPhotoCaption(p2) ? p2 : p1);
+          const cap = formatPhotoCaption(capPhoto) || chapterTitle;
+          const capEl = makeAutoTextEl(cap, safe.x, safe.y + availH + 0.12, safe.w, 0.35, {
             font: theme.metaFont, fontSize: 8, align: 'center', color: theme.textSecondary
-          }));
+          });
+          attachExifLink(capEl, capPhoto.id, 'autoCaption', chapterTitle);
+          els.push(capEl);
         }
       } else if (layoutKind === 'triptych') {
         const [p1, p2, p3] = batch;
@@ -5519,10 +7455,14 @@ function measureTextWithSpacing(ctx, text, lsPx) {
         els.push(makeAutoPhotoEl(p1, safe.x, safe.y, safe.w, topH, { frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth }));
         els.push(makeAutoPhotoEl(p2, safe.x, safe.y + topH + gap, botW, botH, { frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth }));
         els.push(makeAutoPhotoEl(p3, safe.x + botW + gap, safe.y + topH + gap, botW, botH, { frameStyle: theme.frameStyle, frameColor: theme.frameColor, frameWidth: theme.frameWidth }));
-        const cap = (includeExif && (formatPhotoCaption(p1) || formatPhotoCaption(p2))) || `${chapterTitle} · Detalles del viaje`;
-        els.push(makeAutoTextEl(cap, safe.x, safe.y + availH + 0.15, safe.w, 0.4, {
+        const capPhoto = formatPhotoCaption(p1) ? p1 : (formatPhotoCaption(p2) ? p2 : p1);
+        const fallback = `${chapterTitle} · Detalles del viaje`;
+        const cap = (includeExif && formatPhotoCaption(capPhoto)) || fallback;
+        const capEl = makeAutoTextEl(cap, safe.x, safe.y + availH + 0.15, safe.w, 0.4, {
           font: theme.bodyFont, fontSize: 9.5, italic: true, align: 'center', color: theme.textSecondary
-        }));
+        });
+        if (includeExif) attachExifLink(capEl, capPhoto.id, 'autoCaption', fallback);
+        els.push(capEl);
       } else if (layoutKind === 'mosaic') {
         const noteH = 1.15;
         const gridH = safe.h - noteH - 0.18;
@@ -5544,13 +7484,13 @@ function measureTextWithSpacing(ctx, text, lsPx) {
         els.push(makeAutoShapeEl('line', safe.x, safe.y + gridH + 0.14, safe.w * 0.25, 0.05, {
           hasFill: false, strokeWidth: 1.2, strokeColor: theme.accent
         }));
+        const baseNote = `${chapterTitle.toUpperCase()} · ANÉCDOTA\nEscribe aquí qué restaurante descubristeis, qué anécdota os hizo reír o qué olor recordáis de este día.`;
         const metaNote = includeExif && formatPhotoCaption(batch[0]) ? `\n${formatPhotoCaption(batch[0])}` : '';
-        els.push(makeAutoTextEl(
-          `${chapterTitle.toUpperCase()} · ANÉCDOTA\nEscribe aquí qué restaurante descubristeis, qué anécdota os hizo reír o qué olor recordáis de este día.${metaNote}`,
-          safe.x, safe.y + gridH + 0.24, safe.w, noteH - 0.15, {
-            font: theme.bodyFont, fontSize: 9.5, align: 'left', color: theme.textSecondary, lineHeight: 1.45
-          }
-        ));
+        const noteEl = makeAutoTextEl(baseNote + metaNote, safe.x, safe.y + gridH + 0.24, safe.w, noteH - 0.15, {
+          font: theme.bodyFont, fontSize: 9.5, align: 'left', color: theme.textSecondary, lineHeight: 1.45
+        });
+        if (includeExif && batch[0]) attachExifLink(noteEl, batch[0].id, 'mosaicNote', baseNote);
+        els.push(noteEl);
       } else if (layoutKind === 'collage') {
         // Collage orgánico estilo Polaroid con ligera rotación artística
         const count = Math.min(batch.length, 4);
@@ -5581,10 +7521,13 @@ function measureTextWithSpacing(ctx, text, lsPx) {
             }));
           });
         }
-        const tag = (includeExif && formatPhotoCaption(batch[0])) || `${chapterTitle} · Instantes`;
-        els.push(makeAutoTextEl(tag, safe.x, safe.y + safe.h - 0.42, safe.w, 0.36, {
+        const fallback = `${chapterTitle} · Instantes`;
+        const tag = (includeExif && formatPhotoCaption(batch[0])) || fallback;
+        const tagEl = makeAutoTextEl(tag, safe.x, safe.y + safe.h - 0.42, safe.w, 0.36, {
           font: theme.metaFont, fontSize: 8.5, align: 'center', color: theme.textSecondary, letterSpacing: 1
-        }));
+        });
+        if (includeExif && batch[0]) attachExifLink(tagEl, batch[0].id, 'autoCaption', fallback);
+        els.push(tagEl);
       }
 
       // Número de página discreto en el margen inferior exterior
@@ -5717,6 +7660,7 @@ function measureTextWithSpacing(ctx, text, lsPx) {
         const themeId = document.querySelector('input[name="auto-theme"]:checked')?.value || 'kinfolk';
         const theme = AUTO_THEMES[themeId] || AUTO_THEMES.kinfolk;
         const includeIntro = document.getElementById('auto-opt-intro').checked;
+		const includeTocSections = Boolean(document.getElementById('auto-opt-toc-sections')?.checked);
         const includeExif = document.getElementById('auto-opt-exif').checked;
         const genCover = document.getElementById('auto-opt-cover').checked;
         const padToMin = document.getElementById('auto-opt-minpages').checked;
@@ -5744,7 +7688,7 @@ function measureTextWithSpacing(ctx, text, lsPx) {
             const item = targets[i];
             const cacheKey = `${item.lat.toFixed(2)},${item.lon.toFixed(2)}`;
             let city = geocodeCache.get(cacheKey);
-            if (city === undefined && netCalls < 12) {
+            if (city === undefined && netCalls < 30) {
               setProg(15 + Math.round(((i + 1) / Math.max(1, targets.length)) * 25), `Detectando ubicación GPS (${i + 1}/${targets.length})...`);
               city = await reverseGeocodeCity(item.lat, item.lon);
               netCalls++;
@@ -5759,10 +7703,14 @@ function measureTextWithSpacing(ctx, text, lsPx) {
             }
           }
 
-          // Actualizar el resumen de lugares en capítulos de "Días y Lugares"
+          // Actualizar el resumen de lugares en capítulos de "Días y Lugares" y "Mes y Lugares"
           chapters.forEach(c => {
             if (c.sections && c.isDateChapter) {
-              const names = [...new Set(c.sections.map(s => s.title).filter(t => !t.startsWith('Parada ') && !t.startsWith('Momento ')))];
+              const names = [...new Set(
+                c.sections
+                  .map(s => s.title)
+                  .filter(t => !t.startsWith('Parada ') && !t.startsWith('Momento ') && !t.startsWith('Sin ubicación '))
+              )];
               if (names.length > 0) c.placeSummary = names.join(' · ');
             }
           });
@@ -6006,6 +7954,7 @@ function measureTextWithSpacing(ctx, text, lsPx) {
         state.pages = newPages;
         state.currentPageIndex = 0;
         state.selectedId = null;
+		state.includeSectionsInToc = includeTocSections;
         syncIndexWithHeadings();
 
         // 5. DISEÑAR PORTADA COMPLETA CON EL LOMO EXACTO YA CALCULADO
@@ -6122,8 +8071,13 @@ function measureTextWithSpacing(ctx, text, lsPx) {
             width: p.width,
             height: p.height,
             exif: p.exif || {},
+			exifManualOverride: Boolean(p.exifManualOverride),
             file: fileRel,
-            thumbFile: thumbRel
+            thumbFile: thumbRel,
+			relPath: p.relPath || '',
+            fileSize: p.fileSize || 0,
+            fileLastModified: p.fileLastModified || 0,
+            source: p.source || 'folder'
           });
 
           if (i % 20 === 0) await new Promise(r => setTimeout(r, 0));
@@ -6226,9 +8180,19 @@ function measureTextWithSpacing(ctx, text, lsPx) {
       lastInspectorHistoryKey = '';
       rebuildPhotoIndex();
       document.getElementById('project-title').value = state.title || 'Mi Libro KDP';
+	  photoGalleryFilter = 'all';
+      batchSelectMode = false;
+      selectedPhotoIds.clear();
+      lastBatchAnchorId = null;
+	  gridSelectedPageIds.clear();
+      gridLastAnchorPageId = null;
+      closePageGridModal();
       renderPhotoGallery();
       setViewMode(state.viewMode || 'single');
       setMode(state.mode || 'interior');
+	  activeDirectoryHandle = null;
+      activeFolderName = '';
+      updateLinkedFolderUI();
     }
 
     async function loadProjectFile(e) {
