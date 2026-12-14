@@ -40,6 +40,7 @@
   <script src="https://cdn.jsdelivr.net/npm/exifr/dist/full.umd.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/csp/iife/heic-to.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
   <style>
     * { box-sizing: border-box; }
@@ -292,15 +293,15 @@
         <button onclick="adjustZoom(0.1)" class="px-2 py-1.5 hover:bg-studio-700 rounded-r-lg text-slate-300">+</button>
       </div>
 
-      <!-- Guardar / Cargar JSON -->
+      <!-- Guardar / Cargar Proyecto (.kdp.zip / .kdp.json) -->
       <div class="flex items-center bg-studio-800 rounded-lg border border-studio-700">
-        <button onclick="saveProjectJSON()" title="Guardar proyecto (.kdp.json)" class="p-1.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-l-lg">
+        <button onclick="saveProjectZip()" title="Guardar proyecto (.kdp.zip)" class="p-1.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-l-lg">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
         </button>
-        <button onclick="document.getElementById('load-json-input').click()" title="Cargar proyecto (.kdp.json)" class="p-1.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-r-lg border-l border-studio-700">
+        <button onclick="document.getElementById('load-project-input').click()" title="Cargar proyecto (.kdp.zip o .kdp.json)" class="p-1.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-r-lg border-l border-studio-700">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
         </button>
-        <input id="load-json-input" type="file" accept=".json,.kdp.json" class="hidden" onchange="loadProjectJSON(event)" />
+        <input id="load-project-input" type="file" accept=".zip,.kdp.zip,.json,.kdp.json" class="hidden" onchange="loadProjectFile(event)" />
       </div>
 
       <!-- Botón Exportar KDP -->
@@ -1032,7 +1033,7 @@
     function getElementPhotoSrc(el) {
       if (el.photoId) {
         const p = photoMapCache.get(el.photoId) || state.photos.find(ph => ph.id === el.photoId);
-        if (p && p.dataUrl) return p.dataUrl;
+        if (p) return p.objectUrl || p.dataUrl || '';
       }
       return el.src || '';
     }
@@ -1592,69 +1593,107 @@
       return null;
     }
 
-    // Optimiza fotos muy grandes (ej. 48 MP de iPhone) a máx. 3600 px (>300 DPI en KDP) para evitar saturar la memoria
-    async function blobToOptimizedJpegDataURL(blob, maxEdge = 3600) {
-      if (typeof createImageBitmap === 'function') {
-        try {
-          const bmp = await createImageBitmap(blob);
-          let w = bmp.width;
-          let h = bmp.height;
-          if (Math.max(w, h) > maxEdge) {
-            const scale = maxEdge / Math.max(w, h);
-            w = Math.round(w * scale);
-            h = Math.round(h * scale);
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(bmp, 0, 0, w, h);
-          bmp.close();
-          return canvas.toDataURL('image/jpeg', 0.92);
-        } catch (e) {
-          // Continuar con FileReader si createImageBitmap no soporta ese Blob
-        }
-      }
-      return await readFileAsDataURL(blob);
+    function canvasToJpegBlob(canvas, quality = 0.9) {
+      return new Promise((res, rej) => {
+        canvas.toBlob(b => (b ? res(b) : rej(new Error('No se pudo codificar JPEG'))), 'image/jpeg', quality);
+      });
     }
 
-    async function convertHeicToDataURL(file) {
-      // Nivel 1: Decodificación nativa del navegador/SO (Safari / macOS / iOS / Windows con códec HEIF)
+    function dataUrlToBlob(dataUrl) {
+      const [header, b64] = dataUrl.split(',');
+      const mime = (header.match(/:(.*?);/) || [])[1] || 'image/jpeg';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    }
+
+    async function processPhotoBlobForLibrary(inputBlob, maxEdge = 3000, thumbMax = 300) {
+      let source = null;
+      let natW = 0, natH = 0;
+      let shouldCloseBitmap = false;
+      let tempUrl = null;
+
+      try {
+        if (typeof createImageBitmap === 'function') {
+          try {
+            source = await createImageBitmap(inputBlob);
+            natW = source.width;
+            natH = source.height;
+            shouldCloseBitmap = true;
+          } catch (_) {}
+        }
+
+        if (!source) {
+          tempUrl = URL.createObjectURL(inputBlob);
+          source = await loadImageForCanvas(tempUrl);
+          natW = source.naturalWidth;
+          natH = source.naturalHeight;
+        }
+
+        // 1. Imagen principal optimizada (máx. 3000px = 300 DPI reales en página de 10")
+        let finalW = natW, finalH = natH;
+        let mainBlob = inputBlob;
+        const isAlreadyJpeg = (inputBlob.type || '').toLowerCase() === 'image/jpeg';
+
+        if (Math.max(natW, natH) > maxEdge || !isAlreadyJpeg) {
+          const scale = Math.min(1, maxEdge / Math.max(natW, natH));
+          finalW = Math.max(1, Math.round(natW * scale));
+          finalH = Math.max(1, Math.round(natH * scale));
+          const cMain = document.createElement('canvas');
+          cMain.width = finalW;
+          cMain.height = finalH;
+          cMain.getContext('2d').drawImage(source, 0, 0, finalW, finalH);
+          mainBlob = await canvasToJpegBlob(cMain, 0.9);
+          cMain.width = 0; cMain.height = 0;
+        }
+
+        // 2. Miniatura ligera para la galería lateral (~300px)
+        const tScale = Math.min(1, thumbMax / Math.max(natW, natH));
+        const tW = Math.max(1, Math.round(natW * tScale));
+        const tH = Math.max(1, Math.round(natH * tScale));
+        const cThumb = document.createElement('canvas');
+        cThumb.width = tW;
+        cThumb.height = tH;
+        cThumb.getContext('2d').drawImage(source, 0, 0, tW, tH);
+        const thumbBlob = await canvasToJpegBlob(cThumb, 0.72);
+        cThumb.width = 0; cThumb.height = 0;
+
+        return {
+          blob: mainBlob,
+          thumbBlob,
+          objectUrl: URL.createObjectURL(mainBlob),
+          thumbUrl: URL.createObjectURL(thumbBlob),
+          width: finalW,
+          height: finalH
+        };
+      } finally {
+        if (shouldCloseBitmap && source && typeof source.close === 'function') source.close();
+        if (tempUrl) URL.revokeObjectURL(tempUrl);
+      }
+    }
+
+    async function convertHeicToBlob(file) {
+      // Nivel 1: Decodificación nativa del navegador/SO
       if (typeof createImageBitmap === 'function') {
         try {
           const bmp = await createImageBitmap(file);
-          let w = bmp.width;
-          let h = bmp.height;
-          const maxEdge = 3600;
-          if (Math.max(w, h) > maxEdge) {
-            const scale = maxEdge / Math.max(w, h);
-            w = Math.round(w * scale);
-            h = Math.round(h * scale);
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(bmp, 0, 0, w, h);
           bmp.close();
-          return canvas.toDataURL('image/jpeg', 0.92);
-        } catch (_) {
-          // El navegador no decodifica HEIC de forma nativa; pasar al motor WASM
-        }
+          return file;
+        } catch (_) {}
       }
 
-      // Nivel 2: Motor moderno heic-to (libheif 1.23.6 CSP-safe, compatible con iOS 17/18/19 y 10-bit)
+      // Nivel 2: Motor moderno heic-to
       const engine = await ensureModernHeicDecoder();
       const normalizedBlob = file.type ? file : new Blob([file], { type: 'image/heic' });
 
       if (engine === 'heicTo' && typeof window.HeicTo === 'function') {
         try {
-          const jpegBlob = await window.HeicTo({
+          return await window.HeicTo({
             blob: normalizedBlob,
             type: 'image/jpeg',
-            quality: 0.92
+            quality: 0.9
           });
-          return await blobToOptimizedJpegDataURL(jpegBlob);
         } catch (err) {
           console.warn('Error en HeicTo, intentando respaldo heic2any:', file.name, err);
         }
@@ -1665,10 +1704,9 @@
         const result = await window.heic2any({
           blob: normalizedBlob,
           toType: 'image/jpeg',
-          quality: 0.92
+          quality: 0.9
         });
-        const jpegBlob = Array.isArray(result) ? result[0] : result;
-        return await blobToOptimizedJpegDataURL(jpegBlob);
+        return Array.isArray(result) ? result[0] : result;
       }
 
       throw new Error('No se pudo inicializar el decodificador HEIC en este navegador.');
@@ -1678,36 +1716,36 @@
       const files = Array.from(fileList).filter(f => f.type.startsWith('image/') || isHeicFile(f));
       if (files.length === 0) return;
       const fromFolder = files.some(f => f.webkitRelativePath && f.webkitRelativePath.includes('/'));
-      const heicTotal = files.filter(isHeicFile).length;
-      let heicDone = 0;
+      const total = files.length;
       let loadedCount = 0;
       let failedHeic = 0;
       let lastHeicError = '';
 
-      showToast(heicTotal > 0
-        ? `Cargando ${files.length} foto(s) (convirtiendo ${heicTotal} HEIC)...`
-        : `Cargando ${files.length} foto(s) y leyendo metadatos...`);
+      showToast(`Procesando 0/${total} fotos...`);
 
-      for (const file of files) {
+      for (let i = 0; i < total; i++) {
+        const file = files[i];
         const isHeic = isHeicFile(file);
         try {
-          // 1. Extraer metadatos EXIF del archivo original antes de convertirlo
-          const exif = await extractExifSafe(file);
-          // 2. Convertir HEIC/HEIF a JPEG compatible con todos los navegadores y jsPDF
-          if (isHeic) {
-            heicDone++;
-            showToast(`Convirtiendo HEIC (${heicDone}/${heicTotal}): ${file.name}...`);
+          if (i % 5 === 0 || isHeic) {
+            showToast(`Procesando ${i + 1}/${total}${isHeic ? ' (HEIC)' : ''}: ${file.name}`);
+            await new Promise(r => setTimeout(r, 0));
           }
-          const dataUrl = isHeic ? await convertHeicToDataURL(file) : await readFileAsDataURL(file);
-          const imgSize = await getImageNaturalSize(dataUrl);
+          const exif = await extractExifSafe(file);
+          const rawBlob = isHeic ? await convertHeicToBlob(file) : file;
+          const processed = await processPhotoBlobForLibrary(rawBlob);
           const folder = extractSubfolderName(file.webkitRelativePath || '');
+
           state.photos.push({
             id: uid(),
             name: file.name,
             folder,
-            dataUrl,
-            width: imgSize.w,
-            height: imgSize.h,
+            blob: processed.blob,
+            thumbBlob: processed.thumbBlob,
+            objectUrl: processed.objectUrl,
+            thumbUrl: processed.thumbUrl,
+            width: processed.width,
+            height: processed.height,
             exif
           });
           loadedCount++;
@@ -1827,27 +1865,75 @@
       rebuildPhotoIndex();
       updateAutoBookBanner();
       const container = document.getElementById('photo-gallery');
+      container.innerHTML = '';
+
       if (state.photos.length === 0) {
         container.innerHTML = `<div class="col-span-2 text-center py-8 text-xs text-slate-500 border border-dashed border-studio-700 rounded-lg">No hay fotos cargadas aún.</div>`;
         return;
       }
-      container.innerHTML = state.photos.map(p => `
-        <div class="group relative bg-studio-850 rounded-lg overflow-hidden border border-studio-700 hover:border-sky-500 transition">
-          <img src="${p.dataUrl}" class="w-full h-24 object-cover cursor-pointer"
-               onclick="addPhotoToCanvas('${p.id}')"
-               draggable="true" ondragstart="event.dataTransfer.setData('photoId', '${p.id}')"
-               title="Clic para añadir al lienzo" />
-          <div class="absolute top-1 right-1 flex gap-1">
-            ${p.exif.gps ? `<span class="bg-emerald-600/90 text-white text-[9px] px-1 rounded" title="Tiene GPS">GPS</span>` : ''}
-            ${p.exif.date ? `<span class="bg-sky-600/90 text-white text-[9px] px-1 rounded" title="Tiene Fecha">📅</span>` : ''}
-          </div>
-          ${p.folder ? `<div class="absolute bottom-7 left-1 bg-black/70 text-[9px] text-slate-200 px-1.5 py-0.5 rounded max-w-[90%] truncate">${p.folder}</div>` : ''}
-          <div class="p-1.5 flex items-center justify-between gap-1 bg-studio-900/90">
-            <span class="text-[10px] text-slate-300 truncate">${p.name}</span>
-            <button onclick="inspectPhoto('${p.id}')" class="text-[9px] bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white px-1.5 py-0.5 rounded shrink-0 transition" title="Ver metadatos EXIF">EXIF</button>
-          </div>
-        </div>
-      `).join('');
+
+      const frag = document.createDocumentFragment();
+      for (const p of state.photos) {
+        const card = document.createElement('div');
+        card.className = 'group relative bg-studio-850 rounded-lg overflow-hidden border border-studio-700 hover:border-sky-500 transition';
+
+        const img = document.createElement('img');
+        img.src = p.thumbUrl || p.objectUrl || p.dataUrl || '';
+        img.className = 'w-full h-24 object-cover cursor-pointer';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.draggable = true;
+        img.title = 'Clic para añadir al lienzo';
+        img.onclick = () => addPhotoToCanvas(p.id);
+        img.ondragstart = (e) => e.dataTransfer.setData('photoId', p.id);
+        card.appendChild(img);
+
+        if (p.exif?.gps || p.exif?.date) {
+          const badges = document.createElement('div');
+          badges.className = 'absolute top-1 right-1 flex gap-1 pointer-events-none';
+          if (p.exif.gps) {
+            const b = document.createElement('span');
+            b.className = 'bg-emerald-600/90 text-white text-[9px] px-1 rounded';
+            b.title = 'Tiene GPS';
+            b.textContent = 'GPS';
+            badges.appendChild(b);
+          }
+          if (p.exif.date) {
+            const b = document.createElement('span');
+            b.className = 'bg-sky-600/90 text-white text-[9px] px-1 rounded';
+            b.title = 'Tiene Fecha';
+            b.textContent = '📅';
+            badges.appendChild(b);
+          }
+          card.appendChild(badges);
+        }
+
+        if (p.folder) {
+          const folderTag = document.createElement('div');
+          folderTag.className = 'absolute bottom-7 left-1 bg-black/70 text-[9px] text-slate-200 px-1.5 py-0.5 rounded max-w-[90%] truncate pointer-events-none';
+          folderTag.textContent = p.folder;
+          card.appendChild(folderTag);
+        }
+
+        const footer = document.createElement('div');
+        footer.className = 'p-1.5 flex items-center justify-between gap-1 bg-studio-900/90';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'text-[10px] text-slate-300 truncate';
+        nameSpan.textContent = p.name;
+
+        const exifBtn = document.createElement('button');
+        exifBtn.className = 'text-[9px] bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white px-1.5 py-0.5 rounded shrink-0 transition';
+        exifBtn.title = 'Ver metadatos EXIF';
+        exifBtn.textContent = 'EXIF';
+        exifBtn.onclick = () => inspectPhoto(p.id);
+
+        footer.appendChild(nameSpan);
+        footer.appendChild(exifBtn);
+        card.appendChild(footer);
+        frag.appendChild(card);
+      }
+      container.appendChild(frag);
     }
 
     function inspectPhoto(photoId) {
@@ -3239,7 +3325,7 @@
         if (p) {
           box.innerHTML = `
             <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Metadatos EXIF</h3>
-            <img src="${p.dataUrl}" class="w-full h-32 object-cover rounded-lg border border-studio-700" />
+            <img src="${p.thumbUrl || p.objectUrl || p.dataUrl || ''}" class="w-full h-32 object-cover rounded-lg border border-studio-700" />
             <div class="text-xs font-semibold text-white truncate">${p.name}</div>
             <div class="text-[11px] text-slate-400">Resolución: ${p.width} × ${p.height} px</div>
             ${renderExifButtonsHTML(p.exif)}
@@ -5203,42 +5289,276 @@ function measureTextWithSpacing(ctx, text, lsPx) {
     /* =========================================================================
        17. GUARDADO / CARGA JSON Y MANIFEST PWA
        ========================================================================= */
-    function saveProjectJSON() {
-      state.title = document.getElementById('project-title').value;
-      normalizeProjectImageRefs(state);
-      const blob = new Blob([JSON.stringify(state)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${state.title.replace(/[^a-z0-9_\-]/gi, '_')}.kdp.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('Proyecto guardado en formato .kdp.json');
+    function getExtFromMime(mime = '') {
+      const m = mime.toLowerCase();
+      if (m.includes('png')) return 'png';
+      if (m.includes('webp')) return 'webp';
+      return 'jpg';
     }
 
-    function loadProjectJSON(e) {
+    function getMimeFromPath(path = '') {
+      const p = path.toLowerCase();
+      if (p.endsWith('.png')) return 'image/png';
+      if (p.endsWith('.webp')) return 'image/webp';
+      return 'image/jpeg';
+    }
+
+    function revokeAllPhotoUrls(photos = []) {
+      for (const p of photos) {
+        if (p.objectUrl && p.objectUrl.startsWith('blob:')) URL.revokeObjectURL(p.objectUrl);
+        if (p.thumbUrl && p.thumbUrl.startsWith('blob:')) URL.revokeObjectURL(p.thumbUrl);
+      }
+    }
+
+    async function createThumbnailOnly(blob, thumbMax = 300) {
+      let source = null, shouldClose = false, tempUrl = null;
+      try {
+        if (typeof createImageBitmap === 'function') {
+          try {
+            source = await createImageBitmap(blob);
+            shouldClose = true;
+          } catch (_) {}
+        }
+        if (!source) {
+          tempUrl = URL.createObjectURL(blob);
+          source = await loadImageForCanvas(tempUrl);
+        }
+        const natW = source.width || source.naturalWidth;
+        const natH = source.height || source.naturalHeight;
+        const scale = Math.min(1, thumbMax / Math.max(natW, natH));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(natW * scale));
+        c.height = Math.max(1, Math.round(natH * scale));
+        c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+        const thumbBlob = await canvasToJpegBlob(c, 0.72);
+        c.width = 0; c.height = 0;
+        return thumbBlob;
+      } finally {
+        if (shouldClose && source && typeof source.close === 'function') source.close();
+        if (tempUrl) URL.revokeObjectURL(tempUrl);
+      }
+    }
+
+    async function saveProjectZip() {
+      if (typeof JSZip === 'undefined') {
+        showToast('JSZip no disponible sin conexión; usando respaldo .kdp.json...');
+        return saveProjectJSONLegacy();
+      }
+
+      state.title = document.getElementById('project-title').value;
+      normalizeProjectImageRefs(state);
+      showToast(`Empaquetando proyecto (${state.photos.length} fotos)...`);
+
+      try {
+        const zip = new JSZip();
+        const imgDir = zip.folder('images');
+        const thumbDir = zip.folder('thumbs');
+        const photosManifest = [];
+
+        for (let i = 0; i < state.photos.length; i++) {
+          const p = state.photos[i];
+          const mainBlob = p.blob || (p.dataUrl ? dataUrlToBlob(p.dataUrl) : null);
+          let fileRel = '';
+          let thumbRel = '';
+
+          if (mainBlob) {
+            const ext = getExtFromMime(mainBlob.type);
+            fileRel = `images/${p.id}.${ext}`;
+            // STORE evita recomprimir JPEG: mucho más rápido y sin picos de RAM
+            imgDir.file(`${p.id}.${ext}`, mainBlob, { compression: 'STORE' });
+          }
+          if (p.thumbBlob) {
+            thumbRel = `thumbs/${p.id}.jpg`;
+            thumbDir.file(`${p.id}.jpg`, p.thumbBlob, { compression: 'STORE' });
+          }
+
+          photosManifest.push({
+            id: p.id,
+            name: p.name,
+            folder: p.folder || '',
+            width: p.width,
+            height: p.height,
+            exif: p.exif || {},
+            file: fileRel,
+            thumbFile: thumbRel
+          });
+
+          if (i % 20 === 0) await new Promise(r => setTimeout(r, 0));
+        }
+
+        const { photos, ...restState } = state;
+        const manifest = {
+          format: 'kdp-studio-zip',
+          version: 2,
+          ...restState,
+          photos: photosManifest
+        };
+
+        zip.file('project.json', JSON.stringify(manifest), { compression: 'DEFLATE' });
+
+        let lastPct = -1;
+        const zipBlob = await zip.generateAsync(
+          { type: 'blob', streamFiles: true },
+          (meta) => {
+            const pct = Math.round(meta.percent);
+            if (pct >= lastPct + 10 || pct === 100) {
+              lastPct = pct;
+              showToast(`Generando .kdp.zip (${pct}%)...`);
+            }
+          }
+        );
+
+        const url = URL.createObjectURL(zipBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${(state.title || 'proyecto').replace(/[^a-z0-9_\-]/gi, '_')}.kdp.zip`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        showToast(`Proyecto guardado (${(zipBlob.size / (1024 * 1024)).toFixed(1)} MB)`);
+      } catch (err) {
+        console.error('Error guardando .kdp.zip:', err);
+        showToast('Error al generar el archivo .kdp.zip');
+      }
+    }
+
+    // Respaldo .kdp.json por fragmentos si no hubiera JSZip disponible
+    async function saveProjectJSONLegacy() {
+      state.title = document.getElementById('project-title').value;
+      normalizeProjectImageRefs(state);
+      try {
+        const { photos, ...restState } = state;
+        const restJson = JSON.stringify(restState);
+        const parts = [restJson.slice(0, -1), ',"photos":['];
+
+        for (let i = 0; i < photos.length; i++) {
+          const p = photos[i];
+          const dataUrl = p.dataUrl || (p.blob ? await readFileAsDataURL(p.blob) : '');
+          if (i > 0) parts.push(',');
+          parts.push(JSON.stringify({
+            id: p.id, name: p.name, folder: p.folder || '',
+            width: p.width, height: p.height, exif: p.exif || {}, dataUrl
+          }));
+          if (i % 10 === 0) await new Promise(r => setTimeout(r, 0));
+        }
+        parts.push(']}');
+
+        const blob = new Blob(parts, { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${(state.title || 'proyecto').replace(/[^a-z0-9_\-]/gi, '_')}.kdp.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        showToast('Proyecto guardado en formato .kdp.json');
+      } catch (err) {
+        console.error('Error guardando JSON:', err);
+        showToast('Error al guardar el proyecto');
+      }
+    }
+
+    async function hydrateLoadedPhotos(photos) {
+      for (let i = 0; i < photos.length; i++) {
+        const p = photos[i];
+        if (p.dataUrl && !p.objectUrl) {
+          try {
+            const rawBlob = dataUrlToBlob(p.dataUrl);
+            const processed = await processPhotoBlobForLibrary(rawBlob, 3000, 300);
+            p.blob = processed.blob;
+            p.thumbBlob = processed.thumbBlob;
+            p.objectUrl = processed.objectUrl;
+            p.thumbUrl = processed.thumbUrl;
+            delete p.dataUrl;
+          } catch (_) {}
+        }
+        if (i % 10 === 0) await new Promise(r => setTimeout(r, 0));
+      }
+    }
+
+    function applyLoadedProjectState(loaded) {
+      revokeAllPhotoUrls(state.photos);
+      state = loaded;
+      historyStack = [];
+      redoStack = [];
+      croppingId = null;
+      lastInspectorHistoryKey = '';
+      rebuildPhotoIndex();
+      document.getElementById('project-title').value = state.title || 'Mi Libro KDP';
+      renderPhotoGallery();
+      setViewMode(state.viewMode || 'single');
+      setMode(state.mode || 'interior');
+    }
+
+    async function loadProjectFile(e) {
       const file = e.target.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const loaded = JSON.parse(reader.result);
-          if (loaded.kdp && loaded.pages && loaded.cover) {
-            normalizeProjectImageRefs(loaded);
-            state = loaded;
-            historyStack = [];
-            redoStack = [];
-            rebuildPhotoIndex();
-            document.getElementById('project-title').value = state.title || 'Mi Libro KDP';
-            renderPhotoGallery();
-            setMode(state.mode || 'interior');
-            showToast('Proyecto cargado correctamente');
+
+      try {
+        // Detectar ZIP por firma binaria (PK\x03\x04) o extensión
+        const header = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+        const isZip = (header[0] === 0x50 && header[1] === 0x4B) || /\.zip$/i.test(file.name);
+
+        if (isZip) {
+          if (typeof JSZip === 'undefined') {
+            showToast('Se necesita JSZip para abrir archivos .kdp.zip');
+            return;
           }
-        } catch (err) {
-          showToast('Error al leer el archivo de proyecto');
+          showToast('Abriendo proyecto .kdp.zip...');
+          const zip = await JSZip.loadAsync(file);
+          const manifestEntry = zip.file('project.json');
+          if (!manifestEntry) throw new Error('Falta project.json dentro del archivo ZIP');
+
+          const loaded = JSON.parse(await manifestEntry.async('string'));
+          if (!loaded.kdp || !loaded.pages || !loaded.cover) {
+            throw new Error('Estructura de proyecto no válida');
+          }
+
+          const total = (loaded.photos || []).length;
+          for (let i = 0; i < total; i++) {
+            const p = loaded.photos[i];
+            if (p.file && zip.file(p.file)) {
+              const buf = await zip.file(p.file).async('arraybuffer');
+              const mime = getMimeFromPath(p.file);
+              p.blob = new Blob([buf], { type: mime });
+              p.objectUrl = URL.createObjectURL(p.blob);
+
+              if (p.thumbFile && zip.file(p.thumbFile)) {
+                const tBuf = await zip.file(p.thumbFile).async('arraybuffer');
+                p.thumbBlob = new Blob([tBuf], { type: 'image/jpeg' });
+                p.thumbUrl = URL.createObjectURL(p.thumbBlob);
+              } else {
+                p.thumbBlob = await createThumbnailOnly(p.blob, 300);
+                p.thumbUrl = URL.createObjectURL(p.thumbBlob);
+              }
+            }
+            delete p.file;
+            delete p.thumbFile;
+            if (i % 15 === 0) {
+              showToast(`Cargando fotos (${i + 1}/${total})...`);
+              await new Promise(r => setTimeout(r, 0));
+            }
+          }
+
+          normalizeProjectImageRefs(loaded);
+          applyLoadedProjectState(loaded);
+          showToast(`Proyecto .kdp.zip cargado (${total} fotos)`);
+        } else {
+          showToast('Cargando proyecto .kdp.json...');
+          const text = await file.text();
+          const loaded = JSON.parse(text);
+          if (!loaded.kdp || !loaded.pages || !loaded.cover) {
+            throw new Error('Estructura de proyecto no válida');
+          }
+          normalizeProjectImageRefs(loaded);
+          await hydrateLoadedPhotos(loaded.photos);
+          applyLoadedProjectState(loaded);
+          showToast('Proyecto .kdp.json cargado correctamente');
         }
-      };
-      reader.readAsText(file);
+      } catch (err) {
+        console.error('Error cargando proyecto:', err);
+        showToast('Error al leer el archivo de proyecto');
+      } finally {
+        e.target.value = '';
+      }
     }
 
     function saveLightPreferences() {
