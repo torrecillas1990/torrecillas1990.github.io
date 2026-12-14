@@ -83,6 +83,10 @@
       outline: 2px solid #38bdf8;
       outline-offset: 1px;
     }
+	.canvas-element.multi-selected {
+      outline: 2px dashed #38bdf8;
+      outline-offset: 1px;
+    }
     .canvas-element.editing-text {
       cursor: text;
       outline: 2px solid #818cf8;
@@ -161,15 +165,27 @@
       pointer-events: none;
     }
 
-    /* Guías magnéticas */
+    /* Guías magnéticas inteligentes */
     .snap-guide-v, .snap-guide-h {
       position: absolute;
       pointer-events: none;
-      z-index: 45;
+      z-index: 46;
       display: none;
     }
-    .snap-guide-v { top: 0; bottom: 0; width: 1px; background: #ec4899; left: 50%; }
-    .snap-guide-h { left: 0; right: 0; height: 1px; background: #ec4899; top: 50%; }
+    .snap-guide-v {
+      top: 0; bottom: 0; width: 1px;
+      background: #ec4899;
+      box-shadow: 0 0 4px rgba(236, 72, 153, 0.7);
+    }
+    .snap-guide-h {
+      left: 0; right: 0; height: 1px;
+      background: #ec4899;
+      box-shadow: 0 0 4px rgba(236, 72, 153, 0.7);
+    }
+    .snap-guide-v.snap-kdp, .snap-guide-h.snap-kdp {
+      background: #10b981;
+      box-shadow: 0 0 4px rgba(16, 185, 129, 0.75);
+    }
 
     /* Pliego de 2 páginas y sombra de lomo central */
     .stage-page {
@@ -735,6 +751,170 @@
             </button>
           </div>
         </div>
+		<div class="border-t border-studio-800 pt-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-1">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Numeración de Páginas</h2>
+            <span id="pgnum-status-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-studio-800 text-slate-400">Inactiva</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Posición (KDP seguro)</label>
+              <select id="pgnum-position" onchange="updatePageNumberingSetting('position', this.value)"
+                class="w-full bg-studio-800 border border-studio-700 rounded-lg px-1.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-sky-500">
+                <option value="bottom-outer">Inf. exterior (espejo)</option>
+                <option value="bottom-center">Inf. centrado</option>
+                <option value="top-outer">Sup. exterior (espejo)</option>
+                <option value="top-center">Sup. centrado</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Formato</label>
+              <select id="pgnum-format" onchange="updatePageNumberingSetting('format', this.value)"
+                class="w-full bg-studio-800 border border-studio-700 rounded-lg px-1.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-sky-500">
+                <option value="plain">1, 2, 3</option>
+                <option value="dash">— 1 —</option>
+                <option value="pag">Pág. 1</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5">
+            <div class="col-span-2">
+              <label class="block text-[10px] text-slate-400 mb-0.5">Fuente</label>
+              <select id="pgnum-font" onchange="updatePageNumberingSetting('font', this.value)"
+                class="w-full bg-studio-800 border border-studio-700 rounded-lg px-1.5 py-1 text-[11px] text-white focus:outline-none focus:border-sky-500"></select>
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Tamaño (pt)</label>
+              <input id="pgnum-size" type="number" min="6" max="18" step="0.5" value="8.5"
+                onchange="updatePageNumberingSetting('fontSize', +this.value)"
+                class="w-full bg-studio-800 border border-studio-700 rounded-lg px-2 py-1 text-[11px] text-white" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5 items-end">
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Desde página</label>
+              <input id="pgnum-start" type="number" min="1" max="999" value="1"
+                onchange="updatePageNumberingSetting('startPage', Math.max(1, parseInt(this.value, 10) || 1))"
+                class="w-full bg-studio-800 border border-studio-700 rounded-lg px-2 py-1 text-[11px] text-white" />
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input id="pgnum-color" type="color" value="#64748b" onchange="updatePageNumberingSetting('color', this.value)" class="w-8 h-7 shrink-0" title="Color del número" />
+              <label class="flex items-center gap-1 text-[10px] text-slate-300 cursor-pointer leading-tight">
+                <input id="pgnum-autocontrast" type="checkbox" checked onchange="updatePageNumberingSetting('autoContrast', this.checked)" class="accent-sky-500 w-3.5 h-3.5 shrink-0" />
+                <span>Auto en fondos oscuros</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="bg-studio-850 p-2 rounded-lg border border-studio-800 space-y-1.5 text-[11px] text-slate-300">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="pgnum-skip-front" type="checkbox" checked onchange="updatePageNumberingSetting('skipFrontMatter', this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+              <span>Omitir portadilla, prólogo e índice</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="pgnum-skip-chapters" type="checkbox" checked onchange="updatePageNumberingSetting('skipChapters', this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+              <span>Omitir portadillas de capítulo</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="pgnum-skip-fullbleed" type="checkbox" checked onchange="updatePageNumberingSetting('skipFullBleed', this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+              <span>Omitir fotos a sangre completa</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer pt-1 border-t border-studio-800/80">
+              <input id="pgnum-restart" type="checkbox" onchange="updatePageNumberingSetting('restartAtOne', this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+              <span>Empezar conteo en 1 tras omitidas</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" onclick="applyAutoPageNumbering(true)"
+              class="col-span-2 py-1.5 px-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[11px] font-semibold transition">
+              Numerar / Actualizar
+            </button>
+            <button type="button" onclick="removeAllPageNumbers()"
+              class="py-1.5 px-2 bg-studio-800 hover:bg-rose-600 text-slate-300 hover:text-white border border-studio-700 rounded-lg text-[11px] font-semibold transition">
+              Quitar
+            </button>
+          </div>
+        </div>
+		<div class="border-t border-studio-800 pt-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-1">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Encabezados (Running Headers)</h2>
+            <span id="rhead-status-badge" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-studio-800 text-slate-400">Inactivo</span>
+          </div>
+          <p class="text-[10px] text-slate-400 leading-snug">
+            Par (izq.): título del libro · Impar (der.): capítulo actual.
+          </p>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Alineación</label>
+              <select id="rhead-align" onchange="updateRunningHeadersSetting('alignMode', this.value)"
+                class="w-full bg-studio-800 border border-studio-700 rounded-lg px-1.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-sky-500">
+                <option value="outer">Exterior (espejo)</option>
+                <option value="center">Centrado</option>
+                <option value="inner">Interior (lomo)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-0.5">Tamaño (pt)</label>
+              <input id="rhead-size" type="number" min="6" max="14" step="0.5" value="7.5"
+                onchange="updateRunningHeadersSetting('fontSize', +this.value)"
+                class="w-full bg-studio-800 border border-studio-700 rounded-lg px-2 py-1.5 text-[11px] text-white" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 items-end">
+            <div class="col-span-2">
+              <label class="block text-[10px] text-slate-400 mb-0.5">Fuente</label>
+              <select id="rhead-font" onchange="updateRunningHeadersSetting('font', this.value)"
+                class="w-full bg-studio-800 border border-studio-700 rounded-lg px-1.5 py-1 text-[11px] text-white focus:outline-none focus:border-sky-500"></select>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input id="rhead-color" type="color" value="#64748b" onchange="updateRunningHeadersSetting('color', this.value)" class="w-8 h-7 shrink-0" title="Color del encabezado" />
+              <label class="flex items-center gap-1 text-[10px] text-slate-300 cursor-pointer leading-tight" title="Invertir a claro en fondos oscuros">
+                <input id="rhead-autocontrast" type="checkbox" checked onchange="updateRunningHeadersSetting('autoContrast', this.checked)" class="accent-sky-500 w-3.5 h-3.5 shrink-0" />
+                <span>Auto</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="bg-studio-850 p-2 rounded-lg border border-studio-800 space-y-1.5 text-[11px] text-slate-300">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="rhead-uppercase" type="checkbox" checked onchange="updateRunningHeadersSetting('uppercase', this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+              <span>Texto en MAYÚSCULAS editoriales</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="rhead-divider" type="checkbox" onchange="updateRunningHeadersSetting('showDivider', this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+              <span>Añadir línea divisoria fina debajo</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer pt-1 border-t border-studio-800/80">
+              <input id="rhead-skip-front" type="checkbox" checked onchange="updateRunningHeadersSetting('skipFrontMatter', this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+              <span>Omitir portadilla, prólogo e índice</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="rhead-skip-chapters" type="checkbox" checked onchange="updateRunningHeadersSetting('skipChapters', this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+              <span>Omitir portadillas de capítulo</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="rhead-skip-fullbleed" type="checkbox" checked onchange="updateRunningHeadersSetting('skipFullBleed', this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+              <span>Omitir fotos a sangre completa</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" onclick="applyRunningHeaders(true)"
+              class="col-span-2 py-1.5 px-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[11px] font-semibold transition">
+              Aplicar / Actualizar
+            </button>
+            <button type="button" onclick="removeAllRunningHeaders()"
+              class="py-1.5 px-2 bg-studio-800 hover:bg-rose-600 text-slate-300 hover:text-white border border-studio-700 rounded-lg text-[11px] font-semibold transition">
+              Quitar
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- PESTAÑA 6: TÍTULOS, SUBTÍTULOS E ÍNDICE SINCRONIZADO -->
@@ -1236,6 +1416,35 @@
       showMargins: true,
       includeSubtitlesInToc: false,
 	  includeSectionsInToc: false,
+	  pageNumbering: {
+        enabled: false,
+        position: 'bottom-outer', // 'bottom-outer' | 'bottom-center' | 'top-outer' | 'top-center'
+        format: 'plain',          // 'plain' | 'dash' | 'pag'
+        font: 'Roboto Mono',
+        fontSize: 8.5,
+        color: '#64748b',
+        opacity: 0.8,
+        autoContrast: true,
+        startPage: 1,
+        restartAtOne: false,
+        skipFrontMatter: true,
+        skipChapters: true,
+        skipFullBleed: true
+      },
+	  runningHeaders: {
+        enabled: false,
+        alignMode: 'outer',   // 'outer' (espejo exterior) | 'center' | 'inner'
+        font: 'Montserrat',
+        fontSize: 7.5,
+        uppercase: true,
+        color: '#64748b',
+        opacity: 0.72,
+        autoContrast: true,
+        showDivider: false,
+        skipFrontMatter: true,
+        skipChapters: true,
+        skipFullBleed: true
+      },
       zoom: 0.8,
       kdp: {
         binding: 'hardcover',
@@ -1265,6 +1474,82 @@
     let isPanMode = false;
     let isSpacePressed = false;
 	let croppingId = null;
+	let selectedElementIds = new Set();
+
+    function syncSelectionConsistency() {
+      const elements = getActiveCanvasData()?.elements || [];
+      const validIds = new Set(elements.map(e => e.id));
+
+      for (const id of Array.from(selectedElementIds)) {
+        if (!validIds.has(id)) selectedElementIds.delete(id);
+      }
+
+      if (state.selectedId && validIds.has(state.selectedId)) {
+        if (selectedElementIds.size === 0) selectedElementIds.add(state.selectedId);
+      } else {
+        state.selectedId = selectedElementIds.size > 0 ? Array.from(selectedElementIds)[0] : null;
+      }
+    }
+
+    function getSelectedElements() {
+      syncSelectionConsistency();
+      const elements = getActiveCanvasData()?.elements || [];
+      return elements.filter(e => selectedElementIds.has(e.id));
+    }
+
+    function setSingleSelection(id) {
+      selectedElementIds.clear();
+      if (id) selectedElementIds.add(id);
+      state.selectedId = id || null;
+    }
+
+    function clearElementSelection() {
+      selectedElementIds.clear();
+      state.selectedId = null;
+      croppingId = null;
+    }
+
+    function toggleElementInSelection(id) {
+      syncSelectionConsistency();
+      if (selectedElementIds.has(id)) {
+        selectedElementIds.delete(id);
+        if (state.selectedId === id) {
+          const remaining = Array.from(selectedElementIds);
+          state.selectedId = remaining.length > 0 ? remaining[remaining.length - 1] : null;
+        }
+        return false;
+      } else {
+        selectedElementIds.add(id);
+        state.selectedId = id;
+        return true;
+      }
+    }
+
+    function selectAllElementsOnCurrentPage() {
+      const elements = getActiveCanvasData()?.elements || [];
+      if (elements.length === 0) return;
+      croppingId = null;
+      state.inspectedPhotoId = null;
+      selectedElementIds = new Set(elements.map(e => e.id));
+      state.selectedId = elements[elements.length - 1].id;
+      renderStage();
+      renderInspector();
+      showToast(`${elements.length} elemento${elements.length === 1 ? '' : 's'} seleccionado${elements.length === 1 ? '' : 's'}`);
+    }
+
+    function getGroupBoundsIn(elements) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const item of elements) {
+        const b = typeof getElementBoundsIn === 'function'
+          ? getElementBoundsIn(item)
+          : { minX: item.x, minY: item.y, maxX: item.x + item.w, maxY: item.y + item.h };
+        if (b.minX < minX) minX = b.minX;
+        if (b.minY < minY) minY = b.minY;
+        if (b.maxX > maxX) maxX = b.maxX;
+        if (b.maxY > maxY) maxY = b.maxY;
+      }
+      return { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY };
+    }
 
     function computeImageCropGeometry(iw, ih, natW, natH, el) {
       const safeNatW = natW || 1000;
@@ -1282,6 +1567,26 @@
       const offsetY = -maxPanY * (cropY / 100);
 
       return { zoom, cropX, cropY, dispW, dispH, maxPanX, maxPanY, offsetX, offsetY };
+    }
+	
+	function getImageFilterValues(el) {
+      return {
+        brightness: el?.brightness ?? 100,
+        contrast: el?.contrast ?? 100,
+        saturation: el?.saturation ?? 100,
+        grayscale: el?.grayscale ?? 0
+      };
+    }
+
+    function hasCustomImageFilters(el) {
+      const f = getImageFilterValues(el);
+      return f.brightness !== 100 || f.contrast !== 100 || f.saturation !== 100 || f.grayscale !== 0;
+    }
+
+    function buildImageFilterCSS(el) {
+      if (!hasCustomImageFilters(el)) return 'none';
+      const f = getImageFilterValues(el);
+      return `brightness(${f.brightness}%) contrast(${f.contrast}%) saturate(${f.saturation}%) grayscale(${f.grayscale}%)`;
     }
 
     function uid() {
@@ -1423,7 +1728,9 @@
         pages: state.pages,
         cover: state.cover,
         currentPageIndex: state.currentPageIndex,
-        kdp: state.kdp
+        kdp: state.kdp,
+		pageNumbering: state.pageNumbering,
+		runningHeaders: state.runningHeaders
       });
       historyStack.push(snap);
       if (historyStack.length > 35) historyStack.shift();
@@ -1434,15 +1741,18 @@
     function undo() {
       if (historyStack.length === 0) return showToast('No hay más acciones para deshacer');
       const current = JSON.stringify({
-        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp
+        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp, pageNumbering: state.pageNumbering, runningHeaders: state.runningHeaders
       });
       redoStack.push(current);
       const prev = JSON.parse(historyStack.pop());
+	  if (prev.pageNumbering) state.pageNumbering = prev.pageNumbering;
+	  if (prev.runningHeaders) state.runningHeaders = prev.runningHeaders;
       state.pages = prev.pages;
       state.cover = prev.cover;
       state.currentPageIndex = Math.min(prev.currentPageIndex, state.pages.length - 1);
       state.kdp = prev.kdp;
       state.selectedId = null;
+	  selectedElementIds.clear();
 	  croppingId = null;
 	  lastInspectorHistoryKey = '';
       refreshAll();
@@ -1451,15 +1761,18 @@
     function redo() {
       if (redoStack.length === 0) return showToast('No hay acciones para rehacer');
       const current = JSON.stringify({
-        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp
+        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp, pageNumbering: state.pageNumbering, runningHeaders: state.runningHeaders
       });
       historyStack.push(current);
       const next = JSON.parse(redoStack.pop());
+	  if (next.pageNumbering) state.pageNumbering = next.pageNumbering;
+	  if (next.runningHeaders) state.runningHeaders = next.runningHeaders;
       state.pages = next.pages;
       state.cover = next.cover;
       state.currentPageIndex = Math.min(next.currentPageIndex, state.pages.length - 1);
       state.kdp = next.kdp;
       state.selectedId = null;
+	  selectedElementIds.clear();
 	  croppingId = null;
 	  lastInspectorHistoryKey = '';
       refreshAll();
@@ -1523,7 +1836,9 @@
         });
       }
 
-      refreshAll();
+      syncPageNumberingIfEnabled();
+	  syncRunningHeadersIfEnabled();
+	  refreshAll();
       fitZoom();
     }
 
@@ -1545,6 +1860,7 @@
     function setMode(mode) {
       state.mode = mode;
       state.selectedId = null;
+	  selectedElementIds.clear();
       document.getElementById('mode-interior-btn').className = mode === 'interior'
         ? 'px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 bg-sky-600 text-white shadow'
         : 'px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white';
@@ -1776,6 +2092,7 @@
       state.currentPageIndex++;
       state.selectedId = null;
       syncIndexWithHeadings();
+	  syncPageNumberingIfEnabled();
       refreshAll();
     }
 
@@ -1788,6 +2105,7 @@
       state.currentPageIndex = insertAt;
       state.selectedId = null;
       syncIndexWithHeadings();
+	  syncPageNumberingIfEnabled();
       refreshAll();
       showToast('Pliego de 2 páginas añadido al final del libro');
     }
@@ -1801,6 +2119,7 @@
       state.pages.splice(idx + 1, 0, copy);
       state.currentPageIndex = idx + 1;
       syncIndexWithHeadings();
+	  syncPageNumberingIfEnabled();
       refreshAll();
     }
 
@@ -1812,6 +2131,7 @@
       if (state.currentPageIndex >= state.pages.length) state.currentPageIndex = state.pages.length - 1;
       state.selectedId = null;
       syncIndexWithHeadings();
+	  syncPageNumberingIfEnabled();
       refreshAll();
     }
 
@@ -1824,6 +2144,7 @@
       state.pages.splice(target, 0, item);
       state.currentPageIndex = target;
       syncIndexWithHeadings();
+	  syncPageNumberingIfEnabled();
       refreshAll();
     }
 	
@@ -1882,6 +2203,7 @@
       }
 
       syncIndexWithHeadings();
+	  syncPageNumberingIfEnabled();
       refreshAll();
       showToast(`Página movida a la posición ${toIdx + 1} · Índice actualizado`);
     }
@@ -1889,6 +2211,7 @@
     function selectPage(idx) {
       state.currentPageIndex = idx;
       state.selectedId = null;
+	  selectedElementIds.clear();
       refreshAll();
 	  scrollActiveThumbIntoView();
     }
@@ -3253,6 +3576,8 @@
       getActiveCanvasData().bg = color;
       document.getElementById('page-bg-color').value = color;
       document.getElementById('page-bg-hex').textContent = color;
+	  syncPageNumberingIfEnabled();
+	  syncRunningHeadersIfEnabled();
       refreshAll();
     }
 
@@ -3260,6 +3585,8 @@
       pushHistory();
       const bg = getActiveCanvasData().bg;
       state.pages.forEach(p => p.bg = bg);
+	  syncPageNumberingIfEnabled();
+	  syncRunningHeadersIfEnabled();
       refreshAll();
       showToast('Fondo aplicado a todas las páginas del libro');
     }
@@ -3442,6 +3769,8 @@
           .map(h => `· ${(h.titleEl.text || '').replace(/\s*\n+\s*/g, ' ').trim()}`)
           .join('\n');
       }
+	  
+	  syncRunningHeadersIfEnabled();
     }
 
     let outlineUndoArmed = false;
@@ -3737,6 +4066,441 @@
         `;
       }).join('');
     }
+	
+	/* =========================================================================
+       9C. NUMERACIÓN AUTOMÁTICA DE PÁGINAS (RESPETANDO MÁRGENES KDP)
+       ========================================================================= */
+    function getPageNumberingConfig() {
+      const defaults = {
+        enabled: false,
+        position: 'bottom-outer',
+        format: 'plain',
+        font: 'Roboto Mono',
+        fontSize: 8.5,
+        color: '#64748b',
+        opacity: 0.8,
+        autoContrast: true,
+        startPage: 1,
+        restartAtOne: false,
+        skipFrontMatter: true,
+        skipChapters: true,
+        skipFullBleed: true
+      };
+      state.pageNumbering = { ...defaults, ...(state.pageNumbering || {}) };
+      return state.pageNumbering;
+    }
+
+    function isHexColorDark(hex) {
+      const m = String(hex || '').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+      if (!m) return false;
+      let h = m[1];
+      if (h.length === 3) h = h.split('').map(c => c + c).join('');
+      const r = parseInt(h.slice(0, 2), 16) / 255;
+      const g = parseInt(h.slice(2, 4), 16) / 255;
+      const b = parseInt(h.slice(4, 6), 16) / 255;
+      return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 0.42;
+    }
+
+    function isPageNumberElement(el, dim) {
+      if (!el || el.type !== 'text') return false;
+      if (el.role === 'page-number') return true;
+      // Limpia también los números creados previamente por Auto-maquetar sin role
+      const txt = (el.text || '').trim();
+      const isPlainNum = /^\d{1,4}$/.test(txt);
+      const nearBottom = dim && el.y >= dim.intH - dim.outerMargin - 0.55;
+      return isPlainNum && nearBottom && el.w <= 0.9 && el.h <= 0.35 && el.fontSize <= 10;
+    }
+
+    function shouldSkipPageForNumbering(page, pageIdx, cfg, dim, firstContentIdx) {
+      if ((pageIdx + 1) < (cfg.startPage || 1)) return true;
+
+      const els = page.elements || [];
+      const textEls = els.filter(e => e.type === 'text');
+
+      if (cfg.skipFrontMatter) {
+        const isFrontRole = textEls.some(e =>
+          e.role === 'book-title' ||
+          e.role === 'book-subtitle' ||
+          isTocListElement(e) ||
+          isTocTitleElement(e)
+        );
+        if (isFrontRole) return true;
+
+        // Omitir prólogo / dedicatoria / cita inicial antes del primer capítulo o página con fotos
+        const hasImages = els.some(e => e.type === 'image');
+        const isInitialNote = !hasImages && pageIdx < firstContentIdx && textEls.some(e => e.role === 'notes-title' || e.role === 'notes-body');
+        if (isInitialNote) return true;
+      }
+
+      if (cfg.skipChapters) {
+        const isChapterOpener = textEls.some(e => e.role === 'chapter-title' || e.role === 'chapter-kicker');
+        if (isChapterOpener) return true;
+      }
+
+      if (cfg.skipFullBleed) {
+        const hasFullBleedImg = els.some(e =>
+          e.type === 'image' && e.w >= dim.intW * 0.88 && e.h >= dim.intH * 0.88
+        );
+        if (hasFullBleedImg) return true;
+      }
+
+      return false;
+    }
+
+    function formatPageNumberLabel(num, format) {
+      if (format === 'dash') return `— ${num} —`;
+      if (format === 'pag') return `Pág. ${num}`;
+      return String(num);
+    }
+
+    function applyAutoPageNumbering(recordHistory = true, silent = false) {
+      const cfg = getPageNumberingConfig();
+      const dim = getKDPDimensions();
+
+      if (recordHistory) pushHistory();
+      cfg.enabled = true;
+
+      // Localizar el primer capítulo o la primera página con fotos para detectar preliminares (prólogo/cita)
+      let firstContentIdx = state.pages.findIndex(p =>
+        (p.elements || []).some(e =>
+          e.type === 'image' ||
+          (e.type === 'text' && (e.role === 'chapter-title' || e.role === 'chapter-kicker'))
+        )
+      );
+      if (firstContentIdx === -1) firstContentIdx = 0;
+
+      const fontSize = Math.max(6, Math.min(18, Number(cfg.fontSize) || 8.5));
+      const boxW = cfg.format === 'plain' ? 0.75 : 1.15;
+      const boxH = Math.max(0.24, (fontSize / 72) * 1.55 + 0.08);
+      let sequentialCounter = 0;
+      let numberedCount = 0;
+
+      state.pages.forEach((page, pIdx) => {
+        // 1. Retirar numeración anterior de esta página
+        page.elements = (page.elements || []).filter(el => !isPageNumberElement(el, dim));
+
+        if (shouldSkipPageForNumbering(page, pIdx, cfg, dim, firstContentIdx)) return;
+
+        sequentialCounter++;
+        const displayNum = cfg.restartAtOne ? sequentialCounter : (pIdx + 1);
+        const label = formatPageNumberLabel(displayNum, cfg.format);
+
+        // 2. Coordenadas estrictamente dentro del área segura KDP (espejo impar/par)
+        const isOdd = (pIdx + 1) % 2 === 1;
+        const safeLeft = (isOdd ? dim.gutter : dim.outerMargin) + 0.04;
+        const safeRight = dim.intW - ((isOdd ? dim.outerMargin : dim.gutter) + 0.04);
+        const safeW = Math.max(boxW, safeRight - safeLeft);
+
+        let x = safeLeft;
+        let align = 'left';
+        if (cfg.position === 'bottom-outer' || cfg.position === 'top-outer') {
+          x = isOdd ? (safeRight - boxW) : safeLeft;
+          align = isOdd ? 'right' : 'left';
+        } else {
+          x = safeLeft + (safeW - boxW) / 2;
+          align = 'center';
+        }
+
+        const isTop = cfg.position === 'top-outer' || cfg.position === 'top-center';
+        const y = isTop
+          ? (dim.outerMargin + 0.02)
+          : (dim.intH - dim.outerMargin - boxH - 0.02);
+
+        const color = (cfg.autoContrast && isHexColorDark(page.bg)) ? '#e2e8f0' : (cfg.color || '#64748b');
+
+        const numEl = makeAutoTextEl(label, x, y, boxW, boxH, {
+          font: cfg.font || 'Roboto Mono',
+          fontSize,
+          align,
+          color,
+          opacity: cfg.opacity ?? 0.8
+        });
+        numEl.role = 'page-number';
+        page.elements.push(numEl);
+        numberedCount++;
+      });
+
+      if (recordHistory) {
+        refreshAll();
+        if (!silent) showToast(`Numeración aplicada en ${numberedCount} página${numberedCount === 1 ? '' : 's'} (área segura KDP)`);
+      }
+    }
+
+    function removeAllPageNumbers() {
+      const cfg = getPageNumberingConfig();
+      const dim = getKDPDimensions();
+      let removed = 0;
+
+      pushHistory();
+      cfg.enabled = false;
+      state.pages.forEach(page => {
+        const before = page.elements.length;
+        page.elements = page.elements.filter(el => !isPageNumberElement(el, dim));
+        removed += (before - page.elements.length);
+      });
+
+      if (state.selectedId && !getSel()) state.selectedId = null;
+      refreshAll();
+      showToast(removed > 0
+        ? `Numeración eliminada (${removed} página${removed === 1 ? '' : 's'})`
+        : 'No había números de página activos');
+    }
+
+    function updatePageNumberingSetting(key, val) {
+      const cfg = getPageNumberingConfig();
+      cfg[key] = val;
+      if (cfg.enabled) {
+        applyAutoPageNumbering(true, true);
+      } else {
+        syncPageNumberingUI();
+      }
+    }
+
+    function syncPageNumberingIfEnabled() {
+      if (state.pageNumbering && state.pageNumbering.enabled) {
+        applyAutoPageNumbering(false, true);
+      }
+    }
+
+    function syncPageNumberingUI() {
+      const cfg = getPageNumberingConfig();
+      const fontSel = document.getElementById('pgnum-font');
+      if (fontSel && fontSel.options.length === 0) {
+        fontSel.innerHTML = EDITORIAL_FONTS.map(f => `<option value="${f}">${f}</option>`).join('');
+      }
+      if (fontSel) fontSel.value = cfg.font;
+
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+
+      setVal('pgnum-position', cfg.position);
+      setVal('pgnum-format', cfg.format);
+      setVal('pgnum-size', cfg.fontSize);
+      setVal('pgnum-start', cfg.startPage);
+      setVal('pgnum-color', cfg.color);
+      setChk('pgnum-autocontrast', cfg.autoContrast);
+      setChk('pgnum-skip-front', cfg.skipFrontMatter);
+      setChk('pgnum-skip-chapters', cfg.skipChapters);
+      setChk('pgnum-skip-fullbleed', cfg.skipFullBleed);
+      setChk('pgnum-restart', cfg.restartAtOne);
+
+      const badge = document.getElementById('pgnum-status-badge');
+      if (badge) {
+        badge.textContent = cfg.enabled ? 'Auto-sync' : 'Inactiva';
+        badge.className = cfg.enabled
+          ? 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+          : 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-studio-800 text-slate-400';
+      }
+    }
+	
+	/* =========================================================================
+       9D. ENCABEZADOS EDITORIALES AUTOMÁTICOS (RUNNING HEADERS)
+       ========================================================================= */
+    function getRunningHeadersConfig() {
+      const defaults = {
+        enabled: false,
+        alignMode: 'outer',
+        font: 'Montserrat',
+        fontSize: 7.5,
+        uppercase: true,
+        color: '#64748b',
+        opacity: 0.72,
+        autoContrast: true,
+        showDivider: false,
+        skipFrontMatter: true,
+        skipChapters: true,
+        skipFullBleed: true
+      };
+      state.runningHeaders = { ...defaults, ...(state.runningHeaders || {}) };
+      return state.runningHeaders;
+    }
+
+    function isRunningHeaderElement(el) {
+      return Boolean(el && (el.role === 'running-header' || el.role === 'running-header-line'));
+    }
+
+    function getActiveChapterPerPage() {
+      const result = new Array(state.pages.length).fill('');
+      let currentChapter = '';
+
+      state.pages.forEach((page, pIdx) => {
+        const textEls = (page.elements || []).filter(e => e.type === 'text');
+        const isToc = textEls.some(isTocListElement);
+        if (!isToc) {
+          const chEl = textEls.find(e => e.role === 'chapter-title' || e.role === 'page-title');
+          if (chEl && (chEl.text || '').trim()) {
+            currentChapter = chEl.text.replace(/\s*\n+\s*/g, ' ').trim();
+          }
+        }
+        result[pIdx] = currentChapter;
+      });
+
+      return result;
+    }
+
+    function applyRunningHeaders(recordHistory = true, silent = false) {
+      const cfg = getRunningHeadersConfig();
+      const dim = getKDPDimensions();
+
+      if (recordHistory) pushHistory();
+      cfg.enabled = true;
+
+      let firstContentIdx = state.pages.findIndex(p =>
+        (p.elements || []).some(e =>
+          e.type === 'image' ||
+          (e.type === 'text' && (e.role === 'chapter-title' || e.role === 'chapter-kicker'))
+        )
+      );
+      if (firstContentIdx === -1) firstContentIdx = 0;
+
+      const chapterPerPage = getActiveChapterPerPage();
+      const bookTitle = (state.title || document.getElementById('project-title')?.value || 'Mi Libro').trim();
+      const fontSize = Math.max(6, Math.min(14, Number(cfg.fontSize) || 7.5));
+      const boxH = Math.max(0.2, (fontSize / 72) * 1.5 + 0.06);
+
+      // Si la numeración está activa arriba, evitar solape desplazando ligeramente el encabezado o dejándole espacio
+      const pgCfg = state.pageNumbering || {};
+      const topNumActive = Boolean(pgCfg.enabled && (pgCfg.position === 'top-outer' || pgCfg.position === 'top-center'));
+      const headerY = dim.outerMargin + 0.02;
+      let appliedCount = 0;
+
+      state.pages.forEach((page, pIdx) => {
+        page.elements = (page.elements || []).filter(el => !isRunningHeaderElement(el));
+
+        if (shouldSkipPageForNumbering(page, pIdx, {
+          startPage: 1,
+          skipFrontMatter: cfg.skipFrontMatter,
+          skipChapters: cfg.skipChapters,
+          skipFullBleed: cfg.skipFullBleed
+        }, dim, firstContentIdx)) return;
+
+        const isOdd = (pIdx + 1) % 2 === 1;
+        const rawText = isOdd ? (chapterPerPage[pIdx] || bookTitle) : bookTitle;
+        if (!rawText) return;
+        const text = cfg.uppercase ? rawText.toUpperCase() : rawText;
+
+        const safeLeft = (isOdd ? dim.gutter : dim.outerMargin) + 0.04;
+        const safeRight = dim.intW - ((isOdd ? dim.outerMargin : dim.gutter) + 0.04);
+        const safeW = Math.max(1.2, safeRight - safeLeft);
+
+        let x = safeLeft;
+        let w = safeW;
+        let align = 'center';
+
+        if (cfg.alignMode === 'outer') {
+          align = isOdd ? 'right' : 'left';
+          if (topNumActive && pgCfg.position === 'top-outer') {
+            // Dejar espacio al número de página en la esquina exterior
+            const reserve = 0.85;
+            w = Math.max(1.0, safeW - reserve);
+            x = isOdd ? safeLeft : (safeLeft + reserve);
+          }
+        } else if (cfg.alignMode === 'inner') {
+          align = isOdd ? 'left' : 'right';
+        } else {
+          align = 'center';
+          if (topNumActive && pgCfg.position === 'top-center') {
+            align = isOdd ? 'left' : 'right';
+          }
+        }
+
+        const color = (cfg.autoContrast && isHexColorDark(page.bg)) ? '#e2e8f0' : (cfg.color || '#64748b');
+
+        const headerEl = makeAutoTextEl(text, x, headerY, w, boxH, {
+          font: cfg.font || 'Montserrat',
+          fontSize,
+          align,
+          color,
+          opacity: cfg.opacity ?? 0.72,
+          letterSpacing: cfg.uppercase ? 1.4 : 0.3
+        });
+        headerEl.role = 'running-header';
+        page.elements.push(headerEl);
+
+        if (cfg.showDivider) {
+          const lineEl = makeAutoShapeEl('line', safeLeft, headerY + boxH + 0.02, safeW, 0.04, {
+            hasFill: false,
+            strokeWidth: 0.75,
+            strokeColor: color,
+            opacity: Math.max(0.2, (cfg.opacity ?? 0.72) * 0.55)
+          });
+          lineEl.role = 'running-header-line';
+          page.elements.push(lineEl);
+        }
+
+        appliedCount++;
+      });
+
+      if (recordHistory) {
+        refreshAll();
+        if (!silent) showToast(`Encabezados aplicados en ${appliedCount} página${appliedCount === 1 ? '' : 's'}`);
+      }
+    }
+
+    function removeAllRunningHeaders() {
+      const cfg = getRunningHeadersConfig();
+      let removed = 0;
+
+      pushHistory();
+      cfg.enabled = false;
+      state.pages.forEach(page => {
+        const before = page.elements.length;
+        page.elements = page.elements.filter(el => !isRunningHeaderElement(el));
+        if (page.elements.length < before) removed++;
+      });
+
+      if (state.selectedId && !getSel()) state.selectedId = null;
+      refreshAll();
+      showToast(removed > 0
+        ? `Encabezados eliminados (${removed} página${removed === 1 ? '' : 's'})`
+        : 'No había encabezados activos');
+    }
+
+    function updateRunningHeadersSetting(key, val) {
+      const cfg = getRunningHeadersConfig();
+      cfg[key] = val;
+      if (cfg.enabled) {
+        applyRunningHeaders(true, true);
+      } else {
+        syncRunningHeadersUI();
+      }
+    }
+
+    function syncRunningHeadersIfEnabled() {
+      if (state.runningHeaders && state.runningHeaders.enabled) {
+        applyRunningHeaders(false, true);
+      }
+    }
+
+    function syncRunningHeadersUI() {
+      const cfg = getRunningHeadersConfig();
+      const fontSel = document.getElementById('rhead-font');
+      if (fontSel && fontSel.options.length === 0) {
+        fontSel.innerHTML = EDITORIAL_FONTS.map(f => `<option value="${f}">${f}</option>`).join('');
+      }
+      if (fontSel) fontSel.value = cfg.font;
+
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+
+      setVal('rhead-align', cfg.alignMode);
+      setVal('rhead-size', cfg.fontSize);
+      setVal('rhead-color', cfg.color);
+      setChk('rhead-autocontrast', cfg.autoContrast);
+      setChk('rhead-uppercase', cfg.uppercase);
+      setChk('rhead-divider', cfg.showDivider);
+      setChk('rhead-skip-front', cfg.skipFrontMatter);
+      setChk('rhead-skip-chapters', cfg.skipChapters);
+      setChk('rhead-skip-fullbleed', cfg.skipFullBleed);
+
+      const badge = document.getElementById('rhead-status-badge');
+      if (badge) {
+        badge.textContent = cfg.enabled ? 'Auto-sync' : 'Inactivo';
+        badge.className = cfg.enabled
+          ? 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+          : 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-studio-800 text-slate-400';
+      }
+    }
 
     /* =========================================================================
 10. RENDERIZADO DEL LIENZO INTERACTIVO Y CAPA DE MÁRGENES KDP
@@ -3802,10 +4566,15 @@
       const bg = getActiveCanvasData().bg;
       document.getElementById('page-bg-color').value = bg;
       document.getElementById('page-bg-hex').textContent = bg;
+	  
+	  syncPageNumberingUI();
+	  syncRunningHeadersUI();
     }
 
     function renderStage() {
       if (croppingId && croppingId !== state.selectedId) croppingId = null;
+	  syncSelectionConsistency();
+      if (selectedElementIds.size > 1) croppingId = null;
       const dim = getKDPDimensions();
       const pxPerIn = PX_PER_INCH * state.zoom;
       const wrapper = document.getElementById('stage-wrapper');
@@ -3879,12 +4648,10 @@
       stage.onmousedown = (e) => {
         if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
           state.currentPageIndex = pageIndex;
-          state.selectedId = null;
-		  croppingId = null;
+          clearElementSelection();
           refreshAll();
         } else if (e.target === stage || e.target.classList.contains('elements-layer')) {
-          state.selectedId = null;
-		  croppingId = null;
+          clearElementSelection();
           isEditingText = false;
           renderStage();
           renderInspector();
@@ -3895,10 +4662,13 @@
       layer.className = 'elements-layer absolute inset-0';
 
       pageData.elements.forEach(el => {
-        const isSel = isActive && el.id === state.selectedId;
-        const isCropping = isSel && el.type === 'image' && el.id === croppingId;
+        const isPrimarySel = isActive && el.id === state.selectedId;
+        const isGroupSel = isActive && selectedElementIds.has(el.id);
+        const isSingleSel = isPrimarySel && selectedElementIds.size === 1;
+        const isCropping = isSingleSel && el.type === 'image' && el.id === croppingId;
         const div = document.createElement('div');
-        div.className = 'canvas-element' + (isCropping ? ' cropping-image' : (isSel ? ' selected' : ''));
+        div.className = 'canvas-element'
+          + (isCropping ? ' cropping-image' : (isPrimarySel ? ' selected' : (isGroupSel ? ' multi-selected' : '')));
         div.dataset.id = el.id;
         div.style.left = (el.x * pxPerIn) + 'px';
         div.style.top = (el.y * pxPerIn) + 'px';
@@ -3946,7 +4716,7 @@
           doneBtn.onclick = (e) => { e.stopPropagation(); exitCropMode(); };
           bar.appendChild(doneBtn);
           div.appendChild(bar);
-        } else if (isSel) {
+        } else if (isSingleSel) {
           ['nw','n','ne','e','se','s','sw','w'].forEach(dir => {
             const h = document.createElement('div');
             h.className = `resize-handle ${dir}`;
@@ -4046,6 +4816,9 @@
       img.style.height = geom.dispH + 'px';
       img.style.left = geom.offsetX + 'px';
       img.style.top = geom.offsetY + 'px';
+	  
+	  const filterCss = buildImageFilterCSS(el);
+      if (filterCss !== 'none') img.style.filter = filterCss;
 
       viewport.appendChild(img);
       wrap.appendChild(viewport);
@@ -4212,8 +4985,7 @@
        ========================================================================= */
     function handleWorkspaceMouseDown(e) {
       if (e.target.id === 'workspace-bg') {
-        state.selectedId = null;
-		croppingId = null;
+        clearElementSelection();
         isEditingText = false;
         renderStage();
         renderInspector();
@@ -4223,29 +4995,194 @@
     function getClientXY(e) {
       return e.touches ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : { x: e.clientX, y: e.clientY };
     }
+	
+	function collectSnapTargets(pageData, excludeId, pageIndex, dim) {
+      const x = [];
+      const y = [];
+
+      if (state.mode === 'interior') {
+        const pIdx = pageIndex !== null ? pageIndex : state.currentPageIndex;
+        const isOdd = (pIdx + 1) % 2 === 1;
+        const leftSafe = isOdd ? dim.gutter : dim.outerMargin;
+        const rightSafe = dim.intW - (isOdd ? dim.outerMargin : dim.gutter);
+        const topSafe = dim.outerMargin;
+        const bottomSafe = dim.intH - dim.outerMargin;
+
+        // Área segura KDP y su centro óptico (verde)
+        x.push(
+          { pos: leftSafe, kind: 'kdp' },
+          { pos: (leftSafe + rightSafe) / 2, kind: 'kdp' },
+          { pos: rightSafe, kind: 'kdp' }
+        );
+        y.push(
+          { pos: topSafe, kind: 'kdp' },
+          { pos: bottomSafe, kind: 'kdp' }
+        );
+
+        // Bordes de página (sangrado) y centro físico (magenta)
+        x.push(
+          { pos: 0, kind: 'page' },
+          { pos: dim.intW / 2, kind: 'page' },
+          { pos: dim.intW, kind: 'page' }
+        );
+        y.push(
+          { pos: 0, kind: 'page' },
+          { pos: dim.intH / 2, kind: 'page' },
+          { pos: dim.intH, kind: 'page' }
+        );
+      } else {
+        const wrap = dim.wrap;
+        const hinge = dim.hinge || 0;
+        const spineLeft = wrap + dim.boardW;
+        const spineRight = spineLeft + dim.spineW;
+        const spineCenter = spineLeft + dim.spineW / 2;
+        const backSafeL = wrap + 0.125;
+        const backSafeR = spineLeft - hinge - 0.125;
+        const frontSafeL = spineRight + hinge + 0.125;
+        const frontSafeR = dim.covW - wrap - 0.125;
+
+        // Zonas KDP de contraportada, lomo y portada (verde)
+        x.push(
+          { pos: wrap, kind: 'kdp' },
+          { pos: backSafeL, kind: 'kdp' },
+          { pos: (backSafeL + backSafeR) / 2, kind: 'kdp' },
+          { pos: backSafeR, kind: 'kdp' },
+          { pos: spineLeft, kind: 'kdp' },
+          { pos: spineCenter, kind: 'kdp' },
+          { pos: spineRight, kind: 'kdp' },
+          { pos: frontSafeL, kind: 'kdp' },
+          { pos: (frontSafeL + frontSafeR) / 2, kind: 'kdp' },
+          { pos: frontSafeR, kind: 'kdp' },
+          { pos: dim.covW - wrap, kind: 'kdp' }
+        );
+        y.push(
+          { pos: wrap, kind: 'kdp' },
+          { pos: wrap + 0.125, kind: 'kdp' },
+          { pos: dim.covH - wrap - 0.125, kind: 'kdp' },
+          { pos: dim.covH - wrap, kind: 'kdp' }
+        );
+
+        // Bordes exteriores y centro general (magenta)
+        x.push(
+          { pos: 0, kind: 'page' },
+          { pos: dim.covW / 2, kind: 'page' },
+          { pos: dim.covW, kind: 'page' }
+        );
+        y.push(
+          { pos: 0, kind: 'page' },
+          { pos: dim.covH / 2, kind: 'page' },
+          { pos: dim.covH, kind: 'page' }
+        );
+      }
+
+      // Bordes y centros de otros elementos en la misma página (magenta)
+	  const excluded = excludeIds instanceof Set ? excludeIds : new Set(excludeIds ? [excludeIds] : []);
+      for (const other of (pageData?.elements || [])) {
+        if (excluded.has(other.id)) continue;
+        const b = typeof getElementBoundsIn === 'function'
+          ? getElementBoundsIn(other)
+          : { minX: other.x, minY: other.y, maxX: other.x + other.w, maxY: other.y + other.h };
+
+        x.push(
+          { pos: b.minX, kind: 'element' },
+          { pos: (b.minX + b.maxX) / 2, kind: 'element' },
+          { pos: b.maxX, kind: 'element' }
+        );
+        y.push(
+          { pos: b.minY, kind: 'element' },
+          { pos: (b.minY + b.maxY) / 2, kind: 'element' },
+          { pos: b.maxY, kind: 'element' }
+        );
+      }
+
+      return { x, y };
+    }
+
+    function findBestSnapAxis(anchors, targets, thresh) {
+      let best = null;
+      for (const pos of anchors) {
+        for (const t of targets) {
+          const dist = Math.abs(pos - t.pos);
+          if (dist < thresh && (!best || dist < best.dist)) {
+            best = { dist, delta: t.pos - pos, pos: t.pos, kind: t.kind };
+          }
+        }
+      }
+      return best;
+    }
+
+    function applySnapGuidesDOM(parentStage, guideX, guideY, pxPerIn) {
+      if (!parentStage) return;
+      const snapV = parentStage.querySelector('.snap-guide-v');
+      const snapH = parentStage.querySelector('.snap-guide-h');
+
+      if (snapV) {
+        if (guideX) {
+          snapV.style.left = (guideX.pos * pxPerIn) + 'px';
+          snapV.classList.toggle('snap-kdp', guideX.kind === 'kdp');
+          snapV.style.display = 'block';
+        } else {
+          snapV.style.display = 'none';
+        }
+      }
+
+      if (snapH) {
+        if (guideY) {
+          snapH.style.top = (guideY.pos * pxPerIn) + 'px';
+          snapH.classList.toggle('snap-kdp', guideY.kind === 'kdp');
+          snapH.style.display = 'block';
+        } else {
+          snapH.style.display = 'none';
+        }
+      }
+    }
+
+    function clearSnapGuidesDOM() {
+      document.querySelectorAll('.snap-guide-v, .snap-guide-h').forEach(g => {
+        g.style.display = 'none';
+        g.classList.remove('snap-kdp');
+      });
+    }
 
     function startDrag(e, el, pageIndex) {
       if (isEditingText) return;
       if (e.target.classList.contains('resize-handle') || e.target.classList.contains('rotate-handle')) return;
       e.stopPropagation();
 
-      // Si el elemento pertenece a la otra página del pliego, activarla primero
+      // Si pertenece a la otra página del pliego, activar esa página y seleccionar solo este elemento
       if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
         state.currentPageIndex = pageIndex;
-        state.selectedId = el.id;
+        setSingleSelection(el.id);
         state.inspectedPhotoId = null;
         refreshAll();
-      } else if (state.selectedId !== el.id) {
-        state.selectedId = el.id;
+      } else if (e.shiftKey) {
+        // Mayús + clic: añadir o quitar del grupo en la página actual
+        croppingId = null;
+        state.inspectedPhotoId = null;
+        const added = toggleElementInSelection(el.id);
+        renderStage();
+        renderInspector();
+        if (!added) return;
+      } else if (!selectedElementIds.has(el.id)) {
+        // Clic normal sobre elemento no seleccionado: selección única
+        setSingleSelection(el.id);
         state.inspectedPhotoId = null;
         renderStage();
         renderInspector();
       }
 
+      const groupEls = getSelectedElements();
+      if (groupEls.length === 0) return;
+
       const start = getClientXY(e);
-      const origX = el.x, origY = el.y;
+      const origPositions = new Map(groupEls.map(item => [item.id, { x: item.x, y: item.y }]));
+      const origBounds = getGroupBoundsIn(groupEls);
       const pxPerIn = PX_PER_INCH * state.zoom;
       const dim = getKDPDimensions();
+      const activeIdx = state.mode === 'interior' ? (pageIndex !== null ? pageIndex : state.currentPageIndex) : null;
+      const pageData = state.mode === 'interior' ? state.pages[activeIdx] : state.cover;
+      const targets = collectSnapTargets(pageData, selectedElementIds, activeIdx, dim);
+      const snapThresh = 7 / pxPerIn;
       let moved = false;
 
       const onMove = (ev) => {
@@ -4254,43 +5191,53 @@
         const dy = (cur.y - start.y) / pxPerIn;
         if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) moved = true;
 
-        let nx = origX + dx;
-        let ny = origY + dy;
+        let finalDx = dx;
+        let finalDy = dy;
+        let guideX = null;
+        let guideY = null;
 
-        const dom = document.querySelector(`.canvas-element[data-id="${el.id}"]`);
-        const parentStage = dom ? dom.closest('.stage-page') : null;
-        const snapV = parentStage ? parentStage.querySelector('.snap-guide-v') : null;
-        const snapH = parentStage ? parentStage.querySelector('.snap-guide-h') : null;
-
-        const snapThresh = 0.08;
-        if (Math.abs((nx + el.w / 2) - dim.activeW / 2) < snapThresh) {
-          nx = dim.activeW / 2 - el.w / 2;
-          if (snapV) snapV.style.display = 'block';
-        } else if (snapV) {
-          snapV.style.display = 'none';
-        }
-        if (Math.abs((ny + el.h / 2) - dim.activeH / 2) < snapThresh) {
-          ny = dim.activeH / 2 - el.h / 2;
-          if (snapH) snapH.style.display = 'block';
-        } else if (snapH) {
-          snapH.style.display = 'none';
+        if (!ev.altKey) {
+          const gMinX = origBounds.minX + dx;
+          const gMinY = origBounds.minY + dy;
+          const snapX = findBestSnapAxis([gMinX, gMinX + origBounds.w / 2, gMinX + origBounds.w], targets.x, snapThresh);
+          if (snapX) {
+            finalDx += snapX.delta;
+            guideX = snapX;
+          }
+          const snapY = findBestSnapAxis([gMinY, gMinY + origBounds.h / 2, gMinY + origBounds.h], targets.y, snapThresh);
+          if (snapY) {
+            finalDy += snapY.delta;
+            guideY = snapY;
+          }
         }
 
-        el.x = nx;
-        el.y = ny;
-        if (dom) {
-          dom.style.left = (el.x * pxPerIn) + 'px';
-          dom.style.top = (el.y * pxPerIn) + 'px';
+        let parentStage = null;
+        for (const item of groupEls) {
+          const orig = origPositions.get(item.id);
+          item.x = orig.x + finalDx;
+          item.y = orig.y + finalDy;
+
+          const dom = document.querySelector(`.canvas-element[data-id="${item.id}"]`);
+          if (dom) {
+            if (!parentStage) parentStage = dom.closest('.stage-page');
+            dom.style.left = (item.x * pxPerIn) + 'px';
+            dom.style.top = (item.y * pxPerIn) + 'px';
+          }
         }
+        applySnapGuidesDOM(parentStage, guideX, guideY, pxPerIn);
       };
 
       const onUp = () => {
-        document.querySelectorAll('.snap-guide-v, .snap-guide-h').forEach(g => g.style.display = 'none');
+        clearSnapGuidesDOM();
         window.removeEventListener('mousemove', onMove);
         window.removeEventListener('mouseup', onUp);
         window.removeEventListener('touchmove', onMove);
         window.removeEventListener('touchend', onUp);
-        if (moved) { pushHistory(); renderInspector(); scheduleActiveThumbRefresh(); }
+        if (moved) {
+          pushHistory();
+          renderInspector();
+          if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
+        }
       };
 
       window.addEventListener('mousemove', onMove);
@@ -4306,29 +5253,98 @@
       const orig = { x: el.x, y: el.y, w: el.w, h: el.h };
       const pxPerIn = PX_PER_INCH * state.zoom;
       const aspect = orig.w / orig.h;
+      const dim = getKDPDimensions();
+      const activeIdx = state.mode === 'interior' ? state.currentPageIndex : null;
+      const targets = collectSnapTargets(getActiveCanvasData(), el.id, activeIdx, dim);
+      const snapThresh = 7 / pxPerIn;
 
       const onMove = (ev) => {
         const cur = getClientXY(ev);
         const dx = (cur.x - start.x) / pxPerIn;
         const dy = (cur.y - start.y) / pxPerIn;
         let { x, y, w, h } = orig;
+        let guideX = null;
+        let guideY = null;
+        const useSnap = !ev.altKey;
+        const lockAspect = el.type === 'image' && dir.length === 2 && !ev.shiftKey;
 
-        if (dir.includes('e')) w = Math.max(0.2, orig.w + dx);
-        if (dir.includes('s')) h = Math.max(0.15, orig.h + dy);
-        if (dir.includes('w')) { w = Math.max(0.2, orig.w - dx); x = orig.x + (orig.w - w); }
-        if (dir.includes('n')) { h = Math.max(0.15, orig.h - dy); y = orig.y + (orig.h - h); }
+        if (dir.includes('e')) {
+          w = Math.max(0.2, orig.w + dx);
+          if (useSnap) {
+            const snap = findBestSnapAxis([x + w], targets.x, snapThresh);
+            if (snap) {
+              w = Math.max(0.2, w + snap.delta);
+              guideX = snap;
+            }
+          }
+        }
+        if (dir.includes('w')) {
+          let newX = Math.min(orig.x + orig.w - 0.2, orig.x + dx);
+          if (useSnap) {
+            const snap = findBestSnapAxis([newX], targets.x, snapThresh);
+            if (snap) {
+              newX = Math.min(orig.x + orig.w - 0.2, newX + snap.delta);
+              guideX = snap;
+            }
+          }
+          x = newX;
+          w = orig.x + orig.w - x;
+        }
 
-        // Mantener proporción en esquinas para imágenes (salvo si pulsa Shift)
-        if (el.type === 'image' && dir.length === 2 && !ev.shiftKey) {
-          h = w / aspect;
+        if (lockAspect) {
+          h = Math.max(0.15, w / aspect);
           if (dir.includes('n')) y = orig.y + (orig.h - h);
+          if (useSnap && !guideX) {
+            const edgeY = dir.includes('n') ? y : y + h;
+            const snap = findBestSnapAxis([edgeY], targets.y, snapThresh);
+            if (snap) {
+              if (dir.includes('n')) {
+                const newY = Math.min(orig.y + orig.h - 0.15, y + snap.delta);
+                h = orig.y + orig.h - newY;
+                y = newY;
+              } else {
+                h = Math.max(0.15, h + snap.delta);
+              }
+              w = Math.max(0.2, h * aspect);
+              if (dir.includes('w')) x = orig.x + (orig.w - w);
+              guideY = snap;
+            }
+          }
+        } else {
+          if (dir.includes('s')) {
+            h = Math.max(0.15, orig.h + dy);
+            if (useSnap) {
+              const snap = findBestSnapAxis([y + h], targets.y, snapThresh);
+              if (snap) {
+                h = Math.max(0.15, h + snap.delta);
+                guideY = snap;
+              }
+            }
+          }
+          if (dir.includes('n')) {
+            let newY = Math.min(orig.y + orig.h - 0.15, orig.y + dy);
+            if (useSnap) {
+              const snap = findBestSnapAxis([newY], targets.y, snapThresh);
+              if (snap) {
+                newY = Math.min(orig.y + orig.h - 0.15, newY + snap.delta);
+                guideY = snap;
+              }
+            }
+            y = newY;
+            h = orig.y + orig.h - y;
+          }
         }
 
         el.x = x; el.y = y; el.w = w; el.h = h;
         renderStage();
+
+        const dom = document.querySelector(`.canvas-element[data-id="${el.id}"]`);
+        const parentStage = dom ? dom.closest('.stage-page') : null;
+        applySnapGuidesDOM(parentStage, guideX, guideY, pxPerIn);
       };
 
       const onUp = () => {
+        clearSnapGuidesDOM();
         window.removeEventListener('mousemove', onMove);
         window.removeEventListener('mouseup', onUp);
         window.removeEventListener('touchmove', onMove);
@@ -4403,7 +5419,7 @@
       if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
         state.currentPageIndex = pageIndex;
       }
-      state.selectedId = el.id;
+      setSingleSelection(el.id);
       croppingId = el.id;
       refreshAll();
     }
@@ -4581,6 +5597,9 @@
         img.style.height = geom.dispH + 'px';
         img.style.left = geom.offsetX + 'px';
         img.style.top = geom.offsetY + 'px';
+		
+		const filterCss = buildImageFilterCSS(el);
+        if (filterCss !== 'none') img.style.filter = filterCss;
 
         vp.appendChild(img);
         wrap.appendChild(vp);
@@ -4993,6 +6012,7 @@
       state.currentPageIndex = newActiveIdx !== -1 ? newActiveIdx : Math.min(insertPos, state.pages.length - 1);
 
       syncIndexWithHeadings();
+	  syncPageNumberingIfEnabled();
       refreshAll();
       showToast(movingPages.length > 1
         ? `${movingPages.length} páginas movidas a la posición ${insertPos + 1} · Índice actualizado`
@@ -5019,6 +6039,7 @@
       state.pages.splice(insertAt, 0, ...clones);
       gridSelectedPageIds = new Set(clones.map(c => c.id));
       syncIndexWithHeadings();
+	  syncPageNumberingIfEnabled();
       refreshAll();
       showToast(`${clones.length} página${clones.length === 1 ? '' : 's'} duplicada${clones.length === 1 ? '' : 's'}`);
     }
@@ -5044,6 +6065,7 @@
       state.selectedId = null;
 
       syncIndexWithHeadings();
+	  syncPageNumberingIfEnabled();
       refreshAll();
       showToast(`${count} página${count === 1 ? '' : 's'} eliminada${count === 1 ? '' : 's'}`);
     }
@@ -5069,6 +6091,7 @@
       state.pages.splice(insertAt, 0, ...added);
       gridSelectedPageIds = new Set(added.map(p => p.id));
       syncIndexWithHeadings();
+	  syncPageNumberingIfEnabled();
       refreshAll();
       showToast(count === 2 ? 'Pliego de 2 páginas insertado' : 'Página nueva insertada');
     }
@@ -5248,6 +6271,66 @@
       const box = document.getElementById('inspector-content');
       const data = getActiveCanvasData();
       const el = data.elements.find(e => e.id === state.selectedId);
+	  
+	  const groupEls = getSelectedElements();
+      if (groupEls.length > 1) {
+        const gb = getGroupBoundsIn(groupEls);
+        const zoneLabel = getActiveSafeZoneForElement({ x: gb.minX, y: gb.minY, w: gb.w, h: gb.h }).label;
+
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Grupo (${groupEls.length} elem.)</h3>
+            <div class="flex gap-1">
+              <button type="button" onclick="copySelectedElement()" class="p-1 bg-studio-800 hover:bg-studio-700 rounded text-xs text-slate-300" title="Copiar grupo (Ctrl+C)">📋</button>
+              <button type="button" onclick="duplicateSelected()" class="p-1 bg-studio-800 hover:bg-studio-700 rounded text-xs text-slate-300" title="Duplicar grupo (Ctrl+D)">❐</button>
+              <button type="button" onclick="deleteSelected()" class="p-1 bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white rounded text-xs" title="Eliminar grupo (Supr)">🗑</button>
+            </div>
+          </div>
+
+          <div class="text-[11px] text-slate-400 bg-studio-850 p-2.5 rounded-lg border border-studio-800">
+            Tamaño del bloque: <span class="font-mono text-slate-200">${gb.w.toFixed(2)}" × ${gb.h.toFixed(2)}"</span><br/>
+            <span class="text-[10px]">Mayús+clic para añadir/quitar · Esc para deseleccionar</span>
+          </div>
+
+          <div class="space-y-1.5 border-b border-studio-800 pb-3">
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span>Alinear grupo</span>
+              <span class="text-[10px] font-semibold text-emerald-400">${zoneLabel}</span>
+            </div>
+            <div class="grid grid-cols-6 gap-1">
+              <button type="button" onclick="alignSelected('left')" title="Alinear grupo a la izquierda" class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="2" width="1.5" height="12"/><rect x="4.5" y="4" width="9" height="3" rx="0.5"/><rect x="4.5" y="9" width="6" height="3" rx="0.5"/></svg>
+              </button>
+              <button type="button" onclick="alignSelected('centerH')" title="Centrar grupo horizontalmente" class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="7.25" y="1.5" width="1.5" height="13"/><rect x="3" y="4" width="10" height="3" rx="0.5"/><rect x="4.5" y="9" width="7" height="3" rx="0.5"/></svg>
+              </button>
+              <button type="button" onclick="alignSelected('right')" title="Alinear grupo a la derecha" class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="13" y="2" width="1.5" height="12"/><rect x="2.5" y="4" width="9" height="3" rx="0.5"/><rect x="5.5" y="9" width="6" height="3" rx="0.5"/></svg>
+              </button>
+              <button type="button" onclick="alignSelected('top')" title="Alinear grupo arriba" class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="1.5" width="12" height="1.5"/><rect x="4" y="4.5" width="3" height="9" rx="0.5"/><rect x="9" y="4.5" width="3" height="6" rx="0.5"/></svg>
+              </button>
+              <button type="button" onclick="alignSelected('centerV')" title="Centrar grupo verticalmente" class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="7.25" width="13" height="1.5"/><rect x="4" y="3" width="3" height="10" rx="0.5"/><rect x="9" y="4.5" width="3" height="7" rx="0.5"/></svg>
+              </button>
+              <button type="button" onclick="alignSelected('bottom')" title="Alinear grupo abajo" class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="13" width="12" height="1.5"/><rect x="4" y="2.5" width="3" height="9" rx="0.5"/><rect x="9" y="5.5" width="3" height="6" rx="0.5"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Orden de capas del grupo</label>
+            <div class="grid grid-cols-4 gap-1 text-[10px]">
+              <button type="button" onclick="reorderLayer('top')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Frente</button>
+              <button type="button" onclick="reorderLayer('up')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Subir</button>
+              <button type="button" onclick="reorderLayer('down')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Bajar</button>
+              <button type="button" onclick="reorderLayer('bottom')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Fondo</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
 
       // Si estamos inspeccionando una foto de la galería
       if (!el && state.inspectedPhotoId) {
@@ -5268,17 +6351,28 @@
       }
 
       // Si no hay nada seleccionado
-      if (!el) {
+      if (!el) {		
+        const pasteBtnHTML = elementClipboard ? `
+          <button type="button" onclick="pasteClipboardElement()"
+            class="w-full py-2 px-3 bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-500/40 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5">
+            <span>📋</span>
+            <span>Pegar ${elementClipboard.element.type === 'image' ? 'foto' : (elementClipboard.element.type === 'text' ? 'texto' : 'forma')} aquí (Ctrl+V)</span>
+          </button>
+        ` : '';
+
         box.innerHTML = `
           <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Propiedades</h3>
           <div class="text-xs text-slate-400 bg-studio-850 p-3 rounded-lg border border-studio-800 leading-relaxed">
             Selecciona cualquier foto, texto o forma en el lienzo para editar sus propiedades, marco, colores o capas.
           </div>
+          ${pasteBtnHTML}
           <div class="text-[11px] text-slate-400 space-y-1 pt-2 border-t border-studio-800">
             <div class="font-semibold text-slate-300">Atajos útiles:</div>
             <div>• Ctrl + Rueda: hacer zoom</div>
             <div>• Espacio + Arrastrar: mover vista</div>
             <div>• Ctrl + / − / 0: zoom / ajustar</div>
+            <div>• Alt al arrastrar: desactivar imán</div>
+            <div>• Ctrl+C / X / V / D: copiar, cortar, pegar, duplicar</div>
             <div>• Doble clic en texto: editar</div>
             <div>• Flechas: mover píxel a píxel</div>
             <div>• Supr / Backspace: eliminar</div>
@@ -5301,6 +6395,8 @@
         const effDpi = Math.round(Math.min((el.natW || 1000) / iwIn, (el.natH || 1000) / ihIn) / cropZoom);
         const dpiColor = effDpi >= 300 ? 'text-emerald-400' : (effDpi >= 150 ? 'text-amber-400' : 'text-rose-400');
         const isCroppingNow = croppingId === el.id;
+		const flt = getImageFilterValues(el);
+        const hasFilters = hasCustomImageFilters(el);
 
         specificHTML = `
           <div class="space-y-3 border-b border-studio-800 pb-3">
@@ -5334,6 +6430,43 @@
                 </div>
               </div>
             </div>
+			<!-- Ajustes de color y Blanco y Negro -->
+            <details ${hasFilters ? 'open' : ''} class="bg-studio-850 p-2.5 rounded-lg border border-studio-800 space-y-2">
+              <summary class="text-[11px] font-semibold text-sky-300 cursor-pointer flex items-center justify-between select-none">
+                <span>🎨 Color y Blanco y Negro</span>
+                <span id="insp-flt-badge" class="${hasFilters ? '' : 'hidden'} text-[9px] bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded">Activo</span>
+              </summary>
+
+              <div class="space-y-2 pt-1.5 border-t border-studio-800/80">
+                <div class="grid grid-cols-4 gap-1 text-[10px]">
+                  <button type="button" onclick="applyImageFilterPreset('normal')" class="py-1 rounded bg-studio-800 hover:bg-studio-700 text-slate-300 border border-studio-700 transition">Normal</button>
+                  <button type="button" onclick="applyImageFilterPreset('bw')" class="py-1 rounded bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 transition">B/N</button>
+                  <button type="button" onclick="applyImageFilterPreset('bw_drama')" class="py-1 rounded bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 transition" title="Blanco y negro con contraste editorial">B/N+</button>
+                  <button type="button" onclick="applyImageFilterPreset('vivid')" class="py-1 rounded bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 transition">Vívida</button>
+                </div>
+
+                <div>
+                  <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>Brillo</span><span id="insp-flt-brightness-val">${flt.brightness}%</span></div>
+                  <input id="insp-flt-brightness" type="range" min="50" max="150" step="1" value="${flt.brightness}" oninput="updateEl('brightness', +this.value)" class="w-full accent-sky-500" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>Contraste</span><span id="insp-flt-contrast-val">${flt.contrast}%</span></div>
+                  <input id="insp-flt-contrast" type="range" min="50" max="150" step="1" value="${flt.contrast}" oninput="updateEl('contrast', +this.value)" class="w-full accent-sky-500" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>Saturación</span><span id="insp-flt-saturation-val">${flt.saturation}%</span></div>
+                  <input id="insp-flt-saturation" type="range" min="0" max="200" step="1" value="${flt.saturation}" oninput="updateEl('saturation', +this.value)" class="w-full accent-sky-500" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>Blanco y Negro</span><span id="insp-flt-grayscale-val">${flt.grayscale}%</span></div>
+                  <input id="insp-flt-grayscale" type="range" min="0" max="100" step="5" value="${flt.grayscale}" oninput="updateEl('grayscale', +this.value)" class="w-full accent-slate-300" />
+                </div>
+
+                <button type="button" onclick="resetImageFilters()" class="w-full py-1 bg-studio-900 hover:bg-studio-800 text-slate-300 border border-studio-700 rounded text-[10px] font-semibold transition">
+                  Restablecer ajustes
+                </button>
+              </div>
+            </details>
             <div>
               <label class="block text-[11px] text-slate-400 mb-1">Estilo de Marco (Frame)</label>
               <select onchange="updateEl('frameStyle', this.value)" class="w-full bg-studio-800 border border-studio-700 rounded-lg px-2 py-1.5 text-xs text-white">
@@ -5480,18 +6613,66 @@
           </div>
         `;
       }
+	  
+	  const alignZoneLabel = getActiveSafeZoneForElement(el).label;
 
       box.innerHTML = `
         <div class="flex items-center justify-between">
           <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">${el.type === 'image' ? 'Imagen' : el.type === 'text' ? 'Texto' : 'Forma'}</h3>
           <div class="flex gap-1">
-            <button onclick="duplicateSelected()" class="p-1 bg-studio-800 hover:bg-studio-700 rounded text-xs text-slate-300" title="Duplicar">❐</button>
-            <button onclick="deleteSelected()" class="p-1 bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white rounded text-xs" title="Eliminar">🗑</button>
+            <button type="button" onclick="copySelectedElement()" class="p-1 bg-studio-800 hover:bg-studio-700 rounded text-xs text-slate-300" title="Copiar (Ctrl+C)">📋</button>
+            <button type="button" onclick="duplicateSelected()" class="p-1 bg-studio-800 hover:bg-studio-700 rounded text-xs text-slate-300" title="Duplicar (Ctrl+D)">❐</button>
+            <button type="button" onclick="deleteSelected()" class="p-1 bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white rounded text-xs" title="Eliminar">🗑</button>
           </div>
         </div>
         ${specificHTML}
         <!-- Transformación común -->
         <div class="space-y-2.5">
+		<!-- Alineación rápida respecto al área segura KDP -->
+          <div class="space-y-1.5 border-b border-studio-800 pb-3">
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span>Alinear</span>
+              <span class="text-[10px] font-semibold text-emerald-400">${alignZoneLabel}</span>
+            </div>
+            <div class="grid grid-cols-6 gap-1">
+              <button type="button" onclick="alignSelected('left')" title="Alinear al borde izquierdo seguro"
+                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="2" width="1.5" height="12"/><rect x="4.5" y="4" width="9" height="3" rx="0.5"/><rect x="4.5" y="9" width="6" height="3" rx="0.5"/></svg>
+              </button>
+              <button type="button" onclick="alignSelected('centerH')" title="Centrar horizontalmente"
+                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="7.25" y="1.5" width="1.5" height="13"/><rect x="3" y="4" width="10" height="3" rx="0.5"/><rect x="4.5" y="9" width="7" height="3" rx="0.5"/></svg>
+              </button>
+              <button type="button" onclick="alignSelected('right')" title="Alinear al borde derecho seguro"
+                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="13" y="2" width="1.5" height="12"/><rect x="2.5" y="4" width="9" height="3" rx="0.5"/><rect x="5.5" y="9" width="6" height="3" rx="0.5"/></svg>
+              </button>
+              <button type="button" onclick="alignSelected('top')" title="Alinear al margen superior seguro"
+                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="1.5" width="12" height="1.5"/><rect x="4" y="4.5" width="3" height="9" rx="0.5"/><rect x="9" y="4.5" width="3" height="6" rx="0.5"/></svg>
+              </button>
+              <button type="button" onclick="alignSelected('centerV')" title="Centrar verticalmente"
+                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="7.25" width="13" height="1.5"/><rect x="4" y="3" width="3" height="10" rx="0.5"/><rect x="9" y="4.5" width="3" height="7" rx="0.5"/></svg>
+              </button>
+              <button type="button" onclick="alignSelected('bottom')" title="Alinear al margen inferior seguro"
+                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="13" width="12" height="1.5"/><rect x="4" y="2.5" width="3" height="9" rx="0.5"/><rect x="9" y="5.5" width="3" height="6" rx="0.5"/></svg>
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-1 text-[10px]">
+              <button type="button" onclick="alignSelected('fitSafe')"
+                title="Ajustar elemento dentro del área segura KDP"
+                class="py-1.5 px-1.5 bg-studio-800 hover:bg-emerald-600 text-emerald-300 hover:text-white rounded border border-studio-700 font-semibold transition">
+                Ajustar a zona segura
+              </button>
+              <button type="button" onclick="alignSelected('fitBleed')"
+                title="Expandir a página/portada completa incluyendo sangrado"
+                class="py-1.5 px-1.5 bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white rounded border border-studio-700 font-semibold transition">
+                A sangre completa
+              </button>
+            </div>
+          </div>
           <div>
             <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Rotación</span><span>${el.rotation || 0}°</span></div>
             <input type="range" min="0" max="360" value="${el.rotation || 0}" oninput="updateEl('rotation', +this.value)" class="w-full accent-sky-500" />
@@ -5779,7 +6960,7 @@
       if (!el || el[prop] === val) return;
 
       const now = Date.now();
-      const continuousProps = ['text', 'frameWidth', 'radius', 'letterSpacing', 'rotation', 'opacity', 'cropX', 'cropY', 'cropZoom'];
+      const continuousProps = ['text', 'frameWidth', 'radius', 'letterSpacing', 'rotation', 'opacity', 'cropX', 'cropY', 'cropZoom', 'brightness', 'contrast', 'saturation', 'grayscale'];
       const key = `${state.mode}:${state.currentPageIndex}:${el.id}:${prop}`;
       const isBurst = continuousProps.includes(prop)
         && key === lastInspectorHistoryKey
@@ -5812,6 +6993,7 @@
       }
       renderStage();
 	  if (['cropX', 'cropY', 'cropZoom', 'frameWidth'].includes(prop)) syncCropInspectorLive(el);
+	  if (['brightness', 'contrast', 'saturation', 'grayscale'].includes(prop)) syncFilterInspectorLive(el);
       if (['frameStyle', 'hasFill', 'bold', 'italic', 'underline', 'align'].includes(prop)) renderInspector();
     }
 	
@@ -5840,30 +7022,254 @@
       renderInspector();
       showToast('Pie de foto desvinculado del EXIF');
     }
+	
+	let elementClipboard = null; // { element, sourceMode, sourcePageId, lastPasteKey, pasteStreak }
+
+    function getCurrentCanvasKey() {
+      if (state.mode === 'cover') return 'cover';
+      return state.pages[state.currentPageIndex]?.id || ('page_' + state.currentPageIndex);
+    }
+
+    function copySelectedElement(silent = false) {
+      const groupEls = getSelectedElements();
+      if (groupEls.length === 0) return false;
+
+      const copies = JSON.parse(JSON.stringify(groupEls));
+      const key = getCurrentCanvasKey();
+      elementClipboard = {
+        elements: copies,
+        sourceMode: state.mode,
+        sourcePageId: key,
+        lastPasteKey: key,
+        pasteStreak: 0
+      };
+
+      if (!silent) {
+        const label = copies.length > 1
+          ? `${copies.length} elementos copiados`
+          : (copies[0].type === 'image' ? 'Foto copiada' : (copies[0].type === 'text' ? 'Texto copiado' : 'Forma copiada'));
+        showToast(`${label} · Cambia de página y pulsa Ctrl+V`);
+      }
+      renderInspector();
+      return true;
+    }
+
+    function cutSelectedElement() {
+      const groupEls = getSelectedElements();
+      if (groupEls.length === 0) return false;
+      if (!copySelectedElement(true)) return false;
+
+      elementClipboard.lastPasteKey = null;
+      elementClipboard.pasteStreak = 0;
+
+      const data = getActiveCanvasData();
+      const cutSet = new Set(groupEls.map(e => e.id));
+      pushHistory();
+      data.elements = data.elements.filter(e => !cutSet.has(e.id));
+      clearElementSelection();
+      syncIndexWithHeadings();
+      refreshAll();
+      showToast(groupEls.length > 1
+        ? `${groupEls.length} elementos cortados · Pulsa Ctrl+V para pegar`
+        : 'Elemento cortado · Pulsa Ctrl+V para pegarlo');
+      return true;
+    }
+
+    function pasteClipboardElement() {
+      const rawList = elementClipboard?.elements || (elementClipboard?.element ? [elementClipboard.element] : []);
+      if (rawList.length === 0) return false;
+
+      const validSrc = rawList.filter(item => item.type !== 'image' || Boolean(getElementPhotoSrc(item)));
+      if (validSrc.length === 0) {
+        showToast('Las fotos copiadas ya no existen en la biblioteca');
+        return false;
+      }
+
+      pushHistory();
+      const dim = getKDPDimensions();
+      const targetKey = getCurrentCanvasKey();
+      const copies = JSON.parse(JSON.stringify(validSrc));
+      copies.forEach(c => { c.id = uid(); });
+
+      let offset = 0;
+      if (elementClipboard.lastPasteKey === targetKey) {
+        elementClipboard.pasteStreak++;
+        offset = 0.2 * elementClipboard.pasteStreak;
+      } else {
+        elementClipboard.lastPasteKey = targetKey;
+        elementClipboard.pasteStreak = 0;
+      }
+
+      copies.forEach(c => {
+        c.x += offset;
+        c.y += offset;
+      });
+
+      // Mantener el conjunto dentro del área visible del lienzo
+      const gb = getGroupBoundsIn(copies);
+      let shiftX = 0, shiftY = 0;
+      if (gb.maxX < 0.2 || gb.minX > dim.activeW - 0.2) {
+        shiftX = Math.max(0.25, (dim.activeW - gb.w) / 2) - gb.minX;
+      }
+      if (gb.maxY < 0.2 || gb.minY > dim.activeH - 0.2) {
+        shiftY = Math.max(0.25, (dim.activeH - gb.h) / 2) - gb.minY;
+      }
+      copies.forEach(c => {
+        c.x += shiftX;
+        c.y += shiftY;
+      });
+
+      getActiveCanvasData().elements.push(...copies);
+      selectedElementIds = new Set(copies.map(c => c.id));
+      state.selectedId = copies[copies.length - 1].id;
+      state.inspectedPhotoId = null;
+      croppingId = null;
+      syncIndexWithHeadings();
+      refreshAll();
+      showToast(copies.length > 1 ? `${copies.length} elementos pegados` : 'Elemento pegado');
+      return true;
+    }
 
     function duplicateSelected() {
-      const el = getSel();
-      if (!el) return;
+      const groupEls = getSelectedElements();
+      if (groupEls.length === 0) return;
+
       pushHistory();
-      const copy = JSON.parse(JSON.stringify(el));
-      copy.id = uid();
-      copy.x += 0.25;
-      copy.y += 0.25;
-      getActiveCanvasData().elements.push(copy);
-      state.selectedId = copy.id;
+      const copies = JSON.parse(JSON.stringify(groupEls));
+      copies.forEach(c => {
+        c.id = uid();
+        c.x += 0.25;
+        c.y += 0.25;
+      });
+
+      getActiveCanvasData().elements.push(...copies);
+      selectedElementIds = new Set(copies.map(c => c.id));
+      state.selectedId = copies[copies.length - 1].id;
+      croppingId = null;
       syncIndexWithHeadings();
       refreshAll();
     }
 
     function deleteSelected() {
+      const groupEls = getSelectedElements();
+      if (groupEls.length === 0) return;
+
       const data = getActiveCanvasData();
-      const idx = data.elements.findIndex(e => e.id === state.selectedId);
-      if (idx === -1) return;
+      const delSet = new Set(groupEls.map(e => e.id));
       pushHistory();
-      data.elements.splice(idx, 1);
-      state.selectedId = null;
+      data.elements = data.elements.filter(e => !delSet.has(e.id));
+      clearElementSelection();
       syncIndexWithHeadings();
       refreshAll();
+    }
+
+    function reorderLayer(action) {
+      const arr = getActiveCanvasData().elements;
+      const groupEls = getSelectedElements();
+      if (groupEls.length === 0) return;
+
+      const selSet = new Set(groupEls.map(e => e.id));
+      pushHistory();
+
+      if (action === 'top') {
+        const rest = arr.filter(e => !selSet.has(e.id));
+        const picked = arr.filter(e => selSet.has(e.id));
+        arr.splice(0, arr.length, ...rest, ...picked);
+      } else if (action === 'bottom') {
+        const picked = arr.filter(e => selSet.has(e.id));
+        const rest = arr.filter(e => !selSet.has(e.id));
+        arr.splice(0, arr.length, ...picked, ...rest);
+      } else if (action === 'up') {
+        for (let i = arr.length - 2; i >= 0; i--) {
+          if (selSet.has(arr[i].id) && !selSet.has(arr[i + 1].id)) {
+            [arr[i], arr[i + 1]] = [arr[i + 1], arr[i]];
+          }
+        }
+      } else if (action === 'down') {
+        for (let i = 1; i < arr.length; i++) {
+          if (selSet.has(arr[i].id) && !selSet.has(arr[i - 1].id)) {
+            [arr[i], arr[i - 1]] = [arr[i - 1], arr[i]];
+          }
+        }
+      }
+
+      renderStage();
+      if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
+    }
+
+    function alignSelected(action) {
+      const groupEls = getSelectedElements();
+      if (groupEls.length === 0) return;
+
+      // Si hay varios elementos seleccionados, alinear el bloque conjunto respecto al área segura KDP
+      if (groupEls.length > 1) {
+        if (action === 'fitSafe' || action === 'fitBleed') return;
+        const gb = getGroupBoundsIn(groupEls);
+        const zone = getActiveSafeZoneForElement({ x: gb.minX, y: gb.minY, w: gb.w, h: gb.h });
+        let dx = 0, dy = 0;
+
+        if (action === 'left') dx = zone.x - gb.minX;
+        else if (action === 'centerH') dx = (zone.x + zone.w / 2) - (gb.minX + gb.w / 2);
+        else if (action === 'right') dx = (zone.x + zone.w) - gb.maxX;
+        else if (action === 'top') dy = zone.y - gb.minY;
+        else if (action === 'centerV') dy = (zone.y + zone.h / 2) - (gb.minY + gb.h / 2);
+        else if (action === 'bottom') dy = (zone.y + zone.h) - gb.maxY;
+        else return;
+
+        if (Math.abs(dx) <= 0.0005 && Math.abs(dy) <= 0.0005) return;
+        pushHistory();
+        groupEls.forEach(item => {
+          item.x += dx;
+          item.y += dy;
+        });
+        renderStage();
+        renderInspector();
+        if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
+        return;
+      }
+
+      const el = groupEls[0];
+      const dim = getKDPDimensions();
+      const zone = getActiveSafeZoneForElement(el);
+      const b = typeof getElementBoundsIn === 'function'
+        ? getElementBoundsIn(el)
+        : { minX: el.x, minY: el.y, maxX: el.x + el.w, maxY: el.y + el.h };
+
+      let nx = el.x, ny = el.y, nw = el.w, nh = el.h, nrot = el.rotation || 0;
+
+      if (action === 'left') nx += zone.x - b.minX;
+      else if (action === 'centerH') nx += (zone.x + zone.w / 2) - ((b.minX + b.maxX) / 2);
+      else if (action === 'right') nx += (zone.x + zone.w) - b.maxX;
+      else if (action === 'top') ny += zone.y - b.minY;
+      else if (action === 'centerV') ny += (zone.y + zone.h / 2) - ((b.minY + b.maxY) / 2);
+      else if (action === 'bottom') ny += (zone.y + zone.h) - b.maxY;
+      else if (action === 'fitSafe') {
+        nrot = 0;
+        if (el.type === 'text') {
+          nx = zone.x;
+          nw = zone.w;
+          nh = Math.min(el.h, zone.h);
+          ny = Math.max(zone.y, Math.min(zone.y + zone.h - nh, el.y));
+        } else {
+          nx = zone.x; ny = zone.y; nw = zone.w; nh = zone.h;
+        }
+      } else if (action === 'fitBleed') {
+        nrot = 0; nx = 0; ny = 0; nw = dim.activeW; nh = dim.activeH;
+      } else return;
+
+      const changed =
+        Math.abs(nx - el.x) > 0.0005 || Math.abs(ny - el.y) > 0.0005 ||
+        Math.abs(nw - el.w) > 0.0005 || Math.abs(nh - el.h) > 0.0005 ||
+        nrot !== (el.rotation || 0);
+      if (!changed) return;
+
+      pushHistory();
+      el.x = nx; el.y = ny; el.w = nw; el.h = nh; el.rotation = nrot;
+      if (action === 'fitSafe' || action === 'fitBleed') croppingId = null;
+
+      renderStage();
+      renderInspector();
+      if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
     }
 	
 	function syncCropInspectorLive(el) {
@@ -5894,18 +7300,90 @@
         dpiEl.className = 'font-mono font-bold ' + (effDpi >= 300 ? 'text-emerald-400' : (effDpi >= 150 ? 'text-amber-400' : 'text-rose-400'));
       }
     }
+	
+	function syncFilterInspectorLive(el) {
+      if (!el || el.type !== 'image') return;
+      const f = getImageFilterValues(el);
+      const map = [
+        ['brightness', f.brightness],
+        ['contrast', f.contrast],
+        ['saturation', f.saturation],
+        ['grayscale', f.grayscale]
+      ];
+      for (const [key, val] of map) {
+        const lbl = document.getElementById(`insp-flt-${key}-val`);
+        const inp = document.getElementById(`insp-flt-${key}`);
+        if (lbl) lbl.textContent = val + '%';
+        if (inp && document.activeElement !== inp) inp.value = val;
+      }
+      const badge = document.getElementById('insp-flt-badge');
+      if (badge) badge.classList.toggle('hidden', !hasCustomImageFilters(el));
+    }
 
-    function reorderLayer(action) {
-      const arr = getActiveCanvasData().elements;
-      const idx = arr.findIndex(e => e.id === state.selectedId);
-      if (idx === -1) return;
+    function applyImageFilterPreset(preset) {
+      const el = getSel();
+      if (!el || el.type !== 'image') return;
+      const presets = {
+        normal:   { brightness: 100, contrast: 100, saturation: 100, grayscale: 0 },
+        bw:       { brightness: 100, contrast: 105, saturation: 100, grayscale: 100 },
+        bw_drama: { brightness: 102, contrast: 124, saturation: 100, grayscale: 100 },
+        vivid:    { brightness: 104, contrast: 110, saturation: 125, grayscale: 0 }
+      };
+      const p = presets[preset];
+      if (!p) return;
+
       pushHistory();
-      const [item] = arr.splice(idx, 1);
-      if (action === 'top') arr.push(item);
-      else if (action === 'bottom') arr.unshift(item);
-      else if (action === 'up') arr.splice(Math.min(arr.length, idx + 1), 0, item);
-      else if (action === 'down') arr.splice(Math.max(0, idx - 1), 0, item);
+      el.brightness = p.brightness;
+      el.contrast = p.contrast;
+      el.saturation = p.saturation;
+      el.grayscale = p.grayscale;
       renderStage();
+      syncFilterInspectorLive(el);
+    }
+
+    function resetImageFilters() {
+      applyImageFilterPreset('normal');
+    }
+	
+	function getActiveSafeZoneForElement(el) {
+      const dim = getKDPDimensions();
+
+      if (state.mode === 'interior') {
+        const isOdd = (state.currentPageIndex + 1) % 2 === 1;
+        const left = isOdd ? dim.gutter : dim.outerMargin;
+        const right = dim.intW - (isOdd ? dim.outerMargin : dim.gutter);
+        const top = dim.outerMargin;
+        const bottom = dim.intH - dim.outerMargin;
+        return {
+          x: left,
+          y: top,
+          w: Math.max(0.2, right - left),
+          h: Math.max(0.2, bottom - top),
+          label: 'Área segura KDP'
+        };
+      }
+
+      // Modo Portada: alinear según el panel donde esté el elemento (Contraportada, Lomo o Portada)
+      const wrap = dim.wrap;
+      const hinge = dim.hinge || 0;
+      const safePad = wrap + 0.125;
+      const spineLeft = wrap + dim.boardW;
+      const spineRight = spineLeft + dim.spineW;
+      const top = safePad;
+      const bottom = dim.covH - safePad;
+      const cx = el ? (el.x + el.w / 2) : (dim.covW * 0.75);
+
+      if (cx < spineLeft) {
+        const left = safePad;
+        const right = spineLeft - hinge - 0.125;
+        return { x: left, y: top, w: Math.max(0.2, right - left), h: Math.max(0.2, bottom - top), label: 'Contraportada' };
+      }
+      if (cx <= spineRight) {
+        return { x: spineLeft, y: top, w: Math.max(0.05, dim.spineW), h: Math.max(0.2, bottom - top), label: 'Lomo' };
+      }
+      const left = spineRight + hinge + 0.125;
+      const right = dim.covW - safePad;
+      return { x: left, y: top, w: Math.max(0.2, right - left), h: Math.max(0.2, bottom - top), label: 'Portada' };
     }
 
     /* =========================================================================
@@ -5959,11 +7437,18 @@
         if (k === '-') { e.preventDefault(); adjustZoom(-0.15); return; }
         if (k === '0') { e.preventDefault(); fitZoom(); return; }
         if (k === '1') { e.preventDefault(); setZoom(1); return; }
+		if (k === 'a') { e.preventDefault(); selectAllElementsOnCurrentPage(); return; }
+        if (k === 'c' && !window.getSelection()?.toString() && getSelectedElements().length > 0) { e.preventDefault(); copySelectedElement(); return; }
+        if (k === 'x' && !croppingId && getSelectedElements().length > 0) { e.preventDefault(); cutSelectedElement(); return; }
+        if (k === 'v' && elementClipboard) { e.preventDefault(); pasteClipboardElement(); return; }
+        if (k === 'd' && getSelectedElements().length > 0) { e.preventDefault(); duplicateSelected(); return; }
       }
 
-      const el = getSel();
-      if (!el) return;
-	  if (croppingId && el.id === croppingId && el.type === 'image') {
+      const groupEls = getSelectedElements();
+      if (groupEls.length === 0) return;
+      const el = groupEls[0];
+
+      if (croppingId && groupEls.length === 1 && el.id === croppingId && el.type === 'image') {
         if (e.key === 'Escape' || e.key === 'Enter') {
           e.preventDefault();
           exitCropMode();
@@ -5976,12 +7461,21 @@
         if (e.key === 'ArrowDown')  { e.preventDefault(); updateEl('cropY', Math.max(0, Math.min(100, (el.cropY ?? 50) - pctStep))); return; }
         return;
       }
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        clearElementSelection();
+        renderStage();
+        renderInspector();
+        return;
+      }
+
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); return; }
       const step = e.shiftKey ? 0.1 : 0.02;
-      if (e.key === 'ArrowLeft')  { e.preventDefault(); el.x -= step; renderStage(); }
-      if (e.key === 'ArrowRight') { e.preventDefault(); el.x += step; renderStage(); }
-      if (e.key === 'ArrowUp')    { e.preventDefault(); el.y -= step; renderStage(); }
-      if (e.key === 'ArrowDown')  { e.preventDefault(); el.y += step; renderStage(); }
+      if (e.key === 'ArrowLeft')  { e.preventDefault(); groupEls.forEach(i => i.x -= step); renderStage(); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); groupEls.forEach(i => i.x += step); renderStage(); }
+      if (e.key === 'ArrowUp')    { e.preventDefault(); groupEls.forEach(i => i.y -= step); renderStage(); }
+      if (e.key === 'ArrowDown')  { e.preventDefault(); groupEls.forEach(i => i.y += step); renderStage(); }
     });
 
     window.addEventListener('keyup', (e) => {
@@ -6431,10 +7925,65 @@
       ctx.clip();
 
       // Object-fit: cover
-      // Encuadre exacto (misma geometría que el editor DOM)
+      // Encuadre exacto + filtros no destructivos (con respaldo si el navegador no soporta ctx.filter)
       const geom = computeImageCropGeometry(iw, ih, img.naturalWidth, img.naturalHeight, el);
-      ctx.drawImage(img, ix + geom.offsetX, iy + geom.offsetY, geom.dispW, geom.dispH);
+      const filterCss = buildImageFilterCSS(el);
+
+      if (filterCss !== 'none' && typeof ctx.filter === 'string') {
+        ctx.filter = filterCss;
+        ctx.drawImage(img, ix + geom.offsetX, iy + geom.offsetY, geom.dispW, geom.dispH);
+        ctx.filter = 'none';
+      } else if (filterCss !== 'none') {
+        const off = document.createElement('canvas');
+        off.width = Math.max(1, Math.round(iw));
+        off.height = Math.max(1, Math.round(ih));
+        const octx = off.getContext('2d');
+        octx.drawImage(img, geom.offsetX, geom.offsetY, geom.dispW, geom.dispH);
+        applyImageFiltersPixelFallback(octx, off.width, off.height, getImageFilterValues(el));
+        ctx.drawImage(off, ix, iy, iw, ih);
+        off.width = 0;
+        off.height = 0;
+      } else {
+        ctx.drawImage(img, ix + geom.offsetX, iy + geom.offsetY, geom.dispW, geom.dispH);
+      }
       ctx.restore();
+    }
+	
+	function applyImageFiltersPixelFallback(ctx, w, h, f) {
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      const b = f.brightness / 100;
+      const c = f.contrast / 100;
+      const s = f.saturation / 100;
+      const g = f.grayscale / 100;
+
+      for (let i = 0; i < d.length; i += 4) {
+        let r = d[i] * b;
+        let gr = d[i + 1] * b;
+        let bl = d[i + 2] * b;
+
+        r = (r - 128) * c + 128;
+        gr = (gr - 128) * c + 128;
+        bl = (bl - 128) * c + 128;
+
+        const luma = 0.2126 * r + 0.7152 * gr + 0.0722 * bl;
+        if (s !== 1) {
+          r = luma + (r - luma) * s;
+          gr = luma + (gr - luma) * s;
+          bl = luma + (bl - luma) * s;
+        }
+        if (g > 0) {
+          const luma2 = 0.2126 * r + 0.7152 * gr + 0.0722 * bl;
+          r = r * (1 - g) + luma2 * g;
+          gr = gr * (1 - g) + luma2 * g;
+          bl = bl * (1 - g) + luma2 * g;
+        }
+
+        d[i] = r < 0 ? 0 : (r > 255 ? 255 : r);
+        d[i + 1] = gr < 0 ? 0 : (gr > 255 ? 255 : gr);
+        d[i + 2] = bl < 0 ? 0 : (bl > 255 ? 255 : bl);
+      }
+      ctx.putImageData(imgData, 0, 0);
     }
 
     function drawShapeOnCanvas(ctx, el, w, h, dpi) {
@@ -7531,9 +9080,11 @@ function measureTextWithSpacing(ctx, text, lsPx) {
       }
 
       // Número de página discreto en el margen inferior exterior
-      els.push(makeAutoTextEl(String(pageIdx + 1), safe.isOdd ? safe.x + safe.w - 0.6 : safe.x, dim.intH - dim.outerMargin - 0.26, 0.6, 0.24, {
+      const pageNumEl = makeAutoTextEl(String(pageIdx + 1), safe.isOdd ? safe.x + safe.w - 0.6 : safe.x, dim.intH - dim.outerMargin - 0.26, 0.6, 0.24, {
         font: theme.metaFont, fontSize: 8, align: safe.isOdd ? 'right' : 'left', color: theme.textSecondary, opacity: 0.7
-      }));
+      });
+      pageNumEl.role = 'page-number';
+      els.push(pageNumEl);
 
       return { id: uid(), bg, elements: els };
     }
@@ -7955,6 +9506,11 @@ function measureTextWithSpacing(ctx, text, lsPx) {
         state.currentPageIndex = 0;
         state.selectedId = null;
 		state.includeSectionsInToc = includeTocSections;
+		const pgCfg = getPageNumberingConfig();
+        pgCfg.enabled = true;
+        pgCfg.font = theme.metaFont;
+        pgCfg.color = theme.textSecondary;
+        applyAutoPageNumbering(false, true);
         syncIndexWithHeadings();
 
         // 5. DISEÑAR PORTADA COMPLETA CON EL LOMO EXACTO YA CALCULADO
@@ -8177,6 +9733,8 @@ function measureTextWithSpacing(ctx, text, lsPx) {
       historyStack = [];
       redoStack = [];
       croppingId = null;
+	  elementClipboard = null;
+	  selectedElementIds.clear();
       lastInspectorHistoryKey = '';
       rebuildPhotoIndex();
       document.getElementById('project-title').value = state.title || 'Mi Libro KDP';
@@ -8313,6 +9871,7 @@ function measureTextWithSpacing(ctx, text, lsPx) {
         [...state.pages.flatMap(p => p.elements), ...state.cover.elements].forEach(el => {
           if (el.type === 'text' && el.role === 'book-title') el.text = state.title;
         });
+		syncRunningHeadersIfEnabled();
         renderStage();
         renderOutlinePanel();
         saveLightPreferences();
