@@ -440,6 +440,21 @@
         </div>
 
         <p class="text-[10px] text-slate-400 text-center">También puedes arrastrar fotos directamente al lienzo.</p>
+		<!-- Filtro de estado de uso en el libro -->
+        <div id="photo-filter-bar" class="hidden grid-cols-3 gap-1 bg-studio-950 p-1 rounded-lg border border-studio-800 text-[10px]">
+          <button id="filter-photos-all" onclick="setPhotoGalleryFilter('all')"
+            class="py-1 px-1 rounded-md font-semibold transition bg-sky-600 text-white">
+            Todas (0)
+          </button>
+          <button id="filter-photos-unused" onclick="setPhotoGalleryFilter('unused')"
+            class="py-1 px-1 rounded-md font-semibold transition text-slate-400 hover:text-white">
+            Pend. (0)
+          </button>
+          <button id="filter-photos-used" onclick="setPhotoGalleryFilter('used')"
+            class="py-1 px-1 rounded-md font-semibold transition text-slate-400 hover:text-white">
+            Usadas (0)
+          </button>
+        </div>
         <div id="photo-gallery" class="grid grid-cols-2 gap-2 pt-1">
           <div class="col-span-2 text-center py-8 text-xs text-slate-500 border border-dashed border-studio-700 rounded-lg">
             No hay fotos cargadas aún.<br/>Carga una carpeta o arrastra imágenes.
@@ -679,7 +694,7 @@
 
   <!-- ==================== MODAL DE EXPORTACIÓN KDP ==================== -->
   <div id="export-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
-    <div class="bg-studio-900 border border-studio-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5">
+    <div class="bg-studio-900 border border-studio-700 rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b border-studio-800 pb-3">
         <div>
           <h3 class="text-base font-bold text-white">Exportar PDF para Amazon KDP</h3>
@@ -697,20 +712,34 @@
         <div class="flex justify-between"><span class="text-slate-400">Total de páginas:</span><span id="exp-pages" class="font-semibold text-white"></span></div>
         <div class="flex justify-between"><span class="text-slate-400">Ancho del lomo:</span><span id="exp-spine" class="font-semibold text-emerald-400"></span></div>
       </div>
+	  
+	  <!-- Chequeo Preflight Automático KDP -->
+      <div class="bg-studio-950 rounded-xl p-3.5 border border-studio-800 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold text-slate-200">Preflight KDP</span>
+            <span id="preflight-summary-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full"></span>
+          </div>
+          <button onclick="renderPreflightReport()" class="text-[10px] text-sky-400 hover:text-sky-300 font-semibold transition">
+            ↻ Volver a analizar
+          </button>
+        </div>
+        <div id="preflight-issues-list" class="max-h-44 overflow-y-auto space-y-1.5 pr-1 text-[11px]"></div>
+      </div>
 
       <!-- Selector de DPI -->
       <div>
         <label class="block text-xs font-semibold text-slate-300 mb-1.5">Resolución de exportación</label>
         <div class="grid grid-cols-2 gap-2">
           <label class="flex items-center gap-2 p-2.5 rounded-lg bg-studio-800 border border-studio-700 cursor-pointer">
-            <input type="radio" name="export-dpi" value="150" class="accent-sky-500" />
+            <input type="radio" name="export-dpi" value="150" class="accent-sky-500" onchange="renderPreflightReport()"/>
             <div>
               <div class="text-xs font-semibold text-white">150 DPI</div>
               <div class="text-[10px] text-slate-400">Prueba rápida</div>
             </div>
           </label>
           <label class="flex items-center gap-2 p-2.5 rounded-lg bg-studio-800 border border-sky-500/60 cursor-pointer">
-            <input type="radio" name="export-dpi" value="300" checked class="accent-sky-500" />
+            <input type="radio" name="export-dpi" value="300" checked class="accent-sky-500" onchange="renderPreflightReport()"/>
             <div>
               <div class="text-xs font-semibold text-white">300 DPI</div>
               <div class="text-[10px] text-sky-300">Calidad imprenta KDP</div>
@@ -1861,6 +1890,146 @@
       if (badge) badge.textContent = `${state.photos.length} foto${state.photos.length === 1 ? '' : 's'}`;
     }
 
+    let photoGalleryFilter = 'all'; // 'all' | 'unused' | 'used'
+
+    function setPhotoGalleryFilter(mode) {
+      photoGalleryFilter = mode;
+      syncPhotoGalleryUsage();
+    }
+
+    function getPhotoUsageMap() {
+      const map = new Map();
+      const register = (photoId, location, mode, pageIndex, elId) => {
+        if (!photoId) return;
+        let entry = map.get(photoId);
+        if (!entry) {
+          entry = { count: 0, locations: [], firstTarget: { mode, pageIndex, elId } };
+          map.set(photoId, entry);
+        }
+        entry.count++;
+        if (!entry.locations.includes(location)) entry.locations.push(location);
+      };
+
+      state.pages.forEach((p, idx) => {
+        for (const el of p.elements) {
+          if (el.type === 'image' && el.photoId) {
+            register(el.photoId, `Pág. ${idx + 1}`, 'interior', idx, el.id);
+          }
+        }
+      });
+
+      for (const el of state.cover.elements) {
+        if (el.type === 'image' && el.photoId) {
+          register(el.photoId, 'Portada', 'cover', null, el.id);
+        }
+      }
+
+      return map;
+    }
+
+    function jumpToPhotoUsage(photoId) {
+      const usage = getPhotoUsageMap().get(photoId);
+      if (!usage || !usage.firstTarget) return;
+      const { mode, pageIndex, elId } = usage.firstTarget;
+      croppingId = null;
+
+      if (mode === 'cover') {
+        setMode('cover');
+      } else {
+        if (state.mode !== 'interior') setMode('interior');
+        if (typeof pageIndex === 'number' && pageIndex < state.pages.length) {
+          selectPage(pageIndex);
+        }
+      }
+
+      if (elId) {
+        state.selectedId = elId;
+        renderStage();
+        renderInspector();
+      }
+    }
+
+    function syncPhotoGalleryUsage() {
+      const bar = document.getElementById('photo-filter-bar');
+      const container = document.getElementById('photo-gallery');
+      if (!bar || !container) return;
+
+      const total = state.photos.length;
+      if (total === 0) {
+        bar.classList.add('hidden');
+        bar.classList.remove('grid');
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      bar.classList.add('grid');
+
+      const usageMap = getPhotoUsageMap();
+      let usedCount = 0;
+      for (const p of state.photos) {
+        if (usageMap.has(p.id)) usedCount++;
+      }
+      const unusedCount = total - usedCount;
+
+      const btns = [
+        { id: 'filter-photos-all', mode: 'all', label: `Todas (${total})` },
+        { id: 'filter-photos-unused', mode: 'unused', label: `Pend. (${unusedCount})` },
+        { id: 'filter-photos-used', mode: 'used', label: `Usadas (${usedCount})` }
+      ];
+      for (const b of btns) {
+        const el = document.getElementById(b.id);
+        if (!el) continue;
+        el.textContent = b.label;
+        el.className = photoGalleryFilter === b.mode
+          ? 'py-1 px-1 rounded-md font-semibold transition bg-sky-600 text-white'
+          : 'py-1 px-1 rounded-md font-semibold transition text-slate-400 hover:text-white';
+      }
+
+      let visibleCards = 0;
+      const cards = container.querySelectorAll('.photo-card');
+      cards.forEach(card => {
+        const pid = card.dataset.photoId;
+        const usage = usageMap.get(pid);
+        const isUsed = Boolean(usage);
+
+        const badge = card.querySelector('.photo-usage-badge');
+        if (badge) {
+          if (isUsed) {
+            badge.textContent = `✓ ${usage.count}`;
+            badge.title = `Usada ${usage.count} ${usage.count === 1 ? 'vez' : 'veces'} (${usage.locations.join(', ')}) · Clic para ir`;
+            badge.classList.remove('hidden');
+          } else {
+            badge.classList.add('hidden');
+          }
+        }
+
+        card.classList.toggle('border-emerald-500/60', isUsed);
+        card.classList.toggle('border-studio-700', !isUsed);
+
+        const show = photoGalleryFilter === 'all'
+          || (photoGalleryFilter === 'unused' && !isUsed)
+          || (photoGalleryFilter === 'used' && isUsed);
+        card.classList.toggle('hidden', !show);
+        if (show) visibleCards++;
+      });
+
+      let emptyMsg = document.getElementById('photo-gallery-empty-filter');
+      if (visibleCards === 0 && cards.length > 0) {
+        if (!emptyMsg) {
+          emptyMsg = document.createElement('div');
+          emptyMsg.id = 'photo-gallery-empty-filter';
+          emptyMsg.className = 'col-span-2 text-center py-6 px-2 text-xs text-slate-400 border border-dashed border-studio-700 rounded-lg';
+          container.appendChild(emptyMsg);
+        }
+        emptyMsg.textContent = photoGalleryFilter === 'unused'
+          ? 'Todas las fotos de la biblioteca ya están colocadas en el libro.'
+          : 'Todavía no hay ninguna foto colocada en el libro.';
+        emptyMsg.classList.remove('hidden');
+      } else if (emptyMsg) {
+        emptyMsg.classList.add('hidden');
+      }
+    }
+
     function renderPhotoGallery() {
       rebuildPhotoIndex();
       updateAutoBookBanner();
@@ -1869,13 +2038,15 @@
 
       if (state.photos.length === 0) {
         container.innerHTML = `<div class="col-span-2 text-center py-8 text-xs text-slate-500 border border-dashed border-studio-700 rounded-lg">No hay fotos cargadas aún.</div>`;
+        syncPhotoGalleryUsage();
         return;
       }
 
       const frag = document.createDocumentFragment();
       for (const p of state.photos) {
         const card = document.createElement('div');
-        card.className = 'group relative bg-studio-850 rounded-lg overflow-hidden border border-studio-700 hover:border-sky-500 transition';
+        card.className = 'photo-card group relative bg-studio-850 rounded-lg overflow-hidden border border-studio-700 hover:border-sky-500 transition';
+        card.dataset.photoId = p.id;
 
         const img = document.createElement('img');
         img.src = p.thumbUrl || p.objectUrl || p.dataUrl || '';
@@ -1887,6 +2058,15 @@
         img.onclick = () => addPhotoToCanvas(p.id);
         img.ondragstart = (e) => e.dataTransfer.setData('photoId', p.id);
         card.appendChild(img);
+
+        // Insignia de uso en el libro (esquina superior izquierda)
+        const usageBadge = document.createElement('button');
+        usageBadge.className = 'photo-usage-badge hidden absolute top-1 left-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow cursor-pointer transition';
+        usageBadge.onclick = (e) => {
+          e.stopPropagation();
+          jumpToPhotoUsage(p.id);
+        };
+        card.appendChild(usageBadge);
 
         if (p.exif?.gps || p.exif?.date) {
           const badges = document.createElement('div');
@@ -1933,7 +2113,235 @@
         card.appendChild(footer);
         frag.appendChild(card);
       }
+
       container.appendChild(frag);
+      syncPhotoGalleryUsage();
+    }let photoGalleryFilter = 'all'; // 'all' | 'unused' | 'used'
+
+    function setPhotoGalleryFilter(mode) {
+      photoGalleryFilter = mode;
+      syncPhotoGalleryUsage();
+    }
+
+    function getPhotoUsageMap() {
+      const map = new Map();
+      const register = (photoId, location, mode, pageIndex, elId) => {
+        if (!photoId) return;
+        let entry = map.get(photoId);
+        if (!entry) {
+          entry = { count: 0, locations: [], firstTarget: { mode, pageIndex, elId } };
+          map.set(photoId, entry);
+        }
+        entry.count++;
+        if (!entry.locations.includes(location)) entry.locations.push(location);
+      };
+
+      state.pages.forEach((p, idx) => {
+        for (const el of p.elements) {
+          if (el.type === 'image' && el.photoId) {
+            register(el.photoId, `Pág. ${idx + 1}`, 'interior', idx, el.id);
+          }
+        }
+      });
+
+      for (const el of state.cover.elements) {
+        if (el.type === 'image' && el.photoId) {
+          register(el.photoId, 'Portada', 'cover', null, el.id);
+        }
+      }
+
+      return map;
+    }
+
+    function jumpToPhotoUsage(photoId) {
+      const usage = getPhotoUsageMap().get(photoId);
+      if (!usage || !usage.firstTarget) return;
+      const { mode, pageIndex, elId } = usage.firstTarget;
+      croppingId = null;
+
+      if (mode === 'cover') {
+        setMode('cover');
+      } else {
+        if (state.mode !== 'interior') setMode('interior');
+        if (typeof pageIndex === 'number' && pageIndex < state.pages.length) {
+          selectPage(pageIndex);
+        }
+      }
+
+      if (elId) {
+        state.selectedId = elId;
+        renderStage();
+        renderInspector();
+      }
+    }
+
+    function syncPhotoGalleryUsage() {
+      const bar = document.getElementById('photo-filter-bar');
+      const container = document.getElementById('photo-gallery');
+      if (!bar || !container) return;
+
+      const total = state.photos.length;
+      if (total === 0) {
+        bar.classList.add('hidden');
+        bar.classList.remove('grid');
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      bar.classList.add('grid');
+
+      const usageMap = getPhotoUsageMap();
+      let usedCount = 0;
+      for (const p of state.photos) {
+        if (usageMap.has(p.id)) usedCount++;
+      }
+      const unusedCount = total - usedCount;
+
+      const btns = [
+        { id: 'filter-photos-all', mode: 'all', label: `Todas (${total})` },
+        { id: 'filter-photos-unused', mode: 'unused', label: `Pend. (${unusedCount})` },
+        { id: 'filter-photos-used', mode: 'used', label: `Usadas (${usedCount})` }
+      ];
+      for (const b of btns) {
+        const el = document.getElementById(b.id);
+        if (!el) continue;
+        el.textContent = b.label;
+        el.className = photoGalleryFilter === b.mode
+          ? 'py-1 px-1 rounded-md font-semibold transition bg-sky-600 text-white'
+          : 'py-1 px-1 rounded-md font-semibold transition text-slate-400 hover:text-white';
+      }
+
+      let visibleCards = 0;
+      const cards = container.querySelectorAll('.photo-card');
+      cards.forEach(card => {
+        const pid = card.dataset.photoId;
+        const usage = usageMap.get(pid);
+        const isUsed = Boolean(usage);
+
+        const badge = card.querySelector('.photo-usage-badge');
+        if (badge) {
+          if (isUsed) {
+            badge.textContent = `✓ ${usage.count}`;
+            badge.title = `Usada ${usage.count} ${usage.count === 1 ? 'vez' : 'veces'} (${usage.locations.join(', ')}) · Clic para ir`;
+            badge.classList.remove('hidden');
+          } else {
+            badge.classList.add('hidden');
+          }
+        }
+
+        card.classList.toggle('border-emerald-500/60', isUsed);
+        card.classList.toggle('border-studio-700', !isUsed);
+
+        const show = photoGalleryFilter === 'all'
+          || (photoGalleryFilter === 'unused' && !isUsed)
+          || (photoGalleryFilter === 'used' && isUsed);
+        card.classList.toggle('hidden', !show);
+        if (show) visibleCards++;
+      });
+
+      let emptyMsg = document.getElementById('photo-gallery-empty-filter');
+      if (visibleCards === 0 && cards.length > 0) {
+        if (!emptyMsg) {
+          emptyMsg = document.createElement('div');
+          emptyMsg.id = 'photo-gallery-empty-filter';
+          emptyMsg.className = 'col-span-2 text-center py-6 px-2 text-xs text-slate-400 border border-dashed border-studio-700 rounded-lg';
+          container.appendChild(emptyMsg);
+        }
+        emptyMsg.textContent = photoGalleryFilter === 'unused'
+          ? 'Todas las fotos de la biblioteca ya están colocadas en el libro.'
+          : 'Todavía no hay ninguna foto colocada en el libro.';
+        emptyMsg.classList.remove('hidden');
+      } else if (emptyMsg) {
+        emptyMsg.classList.add('hidden');
+      }
+    }
+
+    function renderPhotoGallery() {
+      rebuildPhotoIndex();
+      updateAutoBookBanner();
+      const container = document.getElementById('photo-gallery');
+      container.innerHTML = '';
+
+      if (state.photos.length === 0) {
+        container.innerHTML = `<div class="col-span-2 text-center py-8 text-xs text-slate-500 border border-dashed border-studio-700 rounded-lg">No hay fotos cargadas aún.</div>`;
+        syncPhotoGalleryUsage();
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      for (const p of state.photos) {
+        const card = document.createElement('div');
+        card.className = 'photo-card group relative bg-studio-850 rounded-lg overflow-hidden border border-studio-700 hover:border-sky-500 transition';
+        card.dataset.photoId = p.id;
+
+        const img = document.createElement('img');
+        img.src = p.thumbUrl || p.objectUrl || p.dataUrl || '';
+        img.className = 'w-full h-24 object-cover cursor-pointer';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.draggable = true;
+        img.title = 'Clic para añadir al lienzo';
+        img.onclick = () => addPhotoToCanvas(p.id);
+        img.ondragstart = (e) => e.dataTransfer.setData('photoId', p.id);
+        card.appendChild(img);
+
+        // Insignia de uso en el libro (esquina superior izquierda)
+        const usageBadge = document.createElement('button');
+        usageBadge.className = 'photo-usage-badge hidden absolute top-1 left-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow cursor-pointer transition';
+        usageBadge.onclick = (e) => {
+          e.stopPropagation();
+          jumpToPhotoUsage(p.id);
+        };
+        card.appendChild(usageBadge);
+
+        if (p.exif?.gps || p.exif?.date) {
+          const badges = document.createElement('div');
+          badges.className = 'absolute top-1 right-1 flex gap-1 pointer-events-none';
+          if (p.exif.gps) {
+            const b = document.createElement('span');
+            b.className = 'bg-emerald-600/90 text-white text-[9px] px-1 rounded';
+            b.title = 'Tiene GPS';
+            b.textContent = 'GPS';
+            badges.appendChild(b);
+          }
+          if (p.exif.date) {
+            const b = document.createElement('span');
+            b.className = 'bg-sky-600/90 text-white text-[9px] px-1 rounded';
+            b.title = 'Tiene Fecha';
+            b.textContent = '📅';
+            badges.appendChild(b);
+          }
+          card.appendChild(badges);
+        }
+
+        if (p.folder) {
+          const folderTag = document.createElement('div');
+          folderTag.className = 'absolute bottom-7 left-1 bg-black/70 text-[9px] text-slate-200 px-1.5 py-0.5 rounded max-w-[90%] truncate pointer-events-none';
+          folderTag.textContent = p.folder;
+          card.appendChild(folderTag);
+        }
+
+        const footer = document.createElement('div');
+        footer.className = 'p-1.5 flex items-center justify-between gap-1 bg-studio-900/90';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'text-[10px] text-slate-300 truncate';
+        nameSpan.textContent = p.name;
+
+        const exifBtn = document.createElement('button');
+        exifBtn.className = 'text-[9px] bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white px-1.5 py-0.5 rounded shrink-0 transition';
+        exifBtn.title = 'Ver metadatos EXIF';
+        exifBtn.textContent = 'EXIF';
+        exifBtn.onclick = () => inspectPhoto(p.id);
+
+        footer.appendChild(nameSpan);
+        footer.appendChild(exifBtn);
+        card.appendChild(footer);
+        frag.appendChild(card);
+      }
+
+      container.appendChild(frag);
+      syncPhotoGalleryUsage();
     }
 
     function inspectPhoto(photoId) {
@@ -2528,6 +2936,7 @@
       renderPagesBar();
       renderInspector();
       renderOutlinePanel();
+      syncPhotoGalleryUsage();
     }
 
     function renderKDPPanel() {
@@ -3751,7 +4160,340 @@
     /* =========================================================================
        16. MOTOR DE RENDERIZADO CANVAS 2D Y EXPORTACIÓN PDF DIRECTA PARA KDP
        ========================================================================= */
-    function openExportModal() {
+    function getElementBoundsIn(el) {
+      const rot = ((el.rotation || 0) % 360) * Math.PI / 180;
+      if (Math.abs(rot) < 0.001) {
+        return { minX: el.x, minY: el.y, maxX: el.x + el.w, maxY: el.y + el.h };
+      }
+      const cx = el.x + el.w / 2;
+      const cy = el.y + el.h / 2;
+      const hw = el.w / 2;
+      const hh = el.h / 2;
+      const cos = Math.abs(Math.cos(rot));
+      const sin = Math.abs(Math.sin(rot));
+      const rx = hw * cos + hh * sin;
+      const ry = hw * sin + hh * cos;
+      return { minX: cx - rx, minY: cy - ry, maxX: cx + rx, maxY: cy + ry };
+    }
+
+    function rectsOverlap(a, b, pad = 0) {
+      return a.minX < (b.maxX - pad) && a.maxX > (b.minX + pad)
+          && a.minY < (b.maxY - pad) && a.maxY > (b.minY + pad);
+    }
+
+    function getElementEffectiveDpi(el) {
+      const photo = el.photoId
+        ? (photoMapCache.get(el.photoId) || state.photos.find(p => p.id === el.photoId))
+        : null;
+      const natW = photo?.width || el.natW || 0;
+      const natH = photo?.height || el.natH || 0;
+      if (!natW || !natH) return null;
+
+      const fwIn = (el.frameStyle !== 'none' ? (el.frameWidth || 0) : 0) / PX_PER_INCH;
+      const pbIn = el.frameStyle === 'polaroid' ? fwIn * 3.2 : fwIn;
+      const iwIn = Math.max(0.1, el.w - fwIn * 2);
+      const ihIn = Math.max(0.1, el.h - fwIn - pbIn);
+      const cropZoom = Math.max(1, Number(el.cropZoom) || 1);
+      return Math.round(Math.min(natW / iwIn, natH / ihIn) / cropZoom);
+    }
+
+    function runKDPPreflight() {
+      const dim = getKDPDimensions();
+      const issues = [];
+      const TOL = 0.03; // Tolerancia de 0.03" (~0.75 mm) por redondeo
+
+      // 1. Validar rango oficial de páginas KDP
+      const minPages = state.kdp.binding === 'hardcover' ? 75 : 24;
+      const maxPages = state.kdp.binding === 'hardcover' ? 550 : 828;
+      if (dim.pages < minPages) {
+        issues.push({
+          severity: 'error',
+          scope: 'Libro',
+          title: `Faltan ${minPages - dim.pages} páginas para el mínimo KDP`,
+          detail: `${state.kdp.binding === 'hardcover' ? 'Tapa Dura' : 'Tapa Blanda'} requiere al menos ${minPages} páginas (actual: ${dim.pages}).`,
+          targetMode: null, pageIndex: null, elId: null
+        });
+      } else if (dim.pages > maxPages) {
+        issues.push({
+          severity: 'error',
+          scope: 'Libro',
+          title: `Excede el máximo de ${maxPages} páginas KDP`,
+          detail: `El libro tiene ${dim.pages} páginas. Reduce páginas o divide en dos volúmenes.`,
+          targetMode: null, pageIndex: null, elId: null
+        });
+      }
+
+      // 2. Comprobar resolución seleccionada en el modal
+      if (getSelectedExportDPI() < 300) {
+        issues.push({
+          severity: 'warn',
+          scope: 'Exportación',
+          title: 'Resolución fijada en 150 DPI (borrador)',
+          detail: 'Para subir el archivo definitivo a Amazon KDP selecciona 300 DPI.',
+          targetMode: null, pageIndex: null, elId: null
+        });
+      }
+
+      // 3. Revisión página por página del Interior
+      state.pages.forEach((page, pIdx) => {
+        const isOdd = (pIdx + 1) % 2 === 1;
+        const leftSafe = isOdd ? dim.gutter : dim.outerMargin;
+        const rightSafe = isOdd ? dim.outerMargin : dim.gutter;
+        const topSafe = dim.outerMargin;
+        const bottomSafe = dim.outerMargin;
+
+        for (const el of page.elements) {
+          const b = getElementBoundsIn(el);
+
+          if (el.type === 'image') {
+            if (!getElementPhotoSrc(el)) {
+              issues.push({
+                severity: 'error',
+                scope: `Pág. ${pIdx + 1}`,
+                title: 'Imagen sin archivo fuente',
+                detail: 'Vuelve a insertar la foto desde la galería para evitar huecos en el PDF.',
+                targetMode: 'interior', pageIndex: pIdx, elId: el.id
+              });
+              continue;
+            }
+            const dpi = getElementEffectiveDpi(el);
+            if (dpi !== null && dpi < 150) {
+              issues.push({
+                severity: 'error',
+                scope: `Pág. ${pIdx + 1}`,
+                title: `Foto con resolución crítica (${dpi} DPI)`,
+                detail: 'Reduce el tamaño del marco o baja el zoom interno de recorte para evitar pixelado.',
+                targetMode: 'interior', pageIndex: pIdx, elId: el.id
+              });
+            } else if (dpi !== null && dpi < 300) {
+              issues.push({
+                severity: 'warn',
+                scope: `Pág. ${pIdx + 1}`,
+                title: `Foto por debajo de 300 DPI (${dpi} DPI)`,
+                detail: 'KDP recomienda 300 DPI reales para máxima nitidez en papel.',
+                targetMode: 'interior', pageIndex: pIdx, elId: el.id
+              });
+            }
+          }
+
+          if (el.type === 'text' && (el.text || '').trim().length > 0) {
+            const breached = [];
+            if (b.minX < leftSafe - TOL) breached.push(isOdd ? 'lomo izq.' : 'margen exterior izq.');
+            if (b.maxX > dim.intW - rightSafe + TOL) breached.push(isOdd ? 'margen exterior der.' : 'lomo der.');
+            if (b.minY < topSafe - TOL) breached.push('margen superior');
+            if (b.maxY > dim.intH - bottomSafe + TOL) breached.push('margen inferior');
+
+            if (breached.length > 0) {
+              const snippet = (el.text || '').trim().replace(/\s+/g, ' ').slice(0, 28);
+              issues.push({
+                severity: 'error',
+                scope: `Pág. ${pIdx + 1}`,
+                title: `Texto fuera del área segura (${breached.join(', ')})`,
+                detail: `"${snippet}${(el.text || '').trim().length > 28 ? '…' : ''}" invade la zona de corte o lomo.`,
+                targetMode: 'interior', pageIndex: pIdx, elId: el.id
+              });
+            }
+          }
+        }
+      });
+
+      // 4. Revisión de la Portada Completa (wrap, lomo, bisagras e ISBN)
+      const wrap = dim.wrap;
+      const spineLeft = wrap + dim.boardW;
+      const frontLeft = spineLeft + dim.spineW;
+      const hinge = dim.hinge || 0;
+      const safePad = wrap + 0.125;
+
+      const isbnBox = {
+        minX: spineLeft - 0.25 - 2.0 - (state.kdp.binding === 'hardcover' ? hinge : 0),
+        minY: dim.covH - wrap - 0.25 - 1.2,
+        maxX: spineLeft - 0.25 - (state.kdp.binding === 'hardcover' ? hinge : 0),
+        maxY: dim.covH - wrap - 0.25
+      };
+      const spineBox = { minX: spineLeft, minY: 0, maxX: frontLeft, maxY: dim.covH };
+      const leftHingeBox = { minX: spineLeft - hinge, minY: wrap, maxX: spineLeft, maxY: dim.covH - wrap };
+      const rightHingeBox = { minX: frontLeft, minY: wrap, maxX: frontLeft + hinge, maxY: dim.covH - wrap };
+
+      for (const el of state.cover.elements) {
+        const b = getElementBoundsIn(el);
+
+        if (el.type === 'image') {
+          if (!getElementPhotoSrc(el)) {
+            issues.push({
+              severity: 'error',
+              scope: 'Portada',
+              title: 'Imagen de portada sin archivo fuente',
+              detail: 'Reemplaza la imagen antes de exportar la portada.',
+              targetMode: 'cover', pageIndex: null, elId: el.id
+            });
+          } else {
+            const dpi = getElementEffectiveDpi(el);
+            if (dpi !== null && dpi < 150) {
+              issues.push({
+                severity: 'error',
+                scope: 'Portada',
+                title: `Foto de portada con resolución crítica (${dpi} DPI)`,
+                detail: 'Usa una fotografía de mayor resolución o reduce su tamaño/zoom.',
+                targetMode: 'cover', pageIndex: null, elId: el.id
+              });
+            } else if (dpi !== null && dpi < 300) {
+              issues.push({
+                severity: 'warn',
+                scope: 'Portada',
+                title: `Foto de portada por debajo de 300 DPI (${dpi} DPI)`,
+                detail: 'KDP recomienda 300 DPI en portada.',
+                targetMode: 'cover', pageIndex: null, elId: el.id
+              });
+            }
+          }
+        }
+
+        // Colisión con la zona del código de barras ISBN (ignorar fondos completos)
+        const isFullCoverBg = (el.w >= dim.covW * 0.8 && el.h >= dim.covH * 0.8);
+        if (!isFullCoverBg && rectsOverlap(b, isbnBox, 0.02)) {
+          issues.push({
+            severity: el.type === 'text' ? 'error' : 'warn',
+            scope: 'Portada',
+            title: `${el.type === 'text' ? 'Texto' : 'Elemento'} sobre la zona del código ISBN`,
+            detail: 'Amazon KDP imprimirá el recuadro blanco del ISBN encima de esta área.',
+            targetMode: 'cover', pageIndex: null, elId: el.id
+          });
+        }
+
+        if (el.type === 'text' && (el.text || '').trim().length > 0) {
+          // Texto en el lomo con menos de 79 páginas
+          if (dim.pages < 79 && rectsOverlap(b, spineBox, 0.02)) {
+            issues.push({
+              severity: 'error',
+              scope: 'Portada',
+              title: 'Texto en el lomo en libro menor de 79 páginas',
+              detail: 'KDP no permite texto en el lomo por debajo de 79 páginas.',
+              targetMode: 'cover', pageIndex: null, elId: el.id
+            });
+          }
+
+          // Texto invadiendo sangrado / envoltura exterior
+          if (b.minX < safePad - TOL || b.maxX > dim.covW - safePad + TOL ||
+              b.minY < safePad - TOL || b.maxY > dim.covH - safePad + TOL) {
+            issues.push({
+              severity: 'error',
+              scope: 'Portada',
+              title: 'Texto demasiado cerca del borde o zona de envoltura',
+              detail: 'Aleja el texto al menos 0.125" del borde interior de corte/envoltura.',
+              targetMode: 'cover', pageIndex: null, elId: el.id
+            });
+          }
+
+          // Texto pisando las bisagras de Tapa Dura
+          if (state.kdp.binding === 'hardcover' && hinge > 0) {
+            const hitsHinge = rectsOverlap(b, leftHingeBox, 0.02) || rectsOverlap(b, rightHingeBox, 0.02);
+            const isSpineText = rectsOverlap(b, spineBox, 0.02) && (b.maxX - b.minX) <= dim.spineW + 0.1;
+            if (hitsHinge && !isSpineText) {
+              issues.push({
+                severity: 'warn',
+                scope: 'Portada',
+                title: 'Texto sobre la zona de bisagra (Tapa Dura)',
+                detail: 'El pliegue de la tapa dura puede deformar este texto al abrir el libro.',
+                targetMode: 'cover', pageIndex: null, elId: el.id
+              });
+            }
+          }
+        }
+      }
+
+      // Ordenar: errores críticos primero, luego advertencias
+      issues.sort((a, b) => (a.severity === b.severity ? 0 : (a.severity === 'error' ? -1 : 1)));
+      return issues;
+    }
+
+    function renderPreflightReport() {
+      const badge = document.getElementById('preflight-summary-badge');
+      const list = document.getElementById('preflight-issues-list');
+      if (!badge || !list) return;
+
+      const issues = runKDPPreflight();
+      const errCount = issues.filter(i => i.severity === 'error').length;
+      const warnCount = issues.filter(i => i.severity === 'warn').length;
+
+      if (issues.length === 0) {
+        badge.textContent = '✓ Todo correcto';
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        list.innerHTML = `
+          <div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-200">
+            Sin incidencias detectadas: páginas, márgenes seguros, resolución de fotos y zona ISBN cumplen las especificaciones de Amazon KDP.
+          </div>
+        `;
+        return;
+      }
+
+      if (errCount > 0) {
+        badge.textContent = `${errCount} error${errCount === 1 ? '' : 'es'}${warnCount ? ` · ${warnCount} aviso${warnCount === 1 ? '' : 's'}` : ''}`;
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40';
+      } else {
+        badge.textContent = `${warnCount} aviso${warnCount === 1 ? '' : 's'}`;
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40';
+      }
+
+      list.innerHTML = issues.map(item => {
+        const isErr = item.severity === 'error';
+        const boxCls = isErr
+          ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+          : 'bg-amber-500/10 border-amber-500/30 text-amber-200';
+        const tagCls = isErr ? 'bg-rose-500/25 text-rose-200' : 'bg-amber-500/25 text-amber-200';
+        const canJump = Boolean(item.targetMode);
+        const jumpCall = canJump
+          ? `jumpToPreflightIssue('${item.targetMode}', ${item.pageIndex === null ? 'null' : item.pageIndex}, ${item.elId ? `'${item.elId}'` : 'null'})`
+          : '';
+
+        return `
+          <div class="p-2 rounded-lg border ${boxCls} flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded ${tagCls}">${escapeHTMLAttr(item.scope)}</span>
+                <span class="font-semibold">${escapeHTMLAttr(item.title)}</span>
+              </div>
+              <div class="text-[10px] opacity-80 mt-0.5 leading-snug">${escapeHTMLAttr(item.detail)}</div>
+            </div>
+            ${canJump ? `
+              <button onclick="${jumpCall}"
+                class="shrink-0 px-2 py-1 rounded-md bg-studio-900/90 hover:bg-sky-600 text-sky-300 hover:text-white border border-studio-700 text-[10px] font-semibold transition">
+                Ir ↗
+              </button>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function jumpToPreflightIssue(targetMode, pageIndex, elId) {
+      closeExportModal();
+      croppingId = null;
+
+      if (targetMode === 'cover') {
+        setMode('cover');
+      } else {
+        if (state.mode !== 'interior') setMode('interior');
+        if (typeof pageIndex === 'number' && pageIndex >= 0 && pageIndex < state.pages.length) {
+          selectPage(pageIndex);
+        }
+      }
+
+      if (!state.showMargins) {
+        state.showMargins = true;
+        const chk = document.getElementById('toggle-kdp-margins');
+        if (chk) chk.checked = true;
+      }
+
+      if (elId) {
+        state.selectedId = elId;
+        renderStage();
+        renderInspector();
+      } else {
+        renderStage();
+      }
+    }
+	
+	function openExportModal() {
       const dim = getKDPDimensions();
       document.getElementById('exp-binding').textContent = state.kdp.binding === 'hardcover' ? 'Tapa Dura (Hardcover)' : 'Tapa Blanda (Paperback)';
       document.getElementById('exp-trim').textContent = dim.trim.label;
@@ -3759,6 +4501,7 @@
       document.getElementById('exp-pages').textContent = `${dim.pages} páginas`;
       document.getElementById('exp-spine').textContent = `${dim.spineW.toFixed(3)}" (${(dim.spineW * 25.4).toFixed(1)} mm)`;
       document.getElementById('export-progress-box').classList.add('hidden');
+      renderPreflightReport();
       document.getElementById('export-modal').classList.remove('hidden');
       document.getElementById('export-modal').classList.add('flex');
     }
@@ -4845,7 +5588,7 @@ function measureTextWithSpacing(ctx, text, lsPx) {
       }
 
       // Número de página discreto en el margen inferior exterior
-      els.push(makeAutoTextEl(String(pageIdx + 1), safe.isOdd ? safe.x + safe.w - 0.6 : safe.x, dim.intH - 0.42, 0.6, 0.25, {
+      els.push(makeAutoTextEl(String(pageIdx + 1), safe.isOdd ? safe.x + safe.w - 0.6 : safe.x, dim.intH - dim.outerMargin - 0.26, 0.6, 0.24, {
         font: theme.metaFont, fontSize: 8, align: safe.isOdd ? 'right' : 'left', color: theme.textSecondary, opacity: 0.7
       }));
 
