@@ -87,6 +87,34 @@
       outline: 2px solid #818cf8;
       user-select: text;
     }
+	.canvas-element.cropping-image {
+      outline: 2px dashed #f59e0b;
+      outline-offset: 2px;
+      cursor: grab;
+      z-index: 42;
+    }
+    .canvas-element.cropping-image:active {
+      cursor: grabbing;
+    }
+    .crop-toolbar {
+      position: absolute;
+      top: -32px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid #f59e0b;
+      color: #fef3c7;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 48;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    }
 
     /* Tiradores de redimensionado y rotación */
     .resize-handle {
@@ -968,9 +996,82 @@
     let isEditingText = false;
     let isPanMode = false;
     let isSpacePressed = false;
+	let croppingId = null;
+
+    function computeImageCropGeometry(iw, ih, natW, natH, el) {
+      const safeNatW = natW || 1000;
+      const safeNatH = natH || 1000;
+      const zoom = Math.max(1, Math.min(3, Number(el.cropZoom) || 1));
+      const cropX = Math.max(0, Math.min(100, el.cropX ?? 50));
+      const cropY = Math.max(0, Math.min(100, el.cropY ?? 50));
+
+      const baseScale = Math.max(iw / safeNatW, ih / safeNatH);
+      const dispW = safeNatW * baseScale * zoom;
+      const dispH = safeNatH * baseScale * zoom;
+      const maxPanX = Math.max(0, dispW - iw);
+      const maxPanY = Math.max(0, dispH - ih);
+      const offsetX = -maxPanX * (cropX / 100);
+      const offsetY = -maxPanY * (cropY / 100);
+
+      return { zoom, cropX, cropY, dispW, dispH, maxPanX, maxPanY, offsetX, offsetY };
+    }
 
     function uid() {
       return 'el_' + Math.random().toString(36).slice(2, 10);
+    }
+	
+	let photoMapCache = new Map();
+
+    function rebuildPhotoIndex() {
+      photoMapCache.clear();
+      for (const p of state.photos) {
+        photoMapCache.set(p.id, p);
+      }
+    }
+
+    function getElementPhotoSrc(el) {
+      if (el.photoId) {
+        const p = photoMapCache.get(el.photoId) || state.photos.find(ph => ph.id === el.photoId);
+        if (p && p.dataUrl) return p.dataUrl;
+      }
+      return el.src || '';
+    }
+
+    function normalizeProjectImageRefs(projectState) {
+      if (!Array.isArray(projectState.photos)) projectState.photos = [];
+      const byId = new Map(projectState.photos.map(p => [p.id, p]));
+      const byUrl = new Map(projectState.photos.map(p => [p.dataUrl, p]));
+
+      const stripElements = (elements) => {
+        if (!Array.isArray(elements)) return;
+        for (const el of elements) {
+          if (el.type !== 'image') continue;
+          if (el.photoId && byId.has(el.photoId)) {
+            delete el.src;
+          } else if (el.src) {
+            let existing = byUrl.get(el.src);
+            if (!existing) {
+              existing = {
+                id: el.photoId || uid(),
+                name: 'Imagen recuperada',
+                folder: '',
+                dataUrl: el.src,
+                width: el.natW || 1200,
+                height: el.natH || 800,
+                exif: el.exif ? { ...el.exif } : {}
+              };
+              projectState.photos.push(existing);
+              byId.set(existing.id, existing);
+              byUrl.set(existing.dataUrl, existing);
+            }
+            el.photoId = existing.id;
+            delete el.src;
+          }
+        }
+      };
+
+      (projectState.pages || []).forEach(p => stripElements(p.elements));
+      if (projectState.cover) stripElements(projectState.cover.elements);
     }
 
     /* =========================================================================
@@ -1066,6 +1167,8 @@
       state.currentPageIndex = Math.min(prev.currentPageIndex, state.pages.length - 1);
       state.kdp = prev.kdp;
       state.selectedId = null;
+	  croppingId = null;
+	  lastInspectorHistoryKey = '';
       refreshAll();
     }
 
@@ -1081,6 +1184,8 @@
       state.currentPageIndex = Math.min(next.currentPageIndex, state.pages.length - 1);
       state.kdp = next.kdp;
       state.selectedId = null;
+	  croppingId = null;
+	  lastInspectorHistoryKey = '';
       refreshAll();
     }
 
@@ -1719,6 +1824,7 @@
     }
 
     function renderPhotoGallery() {
+      rebuildPhotoIndex();
       updateAutoBookBanner();
       const container = document.getElementById('photo-gallery');
       if (state.photos.length === 0) {
@@ -1782,7 +1888,6 @@
         id: uid(),
         type: 'image',
         photoId: photo.id,
-        src: photo.dataUrl,
         natW: photo.width,
         natH: photo.height,
         exif: { ...photo.exif },
@@ -1794,7 +1899,10 @@
         radius: 0,
         frameStyle: 'none', // none | solid | polaroid | double | shadow
         frameWidth: 8,
-        frameColor: '#ffffff'
+        frameColor: '#ffffff',
+		cropX: 50,
+        cropY: 50,
+        cropZoom: 1
       };
       getActiveCanvasData().elements.push(el);
       state.selectedId = el.id;
@@ -2390,6 +2498,7 @@
     }
 
     function renderStage() {
+      if (croppingId && croppingId !== state.selectedId) croppingId = null;
       const dim = getKDPDimensions();
       const pxPerIn = PX_PER_INCH * state.zoom;
       const wrapper = document.getElementById('stage-wrapper');
@@ -2463,9 +2572,11 @@
         if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
           state.currentPageIndex = pageIndex;
           state.selectedId = null;
+		  croppingId = null;
           refreshAll();
         } else if (e.target === stage || e.target.classList.contains('elements-layer')) {
           state.selectedId = null;
+		  croppingId = null;
           isEditingText = false;
           renderStage();
           renderInspector();
@@ -2477,8 +2588,9 @@
 
       pageData.elements.forEach(el => {
         const isSel = isActive && el.id === state.selectedId;
+        const isCropping = isSel && el.type === 'image' && el.id === croppingId;
         const div = document.createElement('div');
-        div.className = 'canvas-element' + (isSel ? ' selected' : '');
+        div.className = 'canvas-element' + (isCropping ? ' cropping-image' : (isSel ? ' selected' : ''));
         div.dataset.id = el.id;
         div.style.left = (el.x * pxPerIn) + 'px';
         div.style.top = (el.y * pxPerIn) + 'px';
@@ -2489,6 +2601,14 @@
 
         if (el.type === 'image') {
           div.appendChild(buildImageDOM(el, pxPerIn));
+          div.ondblclick = (e) => {
+            e.stopPropagation();
+            if (isCropping) exitCropMode();
+            else enterCropMode(el, pageIndex);
+          };
+          if (isCropping) {
+            div.onwheel = (e) => handleCropWheel(e, el);
+          }
         } else if (el.type === 'text') {
           div.appendChild(buildTextDOM(el, pxPerIn));
           div.ondblclick = (e) => {
@@ -2507,7 +2627,18 @@
           div.appendChild(buildShapeDOM(el, pxPerIn));
         }
 
-        if (isSel) {
+        if (isCropping) {
+          const bar = document.createElement('div');
+          bar.className = 'crop-toolbar';
+          bar.innerHTML = `<span>Arrastra o rueda para encuadrar</span>`;
+          const doneBtn = document.createElement('button');
+          doneBtn.textContent = 'Listo';
+          doneBtn.className = 'bg-amber-500 hover:bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded font-bold cursor-pointer';
+          doneBtn.onmousedown = (e) => e.stopPropagation();
+          doneBtn.onclick = (e) => { e.stopPropagation(); exitCropMode(); };
+          bar.appendChild(doneBtn);
+          div.appendChild(bar);
+        } else if (isSel) {
           ['nw','n','ne','e','se','s','sw','w'].forEach(dir => {
             const h = document.createElement('div');
             h.className = `resize-handle ${dir}`;
@@ -2524,8 +2655,13 @@
           div.appendChild(rot);
         }
 
-        div.onmousedown = (e) => startDrag(e, el, pageIndex);
-        div.ontouchstart = (e) => startDrag(e, el, pageIndex);
+        if (isCropping) {
+          div.onmousedown = (e) => startCropPan(e, el);
+          div.ontouchstart = (e) => startCropPan(e, el);
+        } else {
+          div.onmousedown = (e) => startDrag(e, el, pageIndex);
+          div.ontouchstart = (e) => startDrag(e, el, pageIndex);
+        }
         layer.appendChild(div);
       });
 
@@ -2561,7 +2697,8 @@
     function buildImageDOM(el, pxPerIn) {
       const wrap = document.createElement('div');
       wrap.className = 'w-full h-full overflow-hidden relative';
-      const fw = (el.frameWidth || 0) * state.zoom;
+      const fw = (el.frameStyle !== 'none' ? (el.frameWidth || 0) : 0) * state.zoom;
+      const pb = el.frameStyle === 'polaroid' ? fw * 3.2 : fw;
       const rad = (el.radius || 0) * state.zoom;
       wrap.style.borderRadius = rad + 'px';
 
@@ -2569,7 +2706,7 @@
         wrap.style.padding = fw + 'px';
         wrap.style.backgroundColor = el.frameColor || '#ffffff';
       } else if (el.frameStyle === 'polaroid') {
-        wrap.style.padding = `${fw}px ${fw}px ${fw * 3.2}px ${fw}px`;
+        wrap.style.padding = `${fw}px ${fw}px ${pb}px ${fw}px`;
         wrap.style.backgroundColor = el.frameColor || '#ffffff';
         wrap.style.boxShadow = '0 4px 14px rgba(0,0,0,0.22)';
       } else if (el.frameStyle === 'double') {
@@ -2583,11 +2720,27 @@
         wrap.style.boxShadow = '0 10px 25px rgba(0,0,0,0.35)';
       }
 
+      const iw = Math.max(1, el.w * pxPerIn - fw * 2);
+      const ih = Math.max(1, el.h * pxPerIn - fw - pb);
+      const geom = computeImageCropGeometry(iw, ih, el.natW, el.natH, el);
+
+      const viewport = document.createElement('div');
+      viewport.className = 'image-crop-viewport relative w-full h-full overflow-hidden';
+      viewport.style.borderRadius = el.frameStyle === 'none' ? rad + 'px' : '0px';
+
       const img = document.createElement('img');
-      img.src = el.src;
-      img.className = 'w-full h-full object-cover pointer-events-none block';
-      img.style.borderRadius = el.frameStyle === 'none' ? rad + 'px' : '0px';
-      wrap.appendChild(img);
+      img.src = getElementPhotoSrc(el);
+      img.className = 'image-crop-img pointer-events-none block select-none';
+      img.style.position = 'absolute';
+      img.style.maxWidth = 'none';
+      img.style.maxHeight = 'none';
+      img.style.width = geom.dispW + 'px';
+      img.style.height = geom.dispH + 'px';
+      img.style.left = geom.offsetX + 'px';
+      img.style.top = geom.offsetY + 'px';
+
+      viewport.appendChild(img);
+      wrap.appendChild(viewport);
       return wrap;
     }
 
@@ -2752,6 +2905,7 @@
     function handleWorkspaceMouseDown(e) {
       if (e.target.id === 'workspace-bg') {
         state.selectedId = null;
+		croppingId = null;
         isEditingText = false;
         renderStage();
         renderInspector();
@@ -2933,6 +3087,113 @@
       };
       textBox.onblur = finish;
     }
+	
+	function enterCropMode(el, pageIndex = null) {
+      if (!el || el.type !== 'image') return;
+      if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
+        state.currentPageIndex = pageIndex;
+      }
+      state.selectedId = el.id;
+      croppingId = el.id;
+      refreshAll();
+    }
+
+    function exitCropMode() {
+      if (!croppingId) return;
+      croppingId = null;
+      renderStage();
+      renderInspector();
+    }
+
+    function toggleCropModeForSelected() {
+      const el = getSel();
+      if (!el || el.type !== 'image') return;
+      if (croppingId === el.id) exitCropMode();
+      else enterCropMode(el);
+    }
+
+    function resetImageCrop() {
+      const el = getSel();
+      if (!el || el.type !== 'image') return;
+      pushHistory();
+      el.cropX = 50;
+      el.cropY = 50;
+      el.cropZoom = 1;
+      renderStage();
+      renderInspector();
+    }
+
+    function handleCropWheel(e, el) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const cur = Math.max(1, el.cropZoom || 1);
+      const step = e.deltaY < 0 ? 0.08 : -0.08;
+      const next = Math.max(1, Math.min(3, +(cur + step).toFixed(2)));
+      updateEl('cropZoom', next);
+      const zoomSlider = document.getElementById('insp-crop-zoom');
+      if (zoomSlider) zoomSlider.value = next;
+    }
+
+    function startCropPan(e, el) {
+      if (e.target.closest('.crop-toolbar')) return;
+      e.stopPropagation();
+      e.preventDefault();
+
+      const start = getClientXY(e);
+      const pxPerIn = PX_PER_INCH * state.zoom;
+      const fw = (el.frameStyle !== 'none' ? (el.frameWidth || 0) : 0) * state.zoom;
+      const pb = el.frameStyle === 'polaroid' ? fw * 3.2 : fw;
+      const iw = Math.max(1, el.w * pxPerIn - fw * 2);
+      const ih = Math.max(1, el.h * pxPerIn - fw - pb);
+      const geom = computeImageCropGeometry(iw, ih, el.natW, el.natH, el);
+
+      const origOffsetX = geom.offsetX;
+      const origOffsetY = geom.offsetY;
+      const rad = -((el.rotation || 0) * Math.PI / 180);
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+
+      const dom = document.querySelector(`.canvas-element[data-id="${el.id}"]`);
+      const imgEl = dom ? dom.querySelector('.image-crop-img') : null;
+      let moved = false;
+
+      const onMove = (ev) => {
+        const cur = getClientXY(ev);
+        const dx = cur.x - start.x;
+        const dy = cur.y - start.y;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) moved = true;
+
+        // Convertir arrastre de pantalla al eje local del elemento rotado
+        const localDx = dx * cosR - dy * sinR;
+        const localDy = dx * sinR + dy * cosR;
+
+        const nextOffsetX = Math.max(-geom.maxPanX, Math.min(0, origOffsetX + localDx));
+        const nextOffsetY = Math.max(-geom.maxPanY, Math.min(0, origOffsetY + localDy));
+
+        el.cropX = geom.maxPanX > 0.5 ? +((-nextOffsetX / geom.maxPanX) * 100).toFixed(1) : 50;
+        el.cropY = geom.maxPanY > 0.5 ? +((-nextOffsetY / geom.maxPanY) * 100).toFixed(1) : 50;
+
+        if (imgEl) {
+          imgEl.style.left = nextOffsetX + 'px';
+          imgEl.style.top = nextOffsetY + 'px';
+        }
+        syncCropInspectorLive(el);
+      };
+
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        window.removeEventListener('touchmove', onMove);
+        window.removeEventListener('touchend', onUp);
+        if (moved) pushHistory();
+      };
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onUp);
+    }
 
     /* =========================================================================
        13. BARRA INFERIOR DE PÁGINAS
@@ -3014,16 +3275,48 @@
       let specificHTML = '';
 
       if (el.type === 'image') {
-        const effDpiW = Math.round(el.natW / el.w);
-        const effDpiH = Math.round(el.natH / el.h);
-        const effDpi = Math.min(effDpiW, effDpiH);
+        const fwIn = (el.frameStyle !== 'none' ? (el.frameWidth || 0) : 0) / PX_PER_INCH;
+        const pbIn = el.frameStyle === 'polaroid' ? fwIn * 3.2 : fwIn;
+        const iwIn = Math.max(0.1, el.w - fwIn * 2);
+        const ihIn = Math.max(0.1, el.h - fwIn - pbIn);
+        const cropZoom = Math.max(1, el.cropZoom || 1);
+        const cropX = el.cropX ?? 50;
+        const cropY = el.cropY ?? 50;
+        const effDpi = Math.round(Math.min((el.natW || 1000) / iwIn, (el.natH || 1000) / ihIn) / cropZoom);
         const dpiColor = effDpi >= 300 ? 'text-emerald-400' : (effDpi >= 150 ? 'text-amber-400' : 'text-rose-400');
+        const isCroppingNow = croppingId === el.id;
 
         specificHTML = `
           <div class="space-y-3 border-b border-studio-800 pb-3">
             <div class="flex justify-between items-center text-[11px]">
               <span class="text-slate-400">Calidad impresión:</span>
-              <span class="font-mono font-bold ${dpiColor}">${effDpi} DPI</span>
+              <span id="insp-eff-dpi" class="font-mono font-bold ${dpiColor}">${effDpi} DPI</span>
+            </div>
+
+            <!-- Encuadre interno de la foto -->
+            <div class="bg-studio-850 p-2.5 rounded-lg border border-studio-800 space-y-2">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-semibold text-sky-300">Encuadre y Recorte</span>
+                <button onclick="resetImageCrop()" class="text-[10px] text-slate-400 hover:text-white underline">Centrar</button>
+              </div>
+              <button onclick="toggleCropModeForSelected()"
+                class="w-full py-1.5 px-2 rounded-lg text-[11px] font-semibold transition border ${isCroppingNow ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-studio-800 hover:bg-studio-700 text-slate-200 border-studio-700'}">
+                ${isCroppingNow ? '✓ Finalizar encuadre (Enter)' : '✂ Encuadrar arrastrando en el lienzo'}
+              </button>
+              <div>
+                <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>Zoom interno</span><span id="insp-crop-zoom-val">${Math.round(cropZoom * 100)}%</span></div>
+                <input id="insp-crop-zoom" type="range" min="1" max="3" step="0.05" value="${cropZoom}" oninput="updateEl('cropZoom', +this.value)" class="w-full accent-amber-500" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>Eje X</span><span id="insp-crop-x-val">${Math.round(cropX)}%</span></div>
+                  <input id="insp-crop-x" type="range" min="0" max="100" step="1" value="${cropX}" oninput="updateEl('cropX', +this.value)" class="w-full accent-sky-500" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>Eje Y</span><span id="insp-crop-y-val">${Math.round(cropY)}%</span></div>
+                  <input id="insp-crop-y" type="range" min="0" max="100" step="1" value="${cropY}" oninput="updateEl('cropY', +this.value)" class="w-full accent-sky-500" />
+                </div>
+              </div>
             </div>
             <div>
               <label class="block text-[11px] text-slate-400 mb-1">Estilo de Marco (Frame)</label>
@@ -3066,7 +3359,7 @@
           <div class="space-y-3 border-b border-studio-800 pb-3">
             <div>
               <label class="block text-[11px] text-slate-400 mb-1">Contenido</label>
-              <textarea rows="3" oninput="updateEl('text', this.value)" class="w-full bg-studio-800 border border-studio-700 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-sky-500">${el.text}</textarea>
+              <textarea rows="3" oninput="updateEl('text', this.value)" class="w-full bg-studio-800 border border-studio-700 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-sky-500">${escapeHTMLAttr(el.text)}</textarea>
             </div>
             <div>
               <label class="block text-[11px] text-slate-400 mb-1">Fuente</label>
@@ -3219,15 +3512,33 @@
       return getActiveCanvasData().elements.find(e => e.id === state.selectedId);
     }
 
+    let lastInspectorHistoryKey = '';
+    let lastInspectorHistoryTime = 0;
+
     function updateEl(prop, val) {
       const el = getSel();
-      if (!el) return;
+      if (!el || el[prop] === val) return;
+
+      const now = Date.now();
+      const continuousProps = ['text', 'frameWidth', 'radius', 'letterSpacing', 'rotation', 'opacity', 'cropX', 'cropY', 'cropZoom'];
+      const key = `${state.mode}:${state.currentPageIndex}:${el.id}:${prop}`;
+      const isBurst = continuousProps.includes(prop)
+        && key === lastInspectorHistoryKey
+        && (now - lastInspectorHistoryTime) < 1200;
+
+      if (!isBurst) {
+        pushHistory();
+      }
+      lastInspectorHistoryKey = key;
+      lastInspectorHistoryTime = now;
+
       el[prop] = val;
       if (prop === 'text' && !isTocListElement(el)) {
         syncIndexWithHeadings();
         renderOutlinePanel();
       }
       renderStage();
+	  if (['cropX', 'cropY', 'cropZoom', 'frameWidth'].includes(prop)) syncCropInspectorLive(el);
       if (['frameStyle', 'hasFill', 'bold', 'italic', 'underline', 'align'].includes(prop)) renderInspector();
     }
 
@@ -3254,6 +3565,35 @@
       state.selectedId = null;
       syncIndexWithHeadings();
       refreshAll();
+    }
+	
+	function syncCropInspectorLive(el) {
+      if (!el || el.type !== 'image') return;
+      const zoom = Math.max(1, el.cropZoom || 1);
+      const cx = el.cropX ?? 50;
+      const cy = el.cropY ?? 50;
+
+      const zVal = document.getElementById('insp-crop-zoom-val');
+      const xVal = document.getElementById('insp-crop-x-val');
+      const yVal = document.getElementById('insp-crop-y-val');
+      const xSlider = document.getElementById('insp-crop-x');
+      const ySlider = document.getElementById('insp-crop-y');
+      if (zVal) zVal.textContent = Math.round(zoom * 100) + '%';
+      if (xVal) xVal.textContent = Math.round(cx) + '%';
+      if (yVal) yVal.textContent = Math.round(cy) + '%';
+      if (xSlider && document.activeElement !== xSlider) xSlider.value = cx;
+      if (ySlider && document.activeElement !== ySlider) ySlider.value = cy;
+
+      const dpiEl = document.getElementById('insp-eff-dpi');
+      if (dpiEl) {
+        const fwIn = (el.frameStyle !== 'none' ? (el.frameWidth || 0) : 0) / PX_PER_INCH;
+        const pbIn = el.frameStyle === 'polaroid' ? fwIn * 3.2 : fwIn;
+        const iwIn = Math.max(0.1, el.w - fwIn * 2);
+        const ihIn = Math.max(0.1, el.h - fwIn - pbIn);
+        const effDpi = Math.round(Math.min((el.natW || 1000) / iwIn, (el.natH || 1000) / ihIn) / zoom);
+        dpiEl.textContent = effDpi + ' DPI';
+        dpiEl.className = 'font-mono font-bold ' + (effDpi >= 300 ? 'text-emerald-400' : (effDpi >= 150 ? 'text-amber-400' : 'text-rose-400'));
+      }
     }
 
     function reorderLayer(action) {
@@ -3294,6 +3634,19 @@
 
       const el = getSel();
       if (!el) return;
+	  if (croppingId && el.id === croppingId && el.type === 'image') {
+        if (e.key === 'Escape' || e.key === 'Enter') {
+          e.preventDefault();
+          exitCropMode();
+          return;
+        }
+        const pctStep = e.shiftKey ? 5 : 1;
+        if (e.key === 'ArrowLeft')  { e.preventDefault(); updateEl('cropX', Math.max(0, Math.min(100, (el.cropX ?? 50) + pctStep))); return; }
+        if (e.key === 'ArrowRight') { e.preventDefault(); updateEl('cropX', Math.max(0, Math.min(100, (el.cropX ?? 50) - pctStep))); return; }
+        if (e.key === 'ArrowUp')    { e.preventDefault(); updateEl('cropY', Math.max(0, Math.min(100, (el.cropY ?? 50) + pctStep))); return; }
+        if (e.key === 'ArrowDown')  { e.preventDefault(); updateEl('cropY', Math.max(0, Math.min(100, (el.cropY ?? 50) - pctStep))); return; }
+        return;
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); return; }
       const step = e.shiftKey ? 0.1 : 0.02;
       if (e.key === 'ArrowLeft')  { e.preventDefault(); el.x -= step; renderStage(); }
@@ -3345,6 +3698,7 @@
     }
 
     async function renderCanvasPageToDataURL(pageData, widthIn, heightIn, dpi) {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(widthIn * dpi);
       canvas.height = Math.round(heightIn * dpi);
@@ -3379,7 +3733,9 @@
     }
 
     async function drawImageOnCanvas(ctx, el, w, h, dpi) {
-      const img = await loadImageForCanvas(el.src);
+      const src = getElementPhotoSrc(el);
+      if (!src) return;
+      const img = await loadImageForCanvas(src);
       const scaleFactor = dpi / PX_PER_INCH;
       const fw = (el.frameStyle !== 'none' ? (el.frameWidth || 0) : 0) * scaleFactor;
       const pb = el.frameStyle === 'polaroid' ? fw * 3.2 : fw;
@@ -3412,17 +3768,9 @@
       ctx.clip();
 
       // Object-fit: cover
-      const imgRatio = img.naturalWidth / img.naturalHeight;
-      const boxRatio = iw / ih;
-      let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
-      if (imgRatio > boxRatio) {
-        sw = img.naturalHeight * boxRatio;
-        sx = (img.naturalWidth - sw) / 2;
-      } else {
-        sh = img.naturalWidth / boxRatio;
-        sy = (img.naturalHeight - sh) / 2;
-      }
-      ctx.drawImage(img, sx, sy, sw, sh, ix, iy, iw, ih);
+      // Encuadre exacto (misma geometría que el editor DOM)
+      const geom = computeImageCropGeometry(iw, ih, img.naturalWidth, img.naturalHeight, el);
+      ctx.drawImage(img, ix + geom.offsetX, iy + geom.offsetY, geom.dispW, geom.dispH);
       ctx.restore();
     }
 
@@ -3467,13 +3815,42 @@
       if (sw > 0) ctx.stroke();
     }
 
+function measureTextWithSpacing(ctx, text, lsPx) {
+      if (!text) return 0;
+      if (!lsPx) return ctx.measureText(text).width;
+      const chars = Array.from(text);
+      let width = 0;
+      for (const ch of chars) {
+        width += ctx.measureText(ch).width;
+      }
+      return Math.max(0, width + lsPx * Math.max(0, chars.length - 1));
+    }
+
+    function fillTextWithSpacing(ctx, text, x, y, lsPx) {
+      if (!text) return;
+      if (!lsPx) {
+        ctx.fillText(text, x, y);
+        return;
+      }
+      let curX = x;
+      for (const ch of Array.from(text)) {
+        ctx.fillText(ch, curX, y);
+        curX += ctx.measureText(ch).width + lsPx;
+      }
+    }
+
     function drawTextOnCanvas(ctx, el, w, h, dpi) {
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      ctx.clip();
+
       if (el.bgColor && el.bgColor !== 'transparent') {
         ctx.fillStyle = el.bgColor;
         ctx.fillRect(0, 0, w, h);
       }
       const fontPx = el.fontSize * (dpi / 72);
       const pad = 4 * (dpi / PX_PER_INCH);
+      const lsPx = (el.letterSpacing || 0) * (dpi / PX_PER_INCH);
       ctx.font = `${el.italic ? 'italic ' : ''}${el.bold ? '700 ' : '400 '}${fontPx}px '${el.font}', sans-serif`;
       ctx.fillStyle = el.color || '#1e293b';
       ctx.textBaseline = 'top';
@@ -3488,27 +3865,47 @@
         let line = '';
         for (let i = 0; i < words.length; i++) {
           const test = line ? line + ' ' + words[i] : words[i];
-          if (ctx.measureText(test).width > maxW && line) {
-            drawAlignedLine(ctx, line, pad, y, maxW, el.align, el.underline, fontPx);
+          if (measureTextWithSpacing(ctx, test, lsPx) > maxW && line) {
+            drawAlignedLine(ctx, line, pad, y, maxW, el.align, el.underline, fontPx, lsPx, false);
             line = words[i];
             y += lineH;
           } else {
             line = test;
           }
         }
-        drawAlignedLine(ctx, line, pad, y, maxW, el.align, el.underline, fontPx);
+        drawAlignedLine(ctx, line, pad, y, maxW, el.align, el.underline, fontPx, lsPx, true);
         y += lineH;
       }
     }
 
-    function drawAlignedLine(ctx, text, pad, y, maxW, align, underline, fontPx) {
-      const m = ctx.measureText(text).width;
+    function drawAlignedLine(ctx, text, pad, y, maxW, align, underline, fontPx, lsPx, isLastLine) {
+      if (align === 'justify' && !isLastLine) {
+        const words = text.trim().split(/\s+/).filter(Boolean);
+        if (words.length > 1) {
+          const wordsWidth = words.reduce((sum, word) => sum + measureTextWithSpacing(ctx, word, lsPx), 0);
+          const extra = maxW - wordsWidth;
+          if (extra > 0) {
+            const gap = extra / (words.length - 1);
+            let curX = pad;
+            for (const word of words) {
+              fillTextWithSpacing(ctx, word, curX, y, lsPx);
+              curX += measureTextWithSpacing(ctx, word, lsPx) + gap;
+            }
+            if (underline) {
+              ctx.fillRect(pad, y + fontPx * 1.05, maxW, Math.max(1, fontPx * 0.06));
+            }
+            return;
+          }
+        }
+      }
+
+      const lineW = measureTextWithSpacing(ctx, text, lsPx);
       let x = pad;
-      if (align === 'center') x = pad + (maxW - m) / 2;
-      else if (align === 'right') x = pad + maxW - m;
-      ctx.fillText(text, x, y);
+      if (align === 'center') x = pad + (maxW - lineW) / 2;
+      else if (align === 'right') x = pad + maxW - lineW;
+      fillTextWithSpacing(ctx, text, x, y, lsPx);
       if (underline && text.trim()) {
-        ctx.fillRect(x, y + fontPx * 1.05, m, Math.max(1, fontPx * 0.06));
+        ctx.fillRect(x, y + fontPx * 1.05, lineW, Math.max(1, fontPx * 0.06));
       }
     }
 
@@ -4128,7 +4525,6 @@
         id: uid(),
         type: 'image',
         photoId: photo.id,
-        src: photo.dataUrl,
         natW: photo.width,
         natH: photo.height,
         exif: { ...photo.exif },
@@ -4138,7 +4534,10 @@
         radius: opts.radius || 0,
         frameStyle: opts.frameStyle || 'none',
         frameWidth: opts.frameWidth ?? 6,
-        frameColor: opts.frameColor || '#ffffff'
+        frameColor: opts.frameColor || '#ffffff',
+		cropX: opts.cropX ?? 50,
+        cropY: opts.cropY ?? 50,
+        cropZoom: opts.cropZoom ?? 1
       };
     }
 
@@ -4806,11 +5205,14 @@
        ========================================================================= */
     function saveProjectJSON() {
       state.title = document.getElementById('project-title').value;
+      normalizeProjectImageRefs(state);
       const blob = new Blob([JSON.stringify(state)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = `${state.title.replace(/[^a-z0-9_\-]/gi, '_')}.kdp.json`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast('Proyecto guardado en formato .kdp.json');
     }
 
@@ -4822,7 +5224,11 @@
         try {
           const loaded = JSON.parse(reader.result);
           if (loaded.kdp && loaded.pages && loaded.cover) {
+            normalizeProjectImageRefs(loaded);
             state = loaded;
+            historyStack = [];
+            redoStack = [];
+            rebuildPhotoIndex();
             document.getElementById('project-title').value = state.title || 'Mi Libro KDP';
             renderPhotoGallery();
             setMode(state.mode || 'interior');
