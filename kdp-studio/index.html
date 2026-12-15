@@ -1697,14 +1697,14 @@
         covW = wrap + boardW + spineW + boardW + wrap;
         covH = wrap + boardH + wrap;
       } else {
-        // Hardcover Case Laminate
-        wrap = 0.591;
-        boardW = trim.w + 0.118;
-        boardH = trim.h + 0.236;
-        spineW = (pages * paper.factor) + 0.189;
-        hinge = 0.394;
-        covW = wrap + boardW + spineW + boardW + wrap;
-        covH = wrap + boardH + wrap;
+        // Hardcover Case Laminate (medidas oficiales KDP en mm convertidas a pulgadas)
+        wrap = 15 / 25.4;                               // 15 mm de envoltura por borde
+        boardW = trim.w + (5 / 25.4);                   // +5 mm de vuelo horizontal por tapa
+        boardH = trim.h + (6 / 25.4);                   // +3 mm arriba y +3 mm abajo
+        spineW = (pages * paper.factor) + (4.8 / 25.4); // +4.8 mm de cartón del lomo
+        hinge = 10 / 25.4;                              // 10 mm de bisagra
+        covW = +(wrap + boardW + spineW + boardW + wrap).toFixed(3);
+        covH = +(wrap + boardH + wrap).toFixed(3);
       }
 
       return {
