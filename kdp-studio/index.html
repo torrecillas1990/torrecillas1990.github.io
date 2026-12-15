@@ -299,6 +299,40 @@
     }
     .grid-page-card.grid-drop-before::before { left: -10px; }
     .grid-page-card.grid-drop-after::after { right: -10px; }
+	/* Vista Previa de Lectura (Libro abierto) */
+    .reader-book-shell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.06);
+      border-radius: 3px;
+      overflow: hidden;
+      background: #0b0f19;
+    }
+    .reader-page-slot {
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .reader-page-slot.reader-gutter-left::after {
+      content: '';
+      position: absolute;
+      top: 0; bottom: 0; right: 0;
+      width: 28px;
+      background: linear-gradient(to left, rgba(15, 23, 42, 0.28), rgba(15, 23, 42, 0.07) 45%, transparent);
+      pointer-events: none;
+      z-index: 20;
+    }
+    .reader-page-slot.reader-gutter-right::after {
+      content: '';
+      position: absolute;
+      top: 0; bottom: 0; left: 0;
+      width: 28px;
+      background: linear-gradient(to right, rgba(15, 23, 42, 0.28), rgba(15, 23, 42, 0.07) 45%, transparent);
+      pointer-events: none;
+      z-index: 20;
+    }
 
     /* Inputs compactos */
     input[type="color"] {
@@ -368,6 +402,11 @@
         class="px-2.5 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white hover:bg-studio-800">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
         <span class="hidden xl:inline">Cuadrícula</span>
+      </button>
+	  <button id="view-reader-btn" onclick="openReaderModal()" title="Vista previa de lectura a pantalla completa"
+        class="px-2.5 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white hover:bg-studio-800">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+        <span class="hidden xl:inline">Leer</span>
       </button>
     </div>
 
@@ -565,6 +604,40 @@
         </div>
 
         <p class="text-[10px] text-slate-400 text-center">También puedes arrastrar fotos directamente al lienzo.</p>
+		<!-- Buscador instantáneo en la galería -->
+        <div id="photo-search-box" class="hidden space-y-1">
+          <div class="relative flex items-center">
+            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="7" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20 20l-3.5-3.5" />
+            </svg>
+            <input id="photo-search-input" type="text"
+              placeholder="Buscar nombre, carpeta, lugar o fecha..."
+              oninput="setPhotoSearchQuery(this.value)"
+              onkeydown="if (event.key === 'Escape') clearPhotoSearch();"
+              class="w-full bg-studio-950 border border-studio-700 focus:border-sky-500 rounded-lg pl-8 pr-14 py-1.5 text-[11px] text-white placeholder-slate-500 focus:outline-none transition" />
+            <div class="absolute right-1.5 flex items-center gap-1">
+              <span id="photo-search-count" class="hidden text-[9px] font-mono text-sky-300 bg-studio-800 px-1.5 py-0.5 rounded"></span>
+              <button id="btn-clear-photo-search" type="button" onclick="clearPhotoSearch()" title="Limpiar búsqueda (Esc)"
+                class="hidden w-5 h-5 rounded text-slate-400 hover:text-white hover:bg-studio-800 text-[11px] flex items-center justify-center transition">
+                ✕
+              </button>
+            </div>
+          </div>
+        </div>
+		<!-- Ordenación de la galería -->
+        <div id="photo-sort-box" class="hidden flex items-center gap-1.5 text-[10px]">
+          <label for="photo-sort-select" class="text-slate-400 shrink-0">Ordenar:</label>
+          <select id="photo-sort-select" onchange="setPhotoGallerySort(this.value)"
+            class="flex-1 min-w-0 bg-studio-950 border border-studio-700 focus:border-sky-500 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none">
+            <option value="default">Orden de carga</option>
+            <option value="date_asc">Fecha: más antiguas primero</option>
+            <option value="date_desc">Fecha: más recientes primero</option>
+            <option value="name_asc">Nombre (A → Z)</option>
+            <option value="name_desc">Nombre (Z → A)</option>
+            <option value="folder_asc">Subcarpeta y fecha</option>
+          </select>
+        </div>
 		<!-- Filtro de estado de uso en el libro -->
         <div id="photo-filter-bar" class="hidden grid-cols-3 gap-1 bg-studio-950 p-1 rounded-lg border border-studio-800 text-[10px]">
           <button id="filter-photos-all" onclick="setPhotoGalleryFilter('all')"
@@ -1398,6 +1471,73 @@
       <div id="page-grid-scroll" class="flex-1 overflow-y-auto p-5 bg-studio-950/40">
         <div id="page-grid-container" class="flex flex-wrap gap-x-5 gap-y-6 content-start"></div>
       </div>
+    </div>
+  </div>
+  
+  <!-- ==================== MODAL VISTA PREVIA DE LECTURA (PANTALLA COMPLETA) ==================== -->
+  <div id="reader-modal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md hidden flex-col z-50 select-none">
+    <!-- Barra superior discreta -->
+    <div class="h-12 px-4 border-b border-slate-800/80 bg-studio-950/80 flex items-center justify-between gap-3 shrink-0">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span id="reader-title-label" class="text-xs sm:text-sm font-bold text-white truncate"></span>
+        <span id="reader-spread-label" class="text-[11px] font-mono bg-studio-800 text-sky-300 border border-studio-700 px-2 py-0.5 rounded-full shrink-0"></span>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 text-xs">
+        <label class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-studio-900 border border-studio-700 text-[11px] text-slate-300 cursor-pointer"
+          title="Recorta visualmente el sangrado de 0.125 pulgadas para ver el libro exactamente como saldrá impreso">
+          <input id="reader-trim-toggle" type="checkbox" checked onchange="toggleReaderTrimBleed(this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+          <span>Simular corte KDP</span>
+        </label>
+
+        <button id="reader-cover-btn" type="button" onclick="toggleReaderCoverView()"
+          class="px-2.5 py-1 rounded-lg bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 text-[11px] font-semibold transition">
+          Portada
+        </button>
+
+        <button id="reader-edit-btn" type="button" onclick="editCurrentReaderPage()"
+          class="px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-500/40 text-[11px] font-semibold transition">
+          ✎ Editar aquí
+        </button>
+
+        <button id="reader-fullscreen-btn" type="button" onclick="toggleReaderFullscreen()" title="Pantalla completa del navegador (F)"
+          class="hidden sm:flex items-center justify-center px-2 py-1 rounded-lg bg-studio-800 hover:bg-studio-700 text-slate-300 hover:text-white border border-studio-700 text-[11px] transition">
+          ⛶
+        </button>
+
+        <button type="button" onclick="closeReaderModal()" title="Cerrar vista previa (Esc)"
+          class="px-2.5 py-1 rounded-lg bg-studio-800 hover:bg-rose-600 text-slate-200 hover:text-white border border-studio-700 text-xs font-bold transition">
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <!-- Escenario central del libro abierto -->
+    <div id="reader-stage-wrap" class="flex-1 relative flex items-center justify-center overflow-hidden px-12 sm:px-16 py-6">
+      <button id="reader-prev-btn" type="button" onclick="stepReaderSpread(-1)" title="Pliego anterior (←)"
+        class="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 w-10 h-14 rounded-xl bg-studio-900/80 hover:bg-sky-600 disabled:opacity-20 disabled:pointer-events-none text-white border border-studio-700 flex items-center justify-center text-2xl shadow-xl transition z-30">
+        ‹
+      </button>
+
+      <div id="reader-stage" class="flex items-center justify-center"></div>
+
+      <button id="reader-next-btn" type="button" onclick="stepReaderSpread(1)" title="Pliego siguiente (→ o Espacio)"
+        class="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 w-10 h-14 rounded-xl bg-studio-900/80 hover:bg-sky-600 disabled:opacity-20 disabled:pointer-events-none text-white border border-studio-700 flex items-center justify-center text-2xl shadow-xl transition z-30">
+        ›
+      </button>
+    </div>
+
+    <!-- Barra inferior de navegación rápida -->
+    <div id="reader-footer-bar" class="h-12 px-5 border-t border-slate-800/80 bg-studio-950/80 flex items-center justify-between gap-4 shrink-0 text-[11px]">
+      <span class="hidden md:inline text-slate-500">← / → o clic en cada página para hojear · F: pantalla completa · Esc: salir</span>
+      <div class="flex-1 max-w-xl mx-auto flex items-center gap-3">
+        <button type="button" onclick="jumpReaderToSpread(0)" class="text-slate-400 hover:text-white font-mono text-[10px]">Inicio</button>
+        <input id="reader-scrubber" type="range" min="0" max="0" step="1" value="0"
+          oninput="jumpReaderToSpread(+this.value)"
+          class="flex-1 accent-sky-500 cursor-pointer" />
+        <button type="button" onclick="jumpReaderToSpread(getReaderSpreads().length - 1)" class="text-slate-400 hover:text-white font-mono text-[10px]">Fin</button>
+      </div>
+      <span id="reader-specs-label" class="hidden sm:inline font-mono text-[10px] text-slate-400 shrink-0"></span>
     </div>
   </div>
 
@@ -3214,6 +3354,123 @@
 
     let photoGalleryFilter = 'all'; // 'all' | 'unused' | 'used'
     let photoExifFilter = 'all';    // 'all' | 'missing_any' | 'missing_date' | 'missing_location' | 'missing_coords' | 'missing_camera' | 'missing_all'
+	let photoSearchQuery = '';
+	let photoGallerySort = 'default'; // 'default' | 'date_asc' | 'date_desc' | 'name_asc' | 'name_desc' | 'folder_asc'
+
+    function comparePhotoNames(a, b) {
+      return String(a?.name || '').localeCompare(String(b?.name || ''), 'es', {
+        numeric: true,
+        sensitivity: 'base'
+      });
+    }
+
+    function getPhotoSortDateInfo(p) {
+      const exif = p?.exif || {};
+      const hasDate = Boolean(exif.hasExifDate || (exif.date && exif.date.trim()));
+      const ts = Number(exif.timestamp || p?.fileLastModified || 0);
+      return { hasDate, ts };
+    }
+
+    function comparePhotosByMode(a, b, mode) {
+      if (mode === 'date_asc' || mode === 'date_desc') {
+        const da = getPhotoSortDateInfo(a);
+        const db = getPhotoSortDateInfo(b);
+        // Fotos con fecha EXIF real primero; las sin fecha al final ordenadas por nombre
+        if (da.hasDate !== db.hasDate) return da.hasDate ? -1 : 1;
+        if (da.ts !== db.ts) return mode === 'date_asc' ? (da.ts - db.ts) : (db.ts - da.ts);
+        return comparePhotoNames(a, b);
+      }
+
+      if (mode === 'name_asc') return comparePhotoNames(a, b);
+      if (mode === 'name_desc') return comparePhotoNames(b, a);
+
+      if (mode === 'folder_asc') {
+        const fa = (a?.folder || '').trim();
+        const fb = (b?.folder || '').trim();
+        // Subcarpetas con nombre primero; fotos sin subcarpeta al final
+        if (Boolean(fa) !== Boolean(fb)) return fa ? -1 : 1;
+        const folderCmp = fa.localeCompare(fb, 'es', { numeric: true, sensitivity: 'base' });
+        if (folderCmp !== 0) return folderCmp;
+        return comparePhotosByMode(a, b, 'date_asc');
+      }
+
+      return 0;
+    }
+
+    function getSortedGalleryPhotos() {
+      if (photoGallerySort === 'default') return state.photos;
+      return [...state.photos].sort((a, b) => comparePhotosByMode(a, b, photoGallerySort));
+    }
+
+    function applyPhotoGallerySortDOM() {
+      const container = document.getElementById('photo-gallery');
+      if (!container) return;
+
+      const cardsById = new Map();
+      container.querySelectorAll('.photo-card').forEach(card => {
+        if (card.dataset.photoId) cardsById.set(card.dataset.photoId, card);
+      });
+      if (cardsById.size === 0) return;
+
+      const ordered = getSortedGalleryPhotos();
+      const frag = document.createDocumentFragment();
+      for (const p of ordered) {
+        const card = cardsById.get(p.id);
+        if (card) frag.appendChild(card);
+      }
+
+      const emptyMsg = document.getElementById('photo-gallery-empty-filter');
+      if (emptyMsg) frag.appendChild(emptyMsg);
+      container.appendChild(frag);
+    }
+
+    function setPhotoGallerySort(mode) {
+      photoGallerySort = mode || 'default';
+      lastBatchAnchorId = null;
+      applyPhotoGallerySortDOM();
+    }
+
+    function normalizeSearchText(str) {
+      return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function setPhotoSearchQuery(val) {
+      photoSearchQuery = String(val || '');
+      syncPhotoGalleryUsage();
+    }
+
+    function clearPhotoSearch() {
+      photoSearchQuery = '';
+      const inp = document.getElementById('photo-search-input');
+      if (inp) {
+        inp.value = '';
+        inp.focus();
+      }
+      syncPhotoGalleryUsage();
+    }
+
+    function photoMatchesSearchQuery(p, rawQuery) {
+      const normalized = normalizeSearchText(rawQuery).trim();
+      if (!normalized) return true;
+
+      const tokens = normalized.split(/\s+/).filter(Boolean);
+      const exif = p?.exif || {};
+      const haystack = normalizeSearchText([
+        p.name,
+        p.folder,
+        p.relPath,
+        exif.place,
+        exif.gps,
+        exif.date,
+        exif.shortDate,
+        exif.camera
+      ].filter(Boolean).join(' '));
+
+      return tokens.every(tok => haystack.includes(tok));
+    }
 
     function setPhotoGalleryFilter(mode) {
       photoGalleryFilter = mode;
@@ -3340,23 +3597,35 @@
 
     function syncPhotoGalleryUsage() {
       const bar = document.getElementById('photo-filter-bar');
+      const searchBox = document.getElementById('photo-search-box');
+      const clearSearchBtn = document.getElementById('btn-clear-photo-search');
+      const searchCountBadge = document.getElementById('photo-search-count');
       const exifBar = document.getElementById('photo-exif-filter-bar');
       const exifSubBox = document.getElementById('photo-exif-subfilters');
       const container = document.getElementById('photo-gallery');
+      const sortBox = document.getElementById('photo-sort-box');
+	  
       if (!bar || !container) return;
 
       const total = state.photos.length;
       if (total === 0) {
         bar.classList.add('hidden');
         bar.classList.remove('grid');
+        if (searchBox) searchBox.classList.add('hidden');
         if (exifBar) exifBar.classList.add('hidden');
+		if (sortBox) sortBox.classList.add('hidden');
         syncBatchSelectionUI();
         return;
       }
 
       bar.classList.remove('hidden');
       bar.classList.add('grid');
+      if (searchBox) searchBox.classList.remove('hidden');
       if (exifBar) exifBar.classList.remove('hidden');
+	  if (sortBox) sortBox.classList.remove('hidden');
+
+      const hasSearch = photoSearchQuery.trim().length > 0;
+      if (clearSearchBtn) clearSearchBtn.classList.toggle('hidden', !hasSearch);
 
       const usageMap = getPhotoUsageMap();
       let usedCount = 0;
@@ -3367,7 +3636,9 @@
         const matchesUsage = photoGalleryFilter === 'all'
           || (photoGalleryFilter === 'unused' && !isUsed)
           || (photoGalleryFilter === 'used' && isUsed);
-        if (matchesUsage) scopePhotos.push(p);
+        if (matchesUsage && photoMatchesSearchQuery(p, photoSearchQuery)) {
+          scopePhotos.push(p);
+        }
       }
       const unusedCount = total - usedCount;
 
@@ -3385,7 +3656,7 @@
           : 'py-1 px-1 rounded-md font-semibold transition text-slate-400 hover:text-white';
       }
 
-      // Contadores de los subfiltros EXIF dentro del filtro de uso activo
+      // Contadores de subfiltros EXIF acotados al filtro de uso + búsqueda activa
       const exifCounts = {
         missing_any: 0,
         missing_date: 0,
@@ -3462,12 +3733,18 @@
         const showUsage = photoGalleryFilter === 'all'
           || (photoGalleryFilter === 'unused' && !isUsed)
           || (photoGalleryFilter === 'used' && isUsed);
+        const showSearch = !photo || photoMatchesSearchQuery(photo, photoSearchQuery);
         const showExif = !photo || photoMatchesExifFilter(photo, photoExifFilter);
-        const show = showUsage && showExif;
+        const show = showUsage && showSearch && showExif;
 
         card.classList.toggle('hidden', !show);
         if (show) visibleCards++;
       });
+
+      if (searchCountBadge) {
+        searchCountBadge.classList.toggle('hidden', !hasSearch);
+        if (hasSearch) searchCountBadge.textContent = `${visibleCards}`;
+      }
 
       const batchFromExifBtn = document.getElementById('btn-batch-from-exif-filter');
       if (batchFromExifBtn) {
@@ -3485,7 +3762,9 @@
           emptyMsg.className = 'col-span-2 text-center py-6 px-2 text-xs text-slate-400 border border-dashed border-studio-700 rounded-lg';
           container.appendChild(emptyMsg);
         }
-        if (isExifFiltering) {
+        if (hasSearch) {
+          emptyMsg.textContent = `No hay fotos que coincidan con "${photoSearchQuery.trim()}" bajo los filtros actuales.`;
+        } else if (isExifFiltering) {
           emptyMsg.textContent = 'Ninguna foto cumple este filtro de EXIF incompleto. ¡Todo completo en este apartado!';
         } else {
           emptyMsg.textContent = photoGalleryFilter === 'unused'
@@ -3512,7 +3791,7 @@
       }
 
       const frag = document.createDocumentFragment();
-      for (const p of state.photos) {
+      for (const p of getSortedGalleryPhotos()) {
         const card = document.createElement('div');
         card.className = 'photo-card group relative bg-studio-850 rounded-lg overflow-hidden border border-studio-700 hover:border-sky-500 transition';
         card.dataset.photoId = p.id;
@@ -6470,6 +6749,374 @@
       syncPageGridSelectionUI();
       if (scrollBox) scrollBox.scrollTop = prevScrollTop;
     }
+	
+	/* =========================================================================
+       13C. VISTA PREVIA DE LECTURA A PANTALLA COMPLETA (PLIEGOS LIMPIOS)
+       ========================================================================= */
+    let readerSpreadIndex = 0;
+    let readerViewingCover = false;
+    let readerTrimBleed = true;
+    let readerTouchStartX = null;
+
+    function isReaderModalOpen() {
+      const m = document.getElementById('reader-modal');
+      return Boolean(m && !m.classList.contains('hidden'));
+    }
+
+    function getReaderSpreads() {
+      const total = state.pages.length;
+      if (total === 0) return [];
+      const spreads = [{ left: null, right: 0 }];
+      for (let i = 1; i < total; i += 2) {
+        spreads.push({
+          left: i,
+          right: (i + 1 < total) ? i + 1 : null
+        });
+      }
+      return spreads;
+    }
+
+    function getSpreadIndexForPage(pageIdx) {
+      if (pageIdx <= 0) return 0;
+      return Math.floor((pageIdx + 1) / 2);
+    }
+
+    function openReaderModal(startOnCover = false) {
+      if (isPageGridOpen()) closePageGridModal();
+      const modal = document.getElementById('reader-modal');
+      if (!modal) return;
+
+      readerViewingCover = Boolean(startOnCover);
+      readerSpreadIndex = getSpreadIndexForPage(state.currentPageIndex);
+
+      const trimChk = document.getElementById('reader-trim-toggle');
+      if (trimChk) trimChk.checked = readerTrimBleed;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      renderReaderSpread();
+    }
+
+    function closeReaderModal() {
+      const modal = document.getElementById('reader-modal');
+      if (!modal || modal.classList.contains('hidden')) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    function toggleReaderTrimBleed(checked) {
+      readerTrimBleed = Boolean(checked);
+      renderReaderSpread();
+    }
+
+    function toggleReaderCoverView() {
+      readerViewingCover = !readerViewingCover;
+      renderReaderSpread();
+    }
+
+    function toggleReaderFullscreen() {
+      const modal = document.getElementById('reader-modal');
+      if (!modal) return;
+      if (!document.fullscreenElement) {
+        modal.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    }
+
+    function stepReaderSpread(delta) {
+      if (readerViewingCover) {
+        if (delta > 0) {
+          readerViewingCover = false;
+          readerSpreadIndex = 0;
+          renderReaderSpread();
+        }
+        return;
+      }
+
+      const spreads = getReaderSpreads();
+      const next = readerSpreadIndex + delta;
+      if (next < 0) {
+        // Al retroceder desde la página 1, mostrar la portada completa
+        readerViewingCover = true;
+        renderReaderSpread();
+        return;
+      }
+      if (next >= spreads.length) return;
+      readerSpreadIndex = next;
+      renderReaderSpread();
+    }
+
+    function jumpReaderToSpread(idx) {
+      const spreads = getReaderSpreads();
+      if (spreads.length === 0) return;
+      readerViewingCover = false;
+      readerSpreadIndex = Math.max(0, Math.min(spreads.length - 1, idx));
+      renderReaderSpread();
+    }
+
+    function editCurrentReaderPage() {
+      const wasCover = readerViewingCover;
+      const spreads = getReaderSpreads();
+      const sp = spreads[readerSpreadIndex];
+      closeReaderModal();
+
+      if (wasCover) {
+        setMode('cover');
+        return;
+      }
+      if (state.mode !== 'interior') setMode('interior');
+      const targetPage = sp ? (sp.left !== null ? sp.left : sp.right) : 0;
+      if (typeof targetPage === 'number' && targetPage >= 0 && targetPage < state.pages.length) {
+        selectPage(targetPage);
+      }
+    }
+
+    function buildReaderElementDOM(el, pxPerIn) {
+      const zoomScale = pxPerIn / PX_PER_INCH;
+      const div = document.createElement('div');
+      div.style.position = 'absolute';
+      div.style.left = (el.x * pxPerIn) + 'px';
+      div.style.top = (el.y * pxPerIn) + 'px';
+      div.style.width = (el.w * pxPerIn) + 'px';
+      div.style.height = (el.h * pxPerIn) + 'px';
+      div.style.transformOrigin = 'center center';
+      div.style.transform = `rotate(${el.rotation || 0}deg)`;
+      div.style.opacity = el.opacity ?? 1;
+      div.style.pointerEvents = 'none';
+
+      if (el.type === 'image') {
+        const wrap = document.createElement('div');
+        wrap.className = 'w-full h-full overflow-hidden relative';
+        const fw = (el.frameStyle !== 'none' ? (el.frameWidth || 0) : 0) * zoomScale;
+        const pb = el.frameStyle === 'polaroid' ? fw * 3.2 : fw;
+        const rad = (el.radius || 0) * zoomScale;
+        wrap.style.borderRadius = rad + 'px';
+
+        if (el.frameStyle === 'solid') {
+          wrap.style.padding = fw + 'px';
+          wrap.style.backgroundColor = el.frameColor || '#ffffff';
+        } else if (el.frameStyle === 'polaroid') {
+          wrap.style.padding = `${fw}px ${fw}px ${pb}px ${fw}px`;
+          wrap.style.backgroundColor = el.frameColor || '#ffffff';
+          wrap.style.boxShadow = '0 4px 14px rgba(0,0,0,0.22)';
+        } else if (el.frameStyle === 'double') {
+          wrap.style.padding = fw + 'px';
+          wrap.style.backgroundColor = el.frameColor || '#ffffff';
+          wrap.style.outline = `${Math.max(1, fw * 0.25)}px solid ${el.frameColor || '#ffffff'}`;
+          wrap.style.outlineOffset = `${Math.max(2, fw * 0.4)}px`;
+        } else if (el.frameStyle === 'shadow') {
+          wrap.style.padding = fw + 'px';
+          wrap.style.backgroundColor = el.frameColor || '#ffffff';
+          wrap.style.boxShadow = '0 10px 25px rgba(0,0,0,0.35)';
+        }
+
+        const iw = Math.max(1, el.w * pxPerIn - fw * 2);
+        const ih = Math.max(1, el.h * pxPerIn - fw - pb);
+        const geom = computeImageCropGeometry(iw, ih, el.natW, el.natH, el);
+
+        const viewport = document.createElement('div');
+        viewport.className = 'relative w-full h-full overflow-hidden';
+        viewport.style.borderRadius = el.frameStyle === 'none' ? rad + 'px' : '0px';
+
+        const img = document.createElement('img');
+        img.src = getElementPhotoSrc(el);
+        img.draggable = false;
+        img.style.position = 'absolute';
+        img.style.maxWidth = 'none';
+        img.style.maxHeight = 'none';
+        img.style.width = geom.dispW + 'px';
+        img.style.height = geom.dispH + 'px';
+        img.style.left = geom.offsetX + 'px';
+        img.style.top = geom.offsetY + 'px';
+
+        const filterCss = buildImageFilterCSS(el);
+        if (filterCss !== 'none') img.style.filter = filterCss;
+
+        viewport.appendChild(img);
+        wrap.appendChild(viewport);
+        div.appendChild(wrap);
+      } else if (el.type === 'text') {
+        const box = document.createElement('div');
+        box.className = 'w-full h-full overflow-hidden whitespace-pre-wrap break-words';
+        box.style.padding = (4 * zoomScale) + 'px';
+        box.style.fontFamily = `'${el.font}', sans-serif`;
+        box.style.fontSize = (el.fontSize * (pxPerIn / 72)) + 'px';
+        box.style.fontWeight = el.bold ? '700' : '400';
+        box.style.fontStyle = el.italic ? 'italic' : 'normal';
+        box.style.textDecoration = el.underline ? 'underline' : 'none';
+        box.style.textAlign = el.align || 'left';
+        box.style.color = el.color || '#1e293b';
+        box.style.backgroundColor = el.bgColor && el.bgColor !== 'transparent' ? el.bgColor : 'transparent';
+        box.style.lineHeight = el.lineHeight || 1.35;
+        box.style.letterSpacing = ((el.letterSpacing || 0) * zoomScale) + 'px';
+        box.textContent = el.text || '';
+        div.appendChild(box);
+      } else if (el.type === 'shape') {
+        div.appendChild(buildShapeDOM(el, pxPerIn));
+      }
+
+      return div;
+    }
+
+    function buildReaderPageSheet(pageData, fullWIn, fullHIn, visWIn, visHIn, shiftXIn, shiftYIn, pxPerIn, gutterCls, onClickFn) {
+      const slot = document.createElement('div');
+      slot.className = `reader-page-slot ${gutterCls || ''}`;
+      slot.style.width = (visWIn * pxPerIn) + 'px';
+      slot.style.height = (visHIn * pxPerIn) + 'px';
+      slot.style.backgroundColor = pageData.bg || '#ffffff';
+      if (onClickFn) slot.onclick = onClickFn;
+
+      const inner = document.createElement('div');
+      inner.style.position = 'absolute';
+      inner.style.left = (-shiftXIn * pxPerIn) + 'px';
+      inner.style.top = (-shiftYIn * pxPerIn) + 'px';
+      inner.style.width = (fullWIn * pxPerIn) + 'px';
+      inner.style.height = (fullHIn * pxPerIn) + 'px';
+
+      for (const el of (pageData.elements || [])) {
+        inner.appendChild(buildReaderElementDOM(el, pxPerIn));
+      }
+
+      slot.appendChild(inner);
+      return slot;
+    }
+
+    function renderReaderSpread() {
+      if (!isReaderModalOpen()) return;
+      const stage = document.getElementById('reader-stage');
+      const wrap = document.getElementById('reader-stage-wrap');
+      const titleEl = document.getElementById('reader-title-label');
+      const spreadLbl = document.getElementById('reader-spread-label');
+      const coverBtn = document.getElementById('reader-cover-btn');
+      const prevBtn = document.getElementById('reader-prev-btn');
+      const nextBtn = document.getElementById('reader-next-btn');
+      const scrubber = document.getElementById('reader-scrubber');
+      const specsLbl = document.getElementById('reader-specs-label');
+      if (!stage || !wrap) return;
+
+      const dim = getKDPDimensions();
+      const spreads = getReaderSpreads();
+      if (readerSpreadIndex >= spreads.length) readerSpreadIndex = Math.max(0, spreads.length - 1);
+
+      const availW = Math.max(240, wrap.clientWidth - 112);
+      const availH = Math.max(240, wrap.clientHeight - 40);
+
+      if (titleEl) titleEl.textContent = state.title || 'Vista Previa';
+      if (specsLbl) specsLbl.textContent = `${dim.trim.w}×${dim.trim.h}" · ${dim.pages} págs${readerTrimBleed ? ' · Corte final' : ' · Con sangrado'}`;
+      if (coverBtn) {
+        coverBtn.textContent = readerViewingCover ? 'Ver Interior' : 'Portada';
+        coverBtn.className = readerViewingCover
+          ? 'px-2.5 py-1 rounded-lg bg-indigo-600 text-white border border-indigo-400 text-[11px] font-semibold transition'
+          : 'px-2.5 py-1 rounded-lg bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 text-[11px] font-semibold transition';
+      }
+      if (scrubber) {
+        scrubber.max = Math.max(0, spreads.length - 1);
+        scrubber.value = readerSpreadIndex;
+      }
+
+      stage.innerHTML = '';
+      const shell = document.createElement('div');
+      shell.className = 'reader-book-shell';
+
+      if (readerViewingCover) {
+        const crop = readerTrimBleed ? dim.wrap : 0;
+        const visW = dim.covW - crop * 2;
+        const visH = dim.covH - crop * 2;
+        const pxPerIn = Math.min(availW / visW, availH / visH);
+
+        const sheet = buildReaderPageSheet(
+          state.cover, dim.covW, dim.covH, visW, visH, crop, crop, pxPerIn, '',
+          () => stepReaderSpread(1)
+        );
+        sheet.title = 'Clic para abrir el libro (Pág. 1)';
+        shell.appendChild(sheet);
+        stage.appendChild(shell);
+
+        if (spreadLbl) spreadLbl.textContent = 'Portada Completa';
+        if (prevBtn) prevBtn.disabled = true;
+        if (nextBtn) nextBtn.disabled = spreads.length === 0;
+        return;
+      }
+
+      const sp = spreads[readerSpreadIndex];
+      if (!sp) return;
+
+      const applyTrim = readerTrimBleed && dim.bleed;
+      const visW = applyTrim ? dim.trim.w : dim.intW;
+      const visH = applyTrim ? dim.trim.h : dim.intH;
+      const bleedOff = applyTrim ? 0.125 : 0;
+      const pxPerIn = Math.min(availW / (visW * 2), availH / visH);
+
+      // Página izquierda (Par o guarda interior izquierda)
+      if (sp.left !== null) {
+        const leftSheet = buildReaderPageSheet(
+          state.pages[sp.left], dim.intW, dim.intH, visW, visH, bleedOff, bleedOff, pxPerIn,
+          'reader-gutter-left', () => stepReaderSpread(-1)
+        );
+        leftSheet.title = `Página ${sp.left + 1} · Clic para ir al pliego anterior`;
+        shell.appendChild(leftSheet);
+      } else {
+        const endpaper = document.createElement('div');
+        endpaper.className = 'reader-page-slot reader-gutter-left flex items-center justify-center bg-slate-900/90 text-slate-600 text-xs font-medium';
+        endpaper.style.width = (visW * pxPerIn) + 'px';
+        endpaper.style.height = (visH * pxPerIn) + 'px';
+        endpaper.innerHTML = '<span>Guarda interior</span>';
+        endpaper.title = 'Clic para ver la Portada';
+        endpaper.onclick = () => stepReaderSpread(-1);
+        shell.appendChild(endpaper);
+      }
+
+      // Página derecha (Impar o guarda interior final)
+      if (sp.right !== null) {
+        const rightSheet = buildReaderPageSheet(
+          state.pages[sp.right], dim.intW, dim.intH, visW, visH, 0, bleedOff, pxPerIn,
+          'reader-gutter-right', () => stepReaderSpread(1)
+        );
+        rightSheet.title = `Página ${sp.right + 1} · Clic para pasar al siguiente pliego`;
+        shell.appendChild(rightSheet);
+      } else {
+        const endpaper = document.createElement('div');
+        endpaper.className = 'reader-page-slot reader-gutter-right flex items-center justify-center bg-slate-900/90 text-slate-600 text-xs font-medium';
+        endpaper.style.width = (visW * pxPerIn) + 'px';
+        endpaper.style.height = (visH * pxPerIn) + 'px';
+        endpaper.innerHTML = '<span>Fin del libro</span>';
+        shell.appendChild(endpaper);
+      }
+
+      stage.appendChild(shell);
+
+      if (spreadLbl) {
+        if (sp.left !== null && sp.right !== null) {
+          spreadLbl.textContent = `Págs. ${sp.left + 1}–${sp.right + 1} / ${dim.pages}`;
+        } else if (sp.right !== null) {
+          spreadLbl.textContent = `Pág. ${sp.right + 1} / ${dim.pages}`;
+        } else {
+          spreadLbl.textContent = `Pág. ${sp.left + 1} / ${dim.pages}`;
+        }
+      }
+      if (prevBtn) prevBtn.disabled = false;
+      if (nextBtn) nextBtn.disabled = readerSpreadIndex >= spreads.length - 1;
+    }
+
+    function setupReaderTouchNavigation() {
+      const wrap = document.getElementById('reader-stage-wrap');
+      if (!wrap) return;
+      wrap.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) readerTouchStartX = e.touches[0].clientX;
+      }, { passive: true });
+      wrap.addEventListener('touchend', (e) => {
+        if (readerTouchStartX === null || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - readerTouchStartX;
+        readerTouchStartX = null;
+        if (Math.abs(dx) > 45) {
+          stepReaderSpread(dx < 0 ? 1 : -1);
+        }
+      }, { passive: true });
+    }
 
     /* =========================================================================
        14. PANEL INSPECTOR DERECHO (PROPIEDADES + METADATOS EXIF)
@@ -7603,6 +8250,16 @@
        ========================================================================= */
     window.addEventListener('keydown', (e) => {
       if (isEditingText || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+	  
+	  if (isReaderModalOpen()) {
+        if (e.key === 'Escape') { e.preventDefault(); closeReaderModal(); return; }
+        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.code === 'Space') { e.preventDefault(); stepReaderSpread(1); return; }
+        if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); stepReaderSpread(-1); return; }
+        if (e.key === 'Home') { e.preventDefault(); jumpReaderToSpread(0); return; }
+        if (e.key === 'End') { e.preventDefault(); jumpReaderToSpread(getReaderSpreads().length - 1); return; }
+        if (e.key.toLowerCase() === 'f') { e.preventDefault(); toggleReaderFullscreen(); return; }
+        return;
+      }
 	  
 	  if (isPageGridOpen()) {
         if (e.key === 'Escape') {
@@ -9952,12 +10609,19 @@ function measureTextWithSpacing(ctx, text, lsPx) {
       document.getElementById('project-title').value = state.title || 'Mi Libro KDP';
 	  photoGalleryFilter = 'all';
 	  photoExifFilter = 'all';
+	  photoGallerySort = 'default';
+      const sortSel = document.getElementById('photo-sort-select');
+      if (sortSel) sortSel.value = 'default';
+	  photoSearchQuery = '';
+      const searchInp = document.getElementById('photo-search-input');
+      if (searchInp) searchInp.value = '';
       batchSelectMode = false;
       selectedPhotoIds.clear();
       lastBatchAnchorId = null;
 	  gridSelectedPageIds.clear();
       gridLastAnchorPageId = null;
       closePageGridModal();
+	  closeReaderModal();
       renderPhotoGallery();
       setViewMode(state.viewMode || 'single');
       setMode(state.mode || 'interior');
@@ -10092,12 +10756,17 @@ function measureTextWithSpacing(ctx, text, lsPx) {
 
       setupPWAManifest();
       setupWorkspaceZoomAndPan();
+	  setupReaderTouchNavigation();
       refreshAll();
       fitZoom();
     });
 
     window.addEventListener('resize', () => {
       fitZoom();
+      if (isReaderModalOpen()) renderReaderSpread();
+    });
+    document.addEventListener('fullscreenchange', () => {
+      if (isReaderModalOpen()) setTimeout(renderReaderSpread, 60);
     });
   </script>
 </body>
