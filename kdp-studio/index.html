@@ -580,6 +580,54 @@
             Usadas (0)
           </button>
         </div>
+		<!-- Filtro de metadatos EXIF incompletos -->
+        <div id="photo-exif-filter-bar" class="hidden space-y-1.5 bg-studio-950/80 p-1.5 rounded-lg border border-studio-800 text-[10px]">
+          <div class="grid grid-cols-2 gap-1">
+            <button id="exif-filter-all-btn" type="button" onclick="setPhotoExifFilter('all')"
+              class="py-1 px-1.5 rounded-md font-semibold transition bg-studio-800 text-slate-200">
+              EXIF: Todos
+            </button>
+            <button id="exif-filter-missing-btn" type="button" onclick="toggleMissingExifFilter()"
+              class="py-1 px-1.5 rounded-md font-semibold transition text-amber-300 hover:bg-studio-800">
+              ⚠ Faltan EXIF (0)
+            </button>
+          </div>
+
+          <!-- Subfiltros por tipo de dato EXIF faltante -->
+          <div id="photo-exif-subfilters" class="hidden space-y-1.5 pt-1.5 border-t border-studio-800">
+            <div class="grid grid-cols-2 gap-1">
+              <button id="exif-sub-missing_any" type="button" onclick="setPhotoExifFilter('missing_any')"
+                class="py-1 px-1.5 rounded-md font-semibold transition text-left truncate">
+                Fecha o lugar (0)
+              </button>
+              <button id="exif-sub-missing_date" type="button" onclick="setPhotoExifFilter('missing_date')"
+                class="py-1 px-1.5 rounded-md font-semibold transition text-left truncate">
+                Sin fecha (0)
+              </button>
+              <button id="exif-sub-missing_location" type="button" onclick="setPhotoExifFilter('missing_location')"
+                class="py-1 px-1.5 rounded-md font-semibold transition text-left truncate">
+                Sin ubicación (0)
+              </button>
+              <button id="exif-sub-missing_coords" type="button" onclick="setPhotoExifFilter('missing_coords')"
+                class="py-1 px-1.5 rounded-md font-semibold transition text-left truncate">
+                Sin coords GPS (0)
+              </button>
+              <button id="exif-sub-missing_camera" type="button" onclick="setPhotoExifFilter('missing_camera')"
+                class="py-1 px-1.5 rounded-md font-semibold transition text-left truncate">
+                Sin cámara (0)
+              </button>
+              <button id="exif-sub-missing_all" type="button" onclick="setPhotoExifFilter('missing_all')"
+                class="py-1 px-1.5 rounded-md font-semibold transition text-left truncate">
+                Sin ningún EXIF (0)
+              </button>
+            </div>
+
+            <button id="btn-batch-from-exif-filter" type="button" onclick="selectFilteredPhotosForBatch()"
+              class="w-full py-1 px-2 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 font-semibold transition">
+              ☑ Editar estas fotos en lote
+            </button>
+          </div>
+        </div>
 		<!-- Selección múltiple y edición EXIF por lotes -->
         <div id="photo-batch-wrapper" class="hidden space-y-2">
           <div class="flex items-center justify-between gap-1.5">
@@ -3165,10 +3213,77 @@
     }
 
     let photoGalleryFilter = 'all'; // 'all' | 'unused' | 'used'
+    let photoExifFilter = 'all';    // 'all' | 'missing_any' | 'missing_date' | 'missing_location' | 'missing_coords' | 'missing_camera' | 'missing_all'
 
     function setPhotoGalleryFilter(mode) {
       photoGalleryFilter = mode;
       syncPhotoGalleryUsage();
+    }
+
+    function setPhotoExifFilter(mode) {
+      photoExifFilter = mode;
+      syncPhotoGalleryUsage();
+    }
+
+    function toggleMissingExifFilter() {
+      photoExifFilter = (photoExifFilter === 'all') ? 'missing_any' : 'all';
+      syncPhotoGalleryUsage();
+    }
+
+    function getPhotoExifFlags(p) {
+      const exif = p?.exif || {};
+      const hasDate = Boolean(exif.hasExifDate || (exif.date && exif.date.trim()));
+      const hasCoords = typeof exif.lat === 'number' && typeof exif.lon === 'number' && !isNaN(exif.lat) && !isNaN(exif.lon);
+      const hasLocation = Boolean(hasCoords || (exif.place && exif.place.trim()) || (exif.gps && exif.gps.trim()));
+      const hasCamera = Boolean(exif.camera && exif.camera.trim());
+      const hasSettings = Boolean(exif.settings && exif.settings.trim());
+      return { hasDate, hasCoords, hasLocation, hasCamera, hasSettings };
+    }
+
+    function photoMatchesExifFilter(p, filterMode) {
+      if (!filterMode || filterMode === 'all') return true;
+      const f = getPhotoExifFlags(p);
+      if (filterMode === 'missing_any') return !f.hasDate || !f.hasLocation;
+      if (filterMode === 'missing_date') return !f.hasDate;
+      if (filterMode === 'missing_location') return !f.hasLocation;
+      if (filterMode === 'missing_coords') return !f.hasCoords;
+      if (filterMode === 'missing_camera') return !f.hasCamera;
+      if (filterMode === 'missing_all') return !f.hasDate && !f.hasLocation && !f.hasCamera && !f.hasSettings;
+      return true;
+    }
+
+    function selectFilteredPhotosForBatch() {
+      const container = document.getElementById('photo-gallery');
+      if (!container) return;
+      const visibleCards = Array.from(container.querySelectorAll('.photo-card:not(.hidden)'));
+      if (visibleCards.length === 0) {
+        return showToast('No hay fotos visibles con este filtro');
+      }
+
+      batchSelectMode = true;
+      selectedPhotoIds.clear();
+      lastBatchAnchorId = null;
+      visibleCards.forEach(card => {
+        if (card.dataset.photoId) selectedPhotoIds.add(card.dataset.photoId);
+      });
+
+      // Preconfigurar los checkboxes del editor por lotes según el subfiltro activo
+      const locChk = document.getElementById('batch-apply-location');
+      const dateChk = document.getElementById('batch-apply-date');
+      if (photoExifFilter === 'missing_date') {
+        if (locChk) locChk.checked = false;
+        if (dateChk) dateChk.checked = true;
+      } else if (photoExifFilter === 'missing_location' || photoExifFilter === 'missing_coords') {
+        if (locChk) locChk.checked = true;
+        if (dateChk) dateChk.checked = false;
+      } else if (photoExifFilter === 'missing_any' || photoExifFilter === 'missing_all') {
+        if (locChk) locChk.checked = true;
+        if (dateChk) dateChk.checked = true;
+      }
+
+      syncBatchSelectionUI();
+      document.getElementById('photo-batch-bar')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      showToast(`${selectedPhotoIds.size} foto${selectedPhotoIds.size === 1 ? '' : 's'} seleccionada${selectedPhotoIds.size === 1 ? '' : 's'} para editar EXIF en lote`);
     }
 
     function getPhotoUsageMap() {
@@ -3225,6 +3340,8 @@
 
     function syncPhotoGalleryUsage() {
       const bar = document.getElementById('photo-filter-bar');
+      const exifBar = document.getElementById('photo-exif-filter-bar');
+      const exifSubBox = document.getElementById('photo-exif-subfilters');
       const container = document.getElementById('photo-gallery');
       if (!bar || !container) return;
 
@@ -3232,16 +3349,25 @@
       if (total === 0) {
         bar.classList.add('hidden');
         bar.classList.remove('grid');
+        if (exifBar) exifBar.classList.add('hidden');
+        syncBatchSelectionUI();
         return;
       }
 
       bar.classList.remove('hidden');
       bar.classList.add('grid');
+      if (exifBar) exifBar.classList.remove('hidden');
 
       const usageMap = getPhotoUsageMap();
       let usedCount = 0;
+      const scopePhotos = [];
       for (const p of state.photos) {
-        if (usageMap.has(p.id)) usedCount++;
+        const isUsed = usageMap.has(p.id);
+        if (isUsed) usedCount++;
+        const matchesUsage = photoGalleryFilter === 'all'
+          || (photoGalleryFilter === 'unused' && !isUsed)
+          || (photoGalleryFilter === 'used' && isUsed);
+        if (matchesUsage) scopePhotos.push(p);
       }
       const unusedCount = total - usedCount;
 
@@ -3259,10 +3385,63 @@
           : 'py-1 px-1 rounded-md font-semibold transition text-slate-400 hover:text-white';
       }
 
+      // Contadores de los subfiltros EXIF dentro del filtro de uso activo
+      const exifCounts = {
+        missing_any: 0,
+        missing_date: 0,
+        missing_location: 0,
+        missing_coords: 0,
+        missing_camera: 0,
+        missing_all: 0
+      };
+      for (const p of scopePhotos) {
+        for (const key of Object.keys(exifCounts)) {
+          if (photoMatchesExifFilter(p, key)) exifCounts[key]++;
+        }
+      }
+
+      const isExifFiltering = photoExifFilter !== 'all';
+      const allExifBtn = document.getElementById('exif-filter-all-btn');
+      const missExifBtn = document.getElementById('exif-filter-missing-btn');
+      if (allExifBtn) {
+        allExifBtn.className = !isExifFiltering
+          ? 'py-1 px-1.5 rounded-md font-semibold transition bg-studio-800 text-sky-300 border border-studio-700'
+          : 'py-1 px-1.5 rounded-md font-semibold transition text-slate-400 hover:text-white hover:bg-studio-800';
+      }
+      if (missExifBtn) {
+        missExifBtn.textContent = `⚠ Faltan EXIF (${exifCounts.missing_any})`;
+        missExifBtn.className = isExifFiltering
+          ? 'py-1 px-1.5 rounded-md font-semibold transition bg-amber-500 text-slate-950'
+          : (exifCounts.missing_any > 0
+            ? 'py-1 px-1.5 rounded-md font-semibold transition text-amber-300 hover:bg-studio-800'
+            : 'py-1 px-1.5 rounded-md font-semibold transition text-emerald-400 hover:bg-studio-800');
+      }
+      if (exifSubBox) {
+        exifSubBox.classList.toggle('hidden', !isExifFiltering);
+      }
+
+      const subMeta = [
+        ['missing_any', 'Fecha o lugar'],
+        ['missing_date', 'Sin fecha'],
+        ['missing_location', 'Sin ubicación'],
+        ['missing_coords', 'Sin coords GPS'],
+        ['missing_camera', 'Sin cámara'],
+        ['missing_all', 'Sin ningún EXIF']
+      ];
+      for (const [key, label] of subMeta) {
+        const subBtn = document.getElementById('exif-sub-' + key);
+        if (!subBtn) continue;
+        subBtn.textContent = `${label} (${exifCounts[key]})`;
+        subBtn.className = photoExifFilter === key
+          ? 'py-1 px-1.5 rounded-md font-semibold transition text-left truncate bg-amber-500/25 text-amber-200 border border-amber-500/60'
+          : 'py-1 px-1.5 rounded-md font-semibold transition text-left truncate bg-studio-900 text-slate-400 hover:text-white border border-studio-800';
+      }
+
       let visibleCards = 0;
       const cards = container.querySelectorAll('.photo-card');
       cards.forEach(card => {
         const pid = card.dataset.photoId;
+        const photo = photoMapCache.get(pid);
         const usage = usageMap.get(pid);
         const isUsed = Boolean(usage);
 
@@ -3280,12 +3459,23 @@
         card.classList.toggle('border-emerald-500/60', isUsed);
         card.classList.toggle('border-studio-700', !isUsed);
 
-        const show = photoGalleryFilter === 'all'
+        const showUsage = photoGalleryFilter === 'all'
           || (photoGalleryFilter === 'unused' && !isUsed)
           || (photoGalleryFilter === 'used' && isUsed);
+        const showExif = !photo || photoMatchesExifFilter(photo, photoExifFilter);
+        const show = showUsage && showExif;
+
         card.classList.toggle('hidden', !show);
         if (show) visibleCards++;
       });
+
+      const batchFromExifBtn = document.getElementById('btn-batch-from-exif-filter');
+      if (batchFromExifBtn) {
+        batchFromExifBtn.disabled = visibleCards === 0;
+        batchFromExifBtn.textContent = visibleCards > 0
+          ? `☑ Editar estas ${visibleCards} foto${visibleCards === 1 ? '' : 's'} en lote`
+          : 'Sin fotos que editar en este filtro';
+      }
 
       let emptyMsg = document.getElementById('photo-gallery-empty-filter');
       if (visibleCards === 0 && cards.length > 0) {
@@ -3295,14 +3485,18 @@
           emptyMsg.className = 'col-span-2 text-center py-6 px-2 text-xs text-slate-400 border border-dashed border-studio-700 rounded-lg';
           container.appendChild(emptyMsg);
         }
-        emptyMsg.textContent = photoGalleryFilter === 'unused'
-          ? 'Todas las fotos de la biblioteca ya están colocadas en el libro.'
-          : 'Todavía no hay ninguna foto colocada en el libro.';
+        if (isExifFiltering) {
+          emptyMsg.textContent = 'Ninguna foto cumple este filtro de EXIF incompleto. ¡Todo completo en este apartado!';
+        } else {
+          emptyMsg.textContent = photoGalleryFilter === 'unused'
+            ? 'Todas las fotos de la biblioteca ya están colocadas en el libro.'
+            : 'Todavía no hay ninguna foto colocada en el libro.';
+        }
         emptyMsg.classList.remove('hidden');
       } else if (emptyMsg) {
         emptyMsg.classList.add('hidden');
       }
-	  syncBatchSelectionUI();
+      syncBatchSelectionUI();
     }
 
     function renderPhotoGallery() {
@@ -3390,10 +3584,21 @@
         nameSpan.className = 'text-[10px] text-slate-300 truncate';
         nameSpan.textContent = p.name;
 
+        const flags = getPhotoExifFlags(p);
+        const missingFields = [];
+        if (!flags.hasDate) missingFields.push('fecha');
+        if (!flags.hasLocation) missingFields.push('ubicación');
+
         const exifBtn = document.createElement('button');
-        exifBtn.className = 'text-[9px] bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white px-1.5 py-0.5 rounded shrink-0 transition';
-        exifBtn.title = 'Ver metadatos EXIF';
-        exifBtn.textContent = 'EXIF';
+        if (missingFields.length > 0) {
+          exifBtn.className = 'text-[9px] bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 px-1.5 py-0.5 rounded shrink-0 font-semibold transition';
+          exifBtn.title = `Falta: ${missingFields.join(' y ')} · Clic para completar EXIF`;
+          exifBtn.textContent = '⚠ EXIF';
+        } else {
+          exifBtn.className = 'text-[9px] bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white px-1.5 py-0.5 rounded shrink-0 transition';
+          exifBtn.title = 'Ver o editar metadatos EXIF';
+          exifBtn.textContent = 'EXIF';
+        }
         exifBtn.onclick = () => inspectPhoto(p.id);
 
         footer.appendChild(nameSpan);
@@ -6783,7 +6988,8 @@
         { key: 'settings', label: 'Ajustes', val: exif.settings }
       ].filter(i => i.val);
 
-      const editorHTML = renderExifEditorHTML(exif, photoId, items.length === 0);
+      const missingKeyExif = !exif?.date || !exif?.gps;
+      const editorHTML = renderExifEditorHTML(exif, photoId, missingKeyExif);
 
       if (items.length === 0) {
         return `
@@ -9745,6 +9951,7 @@ function measureTextWithSpacing(ctx, text, lsPx) {
       rebuildPhotoIndex();
       document.getElementById('project-title').value = state.title || 'Mi Libro KDP';
 	  photoGalleryFilter = 'all';
+	  photoExifFilter = 'all';
       batchSelectMode = false;
       selectedPhotoIds.clear();
       lastBatchAnchorId = null;
