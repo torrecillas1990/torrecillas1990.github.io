@@ -7323,6 +7323,22 @@
                 <button type="button" onclick="resetImageFilters()" class="w-full py-1 bg-studio-900 hover:bg-studio-800 text-slate-300 border border-studio-700 rounded text-[10px] font-semibold transition">
                   Restablecer ajustes
                 </button>
+				
+				<div class="pt-2 border-t border-studio-800/80 space-y-1.5">
+                  <div class="text-[10px] text-slate-400">Aplicar estos ajustes a:</div>
+                  <div class="grid grid-cols-2 gap-1 text-[10px]">
+                    <button type="button" onclick="applySelectedFiltersToScope('page')"
+                      title="Copiar brillo, contraste, saturación y B/N a todas las fotos de esta página"
+                      class="py-1 px-1.5 bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white border border-studio-700 rounded font-semibold transition">
+                      ${state.mode === 'cover' ? 'Toda la portada' : 'Esta página'}
+                    </button>
+                    <button type="button" onclick="applySelectedFiltersToScope('book')"
+                      title="Copiar brillo, contraste, saturación y B/N a todas las fotos del libro"
+                      class="py-1 px-1.5 bg-studio-800 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-studio-700 rounded font-semibold transition">
+                      Todo el libro
+                    </button>
+                  </div>
+                </div>
               </div>
             </details>
             <div>
