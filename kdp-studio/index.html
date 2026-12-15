@@ -849,6 +849,81 @@
             Aplicar fondo a todas las páginas
           </button>
         </div>
+		
+		<!-- Estilos de Color (Plantillas + Personalización) -->
+        <div class="border-t border-studio-800 pt-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-1">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Estilos de Color</h2>
+            <span id="cstyle-active-badge" class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-studio-800 text-slate-300 truncate max-w-[115px]">Kinfolk Crema</span>
+          </div>
+
+          <!-- Rejilla de 10 plantillas de color -->
+          <div id="color-style-presets" class="grid grid-cols-2 gap-1.5"></div>
+
+          <!-- Editor manual de los colores del estilo -->
+          <div class="bg-studio-850 p-2.5 rounded-xl border border-studio-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Personalizar colores</span>
+              <button type="button" onclick="extractColorStyleFromCurrentPage()"
+                title="Leer los colores actuales de esta página"
+                class="text-[10px] text-sky-400 hover:text-sky-300 font-semibold transition">
+                Copiar de pág.
+              </button>
+            </div>
+
+            <div class="space-y-1.5 text-[11px]">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-slate-300">Fondo</span>
+                <div class="flex items-center gap-1.5">
+                  <span id="cstyle-bg-hex" class="text-[10px] font-mono text-slate-400">#faf6f0</span>
+                  <input id="cstyle-bg" type="color" value="#faf6f0" oninput="updateColorStyleField('bg', this.value, false)" onchange="updateColorStyleField('bg', this.value, true)" class="w-7 h-6 rounded" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-slate-300">Títulos</span>
+                <div class="flex items-center gap-1.5">
+                  <span id="cstyle-title-hex" class="text-[10px] font-mono text-slate-400">#1e293b</span>
+                  <input id="cstyle-title" type="color" value="#1e293b" oninput="updateColorStyleField('title', this.value, false)" onchange="updateColorStyleField('title', this.value, true)" class="w-7 h-6 rounded" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-slate-300">Subtítulos</span>
+                <div class="flex items-center gap-1.5">
+                  <span id="cstyle-subtitle-hex" class="text-[10px] font-mono text-slate-400">#64748b</span>
+                  <input id="cstyle-subtitle" type="color" value="#64748b" oninput="updateColorStyleField('subtitle', this.value, false)" onchange="updateColorStyleField('subtitle', this.value, true)" class="w-7 h-6 rounded" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-slate-300">Textos</span>
+                <div class="flex items-center gap-1.5">
+                  <span id="cstyle-text-hex" class="text-[10px] font-mono text-slate-400">#334155</span>
+                  <input id="cstyle-text" type="color" value="#334155" oninput="updateColorStyleField('text', this.value, false)" onchange="updateColorStyleField('text', this.value, true)" class="w-7 h-6 rounded" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-studio-800/80">
+                <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                  <input id="cstyle-sync-accents" type="checkbox" checked onchange="toggleColorStyleAccents(this.checked)" class="accent-sky-500 w-3.5 h-3.5" />
+                  <span>Acentos (líneas/pines)</span>
+                </label>
+                <div class="flex items-center gap-1.5">
+                  <span id="cstyle-accent-hex" class="text-[10px] font-mono text-slate-400">#94a3b8</span>
+                  <input id="cstyle-accent" type="color" value="#94a3b8" oninput="updateColorStyleField('accent', this.value, false)" onchange="updateColorStyleField('accent', this.value, true)" class="w-7 h-6 rounded" />
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 pt-1">
+              <button type="button" onclick="applyColorStyleToScope('page')"
+                class="py-1.5 px-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[11px] font-semibold transition">
+                Aplicar a página
+              </button>
+              <button type="button" onclick="applyColorStyleToScope('book')"
+                class="py-1.5 px-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[11px] font-semibold transition">
+                Todo el libro
+              </button>
+            </div>
+          </div>
+        </div>
 
         <div class="border-t border-studio-800 pt-3">
           <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2">Plantillas Libro de Viajes</h2>
@@ -1593,6 +1668,19 @@
     ];
 
     const EDITORIAL_SWATCHES = ['#ffffff', '#faf6f0', '#e8dfd5', '#dce3dc', '#1e293b', '#c97a63', '#18181b', '#0284c7', '#b45309'];
+	
+	const COLOR_STYLE_PRESETS = [
+      { id: 'kinfolk',       name: 'Kinfolk Crema',   bg: '#faf6f0', title: '#1e293b', subtitle: '#64748b', text: '#334155', accent: '#94a3b8' },
+      { id: 'gallery_white', name: 'Blanco Galería',  bg: '#ffffff', title: '#0f172a', subtitle: '#475569', text: '#334155', accent: '#0284c7' },
+      { id: 'mediterranean', name: 'Mediterráneo',    bg: '#f5f2eb', title: '#1e293b', subtitle: '#c97a63', text: '#475569', accent: '#c97a63' },
+      { id: 'botanical',     name: 'Salvia Botánica', bg: '#dce3dc', title: '#1c2d24', subtitle: '#4a6b57', text: '#2f3e36', accent: '#4a6b57' },
+      { id: 'terracotta',    name: 'Arena y Barro',   bg: '#e8dfd5', title: '#3b2314', subtitle: '#9a4a33', text: '#574133', accent: '#b85d43' },
+      { id: 'vintage',       name: 'Diario Vintage',  bg: '#f3eadf', title: '#292524', subtitle: '#b45309', text: '#44403c', accent: '#b45309' },
+      { id: 'japan',         name: 'Japón Minimal',   bg: '#f7f5f0', title: '#1c1917', subtitle: '#b91c1c', text: '#44403c', accent: '#b91c1c' },
+      { id: 'midnight',      name: 'Azul Noche',      bg: '#1e293b', title: '#f8fafc', subtitle: '#38bdf8', text: '#cbd5e1', accent: '#38bdf8' },
+      { id: 'dark_gallery',  name: 'Galería Oscura',  bg: '#18181b', title: '#fafafa', subtitle: '#f59e0b', text: '#d4d4d8', accent: '#f59e0b' },
+      { id: 'forest',        name: 'Bosque Profundo', bg: '#1b2a24', title: '#f4f1ea', subtitle: '#a3c4a8', text: '#d6dfd8', accent: '#d4a373' }
+    ];
 
     /* =========================================================================
        2. ESTADO GLOBAL DE LA APLICACIÓN
@@ -1632,6 +1720,15 @@
         skipFrontMatter: true,
         skipChapters: true,
         skipFullBleed: true
+      },
+	  colorStyle: {
+        presetId: 'kinfolk',
+        bg: '#faf6f0',
+        title: '#1e293b',
+        subtitle: '#64748b',
+        text: '#334155',
+        accent: '#94a3b8',
+        syncAccents: true
       },
       zoom: 0.8,
       kdp: {
@@ -1918,7 +2015,8 @@
         currentPageIndex: state.currentPageIndex,
         kdp: state.kdp,
 		pageNumbering: state.pageNumbering,
-		runningHeaders: state.runningHeaders
+		runningHeaders: state.runningHeaders,
+		colorStyle: state.colorStyle
       });
       historyStack.push(snap);
       if (historyStack.length > 35) historyStack.shift();
@@ -1929,12 +2027,13 @@
     function undo() {
       if (historyStack.length === 0) return showToast('No hay más acciones para deshacer');
       const current = JSON.stringify({
-        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp, pageNumbering: state.pageNumbering, runningHeaders: state.runningHeaders
+        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp, pageNumbering: state.pageNumbering, runningHeaders: state.runningHeaders, colorStyle: state.colorStyle
       });
       redoStack.push(current);
       const prev = JSON.parse(historyStack.pop());
 	  if (prev.pageNumbering) state.pageNumbering = prev.pageNumbering;
 	  if (prev.runningHeaders) state.runningHeaders = prev.runningHeaders;
+	  if (prev.colorStyle) state.colorStyle = prev.colorStyle;
       state.pages = prev.pages;
       state.cover = prev.cover;
       state.currentPageIndex = Math.min(prev.currentPageIndex, state.pages.length - 1);
@@ -1949,12 +2048,13 @@
     function redo() {
       if (redoStack.length === 0) return showToast('No hay acciones para rehacer');
       const current = JSON.stringify({
-        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp, pageNumbering: state.pageNumbering, runningHeaders: state.runningHeaders
+        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp, pageNumbering: state.pageNumbering, runningHeaders: state.runningHeaders, colorStyle: state.colorStyle
       });
       historyStack.push(current);
       const next = JSON.parse(redoStack.pop());
 	  if (next.pageNumbering) state.pageNumbering = next.pageNumbering;
 	  if (next.runningHeaders) state.runningHeaders = next.runningHeaders;
+	  if (next.colorStyle) state.colorStyle = next.colorStyle;
       state.pages = next.pages;
       state.cover = next.cover;
       state.currentPageIndex = Math.min(next.currentPageIndex, state.pages.length - 1);
@@ -4001,7 +4101,12 @@
         italic: p.italic,
         underline: false,
         align: p.align,
-        color: p.color,
+        color: (() => {
+          const cs = getColorStyleConfig();
+          if (preset === 'title') return cs.title;
+          if (preset === 'subtitle') return cs.subtitle;
+          return cs.text;
+        })(),
         bgColor: 'transparent',
         lineHeight: 1.35,
         letterSpacing: p.letterSpacing,
@@ -4082,21 +4187,21 @@
       const cx = dim.activeW / 2;
 
       if (type === 'chapter') {
-        page.bg = '#faf6f0';
+        page.bg = getColorStyleConfig().bg;
         page.elements = [
-          { id: uid(), type: 'shape', shapeType: 'gpsPin', hasFill: true, fillColor: '#c97a63', strokeWidth: 0, strokeColor: '#000', radius: 0, x: cx - 0.25, y: dim.activeH * 0.28, w: 0.5, h: 0.5, rotation: 0, opacity: 1 },
-          { id: uid(), type: 'text', role: 'chapter-title', text: 'DESTINO DE VIAJE', font: 'Playfair Display', fontSize: 34, bold: true, italic: false, underline: false, align: 'center', color: '#1e293b', bgColor: 'transparent', lineHeight: 1.2, letterSpacing: 2, x: cx - 2.4, y: dim.activeH * 0.37, w: 4.8, h: 0.9, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'shape', shapeType: 'gpsPin', hasFill: true, fillColor: getColorStyleConfig().accent, strokeWidth: 0, strokeColor: '#000', radius: 0, x: cx - 0.25, y: dim.activeH * 0.28, w: 0.5, h: 0.5, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'text', role: 'chapter-title', text: 'DESTINO DE VIAJE', font: 'Playfair Display', fontSize: 34, bold: true, italic: false, underline: false, align: 'center', color: getColorStyleConfig().title, bgColor: 'transparent', lineHeight: 1.2, letterSpacing: 2, x: cx - 2.4, y: dim.activeH * 0.37, w: 4.8, h: 0.9, rotation: 0, opacity: 1 },
           { id: uid(), type: 'shape', shapeType: 'line', hasFill: false, fillColor: '#000', strokeWidth: 1.5, strokeColor: '#94a3b8', radius: 0, x: cx - 1, y: dim.activeH * 0.49, w: 2, h: 0.1, rotation: 0, opacity: 1 },
           { id: uid(), type: 'text', role: 'chapter-subtitle', text: '14 – 16 DE AGOSTO DE 2026\n39.8628° N, 4.0273° W', font: 'Roboto Mono', fontSize: 9.5, bold: false, italic: false, underline: false, align: 'center', color: '#64748b', bgColor: 'transparent', lineHeight: 1.6, letterSpacing: 1, x: cx - 2, y: dim.activeH * 0.53, w: 4, h: 0.8, rotation: 0, opacity: 1 }
         ];
       } else if (type === 'hero') {
-        page.bg = '#ffffff';
+        page.bg = getColorStyleConfig().bg;
         page.elements = [
           { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: '#e2e8f0', strokeWidth: 1, strokeColor: '#cbd5e1', radius: 0, x: dim.activeW * 0.12, y: dim.activeH * 0.1, w: dim.activeW * 0.76, h: dim.activeH * 0.65, rotation: 0, opacity: 1 },
           { id: uid(), type: 'text', text: 'Atardecer desde el mirador · Arrastra aquí tu foto principal', font: 'Lora', fontSize: 10, bold: false, italic: true, underline: false, align: 'center', color: '#475569', bgColor: 'transparent', lineHeight: 1.4, letterSpacing: 0, x: dim.activeW * 0.15, y: dim.activeH * 0.8, w: dim.activeW * 0.7, h: 0.6, rotation: 0, opacity: 1 }
         ];
       } else if (type === 'mosaic') {
-        page.bg = '#ffffff';
+        page.bg = getColorStyleConfig().bg;
         const m = 0.75;
         const gap = 0.2;
         const cw = (dim.activeW - m * 2 - gap) / 2;
@@ -4106,13 +4211,13 @@
           { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: '#e2e8f0', strokeWidth: 0, strokeColor: '#000', radius: 4, x: m + cw + gap, y: 0.9, w: cw, h: ch, rotation: 0, opacity: 1 },
           { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: '#e2e8f0', strokeWidth: 0, strokeColor: '#000', radius: 4, x: m, y: 0.9 + ch + gap, w: cw, h: ch, rotation: 0, opacity: 1 },
           { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: '#e2e8f0', strokeWidth: 0, strokeColor: '#000', radius: 4, x: m + cw + gap, y: 0.9 + ch + gap, w: cw, h: ch, rotation: 0, opacity: 1 },
-          { id: uid(), type: 'text', text: 'PEQUEÑOS DETALLES DEL FINDE\nAnota aquí los restaurantes, cafés o momentos favoritos de esta escapada.', font: 'Lora', fontSize: 10.5, bold: false, italic: false, underline: false, align: 'left', color: '#334155', bgColor: 'transparent', lineHeight: 1.5, letterSpacing: 0, x: m, y: 0.9 + ch * 2 + gap * 2 + 0.2, w: dim.activeW - m * 2, h: 1.3, rotation: 0, opacity: 1 }
+          { id: uid(), type: 'text', text: 'PEQUEÑOS DETALLES DEL FINDE\nAnota aquí los restaurantes, cafés o momentos favoritos de esta escapada.', font: 'Lora', fontSize: 10.5, bold: false, italic: false, underline: false, align: 'left', color: getColorStyleConfig().text, bgColor: 'transparent', lineHeight: 1.5, letterSpacing: 0, x: m, y: 0.9 + ch * 2 + gap * 2 + 0.2, w: dim.activeW - m * 2, h: 1.3, rotation: 0, opacity: 1 }
         ];
       } else if (type === 'fullbleed') {
-        page.bg = '#1e293b';
+        page.bg = getColorStyleConfig().title;
         page.elements = [
-          { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: '#334155', strokeWidth: 0, strokeColor: '#000', radius: 0, x: 0, y: 0, w: dim.activeW, h: dim.activeH, rotation: 0, opacity: 1 },
-          { id: uid(), type: 'text', text: 'MOMENTO INOLVIDABLE', font: 'Montserrat', fontSize: 13, bold: true, italic: false, underline: false, align: 'center', color: '#ffffff', bgColor: '#0f172a', lineHeight: 1.4, letterSpacing: 2.5, x: cx - 2, y: dim.activeH - 1.2, w: 4, h: 0.48, rotation: 0, opacity: 0.9 }
+          { id: uid(), type: 'shape', shapeType: 'rect', hasFill: true, fillColor: getColorStyleConfig().text, strokeWidth: 0, strokeColor: '#000', radius: 0, x: 0, y: 0, w: dim.activeW, h: dim.activeH, rotation: 0, opacity: 1 },
+          { id: uid(), type: 'text', text: 'MOMENTO INOLVIDABLE', font: 'Montserrat', fontSize: 13, bold: true, italic: false, underline: false, align: 'center', color: getColorStyleConfig().bg, bgColor: '#0f172a', lineHeight: 1.4, letterSpacing: 2.5, x: cx - 2, y: dim.activeH - 1.2, w: 4, h: 0.48, rotation: 0, opacity: 0.9 }
         ];
       }
       clearElementSelection();
@@ -4987,6 +5092,219 @@
           : 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-studio-800 text-slate-400';
       }
     }
+	
+	/* =========================================================================
+       9E. PLANTILLAS DE ESTILOS DE COLOR EDITABLES (FONDO, TÍTULOS Y TEXTOS)
+       ========================================================================= */
+    function getColorStyleConfig() {
+      const base = COLOR_STYLE_PRESETS[0];
+      state.colorStyle = {
+        presetId: base.id,
+        bg: base.bg,
+        title: base.title,
+        subtitle: base.subtitle,
+        text: base.text,
+        accent: base.accent,
+        syncAccents: true,
+        ...(state.colorStyle || {})
+      };
+      return state.colorStyle;
+    }
+
+    function classifyTextRoleForColor(el) {
+      if (!el || el.type !== 'text') return null;
+
+      // Respetar etiquetas con fondo propio (ej. pie en fotos a sangre completa) para no perder contraste
+      if (el.bgColor && el.bgColor !== 'transparent') return null;
+
+      // Los números y encabezados se gestionan con su propia configuración
+      if (el.role === 'page-number' || el.role === 'running-header') return null;
+
+      const titleRoles = ['book-title', 'chapter-title', 'page-title', 'toc-title', 'notes-title'];
+      const subtitleRoles = ['book-subtitle', 'chapter-subtitle', 'page-subtitle', 'section-title', 'section-subtitle', 'chapter-kicker'];
+
+      if (titleRoles.includes(el.role)) return 'title';
+      if (subtitleRoles.includes(el.role)) return 'subtitle';
+
+      if (!el.role) {
+        if ((el.fontSize || 0) >= 18) return 'title';
+        if ((el.fontSize || 0) >= 12 || (el.bold && (el.letterSpacing || 0) >= 1.5)) return 'subtitle';
+      }
+
+      return 'text';
+    }
+
+    function applyColorStyleToCanvasData(canvasData, style) {
+      if (!canvasData) return;
+      canvasData.bg = style.bg;
+
+      for (const el of (canvasData.elements || [])) {
+        if (el.type === 'text') {
+          const kind = classifyTextRoleForColor(el);
+          if (kind === 'title') el.color = style.title;
+          else if (kind === 'subtitle') el.color = style.subtitle;
+          else if (kind === 'text') el.color = style.text;
+        } else if (el.type === 'shape' && style.syncAccents) {
+          if (el.role === 'running-header-line') continue;
+          if (['line', 'frame', 'gpsPin'].includes(el.shapeType)) {
+            if (el.hasFill) el.fillColor = style.accent;
+            if ((el.strokeWidth || 0) > 0) el.strokeColor = style.accent;
+          }
+        }
+      }
+    }
+
+    function selectColorStylePreset(presetId) {
+      const preset = COLOR_STYLE_PRESETS.find(p => p.id === presetId);
+      if (!preset) return;
+
+      const cfg = getColorStyleConfig();
+      pushHistory();
+      cfg.presetId = preset.id;
+      cfg.bg = preset.bg;
+      cfg.title = preset.title;
+      cfg.subtitle = preset.subtitle;
+      cfg.text = preset.text;
+      cfg.accent = preset.accent;
+
+      applyColorStyleToCanvasData(getActiveCanvasData(), cfg);
+      syncPageNumberingIfEnabled();
+      syncRunningHeadersIfEnabled();
+      refreshAll();
+      showToast(`Estilo "${preset.name}" aplicado · Pulsa "Todo el libro" para extenderlo`);
+    }
+
+    let colorStyleUndoArmed = true;
+
+    function updateColorStyleField(field, value, commit = true) {
+      const cfg = getColorStyleConfig();
+      if (colorStyleUndoArmed) {
+        pushHistory();
+        colorStyleUndoArmed = false;
+      }
+
+      cfg[field] = value;
+      cfg.presetId = 'custom';
+
+      const hexEl = document.getElementById(`cstyle-${field}-hex`);
+      if (hexEl) hexEl.textContent = value;
+
+      applyColorStyleToCanvasData(getActiveCanvasData(), cfg);
+      if (field === 'bg') {
+        const bgInp = document.getElementById('page-bg-color');
+        const bgHex = document.getElementById('page-bg-hex');
+        if (bgInp) bgInp.value = value;
+        if (bgHex) bgHex.textContent = value;
+      }
+
+      if (commit) {
+        colorStyleUndoArmed = true;
+        syncPageNumberingIfEnabled();
+        syncRunningHeadersIfEnabled();
+        refreshAll();
+      } else {
+        renderStage();
+        if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
+      }
+    }
+
+    function toggleColorStyleAccents(checked) {
+      const cfg = getColorStyleConfig();
+      cfg.syncAccents = Boolean(checked);
+      syncColorStyleUI();
+    }
+
+    function applyColorStyleToScope(scope) {
+      const cfg = getColorStyleConfig();
+      pushHistory();
+
+      if (scope === 'page') {
+        applyColorStyleToCanvasData(getActiveCanvasData(), cfg);
+        syncPageNumberingIfEnabled();
+        syncRunningHeadersIfEnabled();
+        refreshAll();
+        showToast(state.mode === 'cover' ? 'Estilo de color aplicado a la portada' : 'Estilo de color aplicado a esta página');
+        return;
+      }
+
+      if (scope === 'book') {
+        state.pages.forEach(p => applyColorStyleToCanvasData(p, cfg));
+        applyColorStyleToCanvasData(state.cover, cfg);
+
+        // Acompañar también el color base de numeración y encabezados
+        if (state.pageNumbering) state.pageNumbering.color = cfg.subtitle;
+        if (state.runningHeaders) state.runningHeaders.color = cfg.subtitle;
+
+        syncPageNumberingIfEnabled();
+        syncRunningHeadersIfEnabled();
+        refreshAll();
+        showToast(`Estilo de color aplicado a todas las páginas (${state.pages.length}) y portada`);
+      }
+    }
+
+    function extractColorStyleFromCurrentPage() {
+      const data = getActiveCanvasData();
+      const cfg = getColorStyleConfig();
+      cfg.bg = data.bg || cfg.bg;
+
+      for (const el of (data.elements || [])) {
+        if (el.type === 'text') {
+          const kind = classifyTextRoleForColor(el);
+          if (kind === 'title' && el.color) cfg.title = el.color;
+          else if (kind === 'subtitle' && el.color) cfg.subtitle = el.color;
+          else if (kind === 'text' && el.color) cfg.text = el.color;
+        } else if (el.type === 'shape' && ['line', 'frame', 'gpsPin'].includes(el.shapeType)) {
+          const c = el.hasFill ? el.fillColor : el.strokeColor;
+          if (c) cfg.accent = c;
+        }
+      }
+
+      cfg.presetId = 'custom';
+      syncColorStyleUI();
+      showToast('Colores copiados de la página actual al editor de estilos');
+    }
+
+    function syncColorStyleUI() {
+      const cfg = getColorStyleConfig();
+      const grid = document.getElementById('color-style-presets');
+      if (grid) {
+        grid.innerHTML = COLOR_STYLE_PRESETS.map(p => {
+          const active = cfg.presetId === p.id;
+          return `
+            <button type="button" onclick="selectColorStylePreset('${p.id}')"
+              class="p-2 rounded-lg border text-left transition ${active ? 'border-sky-500 bg-sky-500/15 ring-1 ring-sky-500/40' : 'border-studio-700 bg-studio-850 hover:border-slate-500'}">
+              <div class="flex items-center gap-1 mb-1">
+                <span class="w-3.5 h-3.5 rounded-full border border-slate-500/70" style="background:${p.bg}" title="Fondo"></span>
+                <span class="w-3.5 h-3.5 rounded-full border border-slate-500/70" style="background:${p.title}" title="Títulos"></span>
+                <span class="w-3.5 h-3.5 rounded-full border border-slate-500/70" style="background:${p.subtitle}" title="Subtítulos"></span>
+                <span class="w-3.5 h-3.5 rounded-full border border-slate-500/70" style="background:${p.text}" title="Textos"></span>
+              </div>
+              <div class="text-[10px] font-semibold text-slate-200 truncate">${p.name}</div>
+            </button>
+          `;
+        }).join('');
+      }
+
+      const fields = ['bg', 'title', 'subtitle', 'text', 'accent'];
+      for (const f of fields) {
+        const inp = document.getElementById(`cstyle-${f}`);
+        const hex = document.getElementById(`cstyle-${f}-hex`);
+        if (inp && document.activeElement !== inp) inp.value = cfg[f];
+        if (hex) hex.textContent = cfg[f];
+      }
+
+      const accChk = document.getElementById('cstyle-sync-accents');
+      if (accChk) accChk.checked = cfg.syncAccents !== false;
+
+      const badge = document.getElementById('cstyle-active-badge');
+      if (badge) {
+        const found = COLOR_STYLE_PRESETS.find(p => p.id === cfg.presetId);
+        badge.textContent = found ? found.name : 'Personalizado';
+        badge.className = found
+          ? 'text-[9px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 truncate max-w-[115px]'
+          : 'text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 truncate max-w-[115px]';
+      }
+    }
 
     /* =========================================================================
 10. RENDERIZADO DEL LIENZO INTERACTIVO Y CAPA DE MÁRGENES KDP
@@ -5055,6 +5373,7 @@
 	  
 	  syncPageNumberingUI();
 	  syncRunningHeadersUI();
+	  syncColorStyleUI();
     }
 
     function renderStage() {
@@ -8218,6 +8537,72 @@
 
     function resetImageFilters() {
       applyImageFilterPreset('normal');
+    }
+	
+	function applySelectedFiltersToScope(scope) {
+      const el = getSel();
+      if (!el || el.type !== 'image') return;
+
+      const srcFilters = getImageFilterValues(el);
+      const targets = [];
+
+      if (scope === 'page') {
+        const currentEls = getActiveCanvasData()?.elements || [];
+        for (const item of currentEls) {
+          if (item.type === 'image' && item.id !== el.id) targets.push(item);
+        }
+      } else if (scope === 'book') {
+        for (const page of state.pages) {
+          for (const item of (page.elements || [])) {
+            if (item.type === 'image' && item.id !== el.id) targets.push(item);
+          }
+        }
+        for (const item of (state.cover?.elements || [])) {
+          if (item.type === 'image' && item.id !== el.id) targets.push(item);
+        }
+      } else {
+        return;
+      }
+
+      if (targets.length === 0) {
+        return showToast(scope === 'page'
+          ? (state.mode === 'cover' ? 'No hay otras fotos en la portada' : 'No hay otras fotos en esta página')
+          : 'No hay otras fotos en el libro');
+      }
+
+      const toUpdate = targets.filter(item => {
+        const cur = getImageFilterValues(item);
+        return cur.brightness !== srcFilters.brightness
+          || cur.contrast !== srcFilters.contrast
+          || cur.saturation !== srcFilters.saturation
+          || cur.grayscale !== srcFilters.grayscale;
+      });
+
+      if (toUpdate.length === 0) {
+        return showToast('Las demás fotos ya tienen exactamente estos ajustes');
+      }
+
+      pushHistory();
+      lastInspectorHistoryKey = '';
+
+      for (const item of toUpdate) {
+        item.brightness = srcFilters.brightness;
+        item.contrast = srcFilters.contrast;
+        item.saturation = srcFilters.saturation;
+        item.grayscale = srcFilters.grayscale;
+      }
+
+      if (scope === 'book') {
+        refreshAll();
+      } else {
+        renderStage();
+        if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
+      }
+
+      const scopeLabel = scope === 'book'
+        ? 'todo el libro'
+        : (state.mode === 'cover' ? 'la portada' : 'esta página');
+      showToast(`Ajustes aplicados a ${toUpdate.length} foto${toUpdate.length === 1 ? '' : 's'} de ${scopeLabel} (Ctrl+Z para deshacer)`);
     }
 	
 	function getActiveSafeZoneForElement(el) {
