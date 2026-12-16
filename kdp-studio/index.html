@@ -133,6 +133,31 @@
       pointer-events: none;
       z-index: 47;
     }
+	/* Reemplazo directo de foto por arrastre sobre un marco */
+    .canvas-element.drop-replace-target {
+      outline: 3px solid #10b981 !important;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28);
+      z-index: 45;
+    }
+    .canvas-element.drop-replace-target::after {
+      content: '⇄ Soltar para reemplazar foto';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(15, 23, 42, 0.92);
+      color: #6ee7b7;
+      border: 1px solid #10b981;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+      z-index: 49;
+    }
     .canvas-element.editing-text {
       cursor: text;
       outline: 2px solid #818cf8;
@@ -4033,6 +4058,14 @@
       }
       syncBatchSelectionUI();
     }
+	
+	let draggedGalleryPhotoId = null;
+
+    function clearDropReplaceHighlights() {
+      document.querySelectorAll('.canvas-element.drop-replace-target').forEach(el => {
+        el.classList.remove('drop-replace-target');
+      });
+    }
 
     function renderPhotoGallery() {
       rebuildPhotoIndex();
@@ -4063,7 +4096,15 @@
           if (batchSelectMode) handleBatchPhotoClick(p.id, e);
           else addPhotoToCanvas(p.id);
         };
-        img.ondragstart = (e) => e.dataTransfer.setData('photoId', p.id);
+        img.ondragstart = (e) => {
+          draggedGalleryPhotoId = p.id;
+          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.setData('photoId', p.id);
+        };
+        img.ondragend = () => {
+          draggedGalleryPhotoId = null;
+          clearDropReplaceHighlights();
+        };
         card.appendChild(img);
 		
 		const batchChk = document.createElement('button');
@@ -5806,6 +5847,36 @@
           if (isCropping) {
             div.onwheel = (e) => handleCropWheel(e, el);
           }
+		  div.ondragover = (e) => {
+            if (!draggedGalleryPhotoId) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (el.locked) {
+              e.dataTransfer.dropEffect = 'none';
+              return;
+            }
+            e.dataTransfer.dropEffect = 'copy';
+            if (!div.classList.contains('drop-replace-target')) {
+              clearDropReplaceHighlights();
+              div.classList.add('drop-replace-target');
+            }
+          };
+
+          div.ondragleave = (e) => {
+            if (!div.contains(e.relatedTarget)) {
+              div.classList.remove('drop-replace-target');
+            }
+          };
+
+          div.ondrop = (e) => {
+            const droppedPhotoId = e.dataTransfer.getData('photoId') || draggedGalleryPhotoId;
+            if (!droppedPhotoId) return;
+            e.preventDefault();
+            e.stopPropagation();
+            draggedGalleryPhotoId = null;
+            clearDropReplaceHighlights();
+            replaceImageElementPhoto(el, droppedPhotoId, pageIndex);
+          };
         } else if (el.type === 'text') {
           div.appendChild(buildTextDOM(el, pxPerIn));
           div.ondblclick = (e) => {
@@ -9434,6 +9505,54 @@
       syncPhotoGalleryUsage();
       if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
       showToast('Fotos intercambiadas conservando el tamaño y encuadre de cada caja');
+    }
+	
+	function replaceImageElementPhoto(el, newPhotoId, pageIndex = null) {
+      if (!el || el.type !== 'image' || !newPhotoId) return;
+
+      if (el.locked) {
+        return showToast('Marco bloqueado · Desbloquéalo para reemplazar su foto');
+      }
+
+      const photo = photoMapCache.get(newPhotoId) || state.photos.find(p => p.id === newPhotoId);
+      if (!photo) return;
+
+      if (el.photoId === photo.id) {
+        return showToast('Este marco ya muestra esa fotografía');
+      }
+
+      pushHistory();
+      croppingId = null;
+      state.inspectedPhotoId = null;
+
+      // Sustituir solo la fotografía y sus metadatos nativos;
+      // conserva x, y, w, h, rotación, marco, filtros y encuadre (cropX, cropY, cropZoom)
+      el.photoId = photo.id;
+      delete el.src;
+      el.natW = photo.width;
+      el.natH = photo.height;
+      el.exif = { ...(photo.exif || {}) };
+
+      const switchedPage = state.mode === 'interior' && pageIndex !== null && state.currentPageIndex !== pageIndex;
+      if (switchedPage) {
+        state.currentPageIndex = pageIndex;
+      }
+
+      setSingleSelection(el.id);
+
+      if (switchedPage) {
+        refreshAll();
+        scrollActiveThumbIntoView();
+      } else {
+        renderStage();
+        renderInspector();
+        syncPhotoGalleryUsage();
+        if (typeof scheduleActiveThumbRefresh === 'function') {
+          scheduleActiveThumbRefresh(pageIndex);
+        }
+      }
+
+      showToast(`Foto reemplazada por "${photo.name}" (encuadre y marco conservados)`);
     }
 	
 	function syncCropInspectorLive(el) {
