@@ -114,6 +114,16 @@
       z-index: 48;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
     }
+	/* Panel de Capas */
+    .layer-row.dragging-layer {
+      opacity: 0.4;
+    }
+    .layer-row.layer-drop-above {
+      box-shadow: inset 0 2px 0 0 #38bdf8;
+    }
+    .layer-row.layer-drop-below {
+      box-shadow: inset 0 -2px 0 0 #38bdf8;
+    }
 	/* Marco de selección por arrastre (Marquee) */
     .marquee-box {
       position: absolute;
@@ -520,6 +530,10 @@
       <button onclick="switchLeftTab('outline')" id="tab-btn-outline" title="Títulos, Subtítulos e Índice" class="left-tab-btn w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white hover:bg-studio-800/60 transition">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h14"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></svg>
         <span class="text-[10px] font-medium">Títulos</span>
+      </button>
+	  <button onclick="switchLeftTab('layers')" id="tab-btn-layers" title="Capas de la página actual" class="left-tab-btn w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white hover:bg-studio-800/60 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2L2 7l10 5 10-5-10-5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2 12l10 5 10-5"/><path stroke-linecap="round" stroke-linejoin="round" d="M2 17l10 5 10-5"/></svg>
+        <span class="text-[10px] font-medium">Capas</span>
       </button>
     </nav>
 
@@ -1256,6 +1270,31 @@
           class="w-full py-2 px-3 bg-studio-800 hover:bg-studio-700 border border-studio-700 text-slate-200 rounded-lg text-xs font-semibold transition">
           + Añadir título y subtítulo en pág. actual
         </button>
+      </div>
+	  
+	  <!-- PESTAÑA 7: CAPAS DE LA PÁGINA ACTUAL -->
+      <div id="panel-layers" class="left-panel hidden space-y-3">
+        <div class="flex items-center justify-between gap-1">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Capas</h2>
+          <span id="layers-context-badge" class="text-[10px] font-mono bg-studio-800 text-slate-300 px-1.5 py-0.5 rounded">0 elem.</span>
+        </div>
+
+        <p class="text-[10px] text-slate-400 leading-snug">
+          Arriba = frente · Arrastra para reordenar · <strong>Mayús + clic</strong> para selección múltiple.
+        </p>
+
+        <div id="layers-quick-actions" class="hidden grid-cols-2 gap-1.5 text-[10px]">
+          <button type="button" onclick="selectAllElementsOnCurrentPage()"
+            class="py-1 px-2 bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 rounded-lg font-semibold transition">
+            Seleccionar todo
+          </button>
+          <button id="btn-layers-unlock-all" type="button" onclick="unlockAllOnCurrentPage()"
+            class="py-1 px-2 bg-amber-500/15 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 rounded-lg font-semibold transition">
+            🔓 Desbloquear
+          </button>
+        </div>
+
+        <div id="layers-list" class="space-y-1.5"></div>
       </div>
     </aside>
 
@@ -2338,6 +2377,7 @@
       const activeBtn = document.getElementById('tab-btn-' + tab);
       activeBtn.classList.add('text-sky-400', 'bg-studio-800');
       activeBtn.classList.remove('text-slate-400');
+	  if (tab === 'layers') renderLayersPanel();
     }
 
     function toggleMargins(val) {
@@ -7874,6 +7914,8 @@
        ========================================================================= */
     function renderInspector() {
       const box = document.getElementById('inspector-content');
+	  syncSelectionConsistency();
+      renderLayersPanel();
       const data = getActiveCanvasData();
       const el = data.elements.find(e => e.id === state.selectedId);
 	  
@@ -9030,6 +9072,7 @@
       }
 
       renderStage();
+	  renderLayersPanel();
       if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
     }
 
@@ -9495,6 +9538,359 @@
       const left = spineRight + hinge + 0.125;
       const right = dim.covW - safePad;
       return { x: left, y: top, w: Math.max(0.2, right - left), h: Math.max(0.2, bottom - top), label: 'Portada' };
+    }
+	
+	/* =========================================================================
+       14B. PANEL DE CAPAS DE LA PÁGINA ACTUAL (SELECCIÓN, ORDEN Y BLOQUEO)
+       ========================================================================= */
+    let draggedLayerId = null;
+
+    function getLayerMetaInfo(el) {
+      if (el.type === 'image') {
+        const photo = el.photoId
+          ? (photoMapCache.get(el.photoId) || state.photos.find(p => p.id === el.photoId))
+          : null;
+        const dim = getKDPDimensions();
+        const isFull = el.w >= dim.activeW * 0.9 && el.h >= dim.activeH * 0.9;
+        return {
+          title: photo?.name || 'Fotografía',
+          subtitle: isFull ? 'Foto a sangre' : `Foto · ${el.w.toFixed(1)}"×${el.h.toFixed(1)}"`,
+          thumb: getElementPhotoThumbSrc(el)
+        };
+      }
+
+      if (el.type === 'text') {
+        const roleLabels = {
+          'book-title': 'Título libro',
+          'book-subtitle': 'Subtítulo libro',
+          'chapter-title': 'Capítulo',
+          'chapter-subtitle': 'Subt. capítulo',
+          'chapter-kicker': 'Antetítulo',
+          'section-title': 'Lugar / Sección',
+          'section-subtitle': 'Subt. sección',
+          'toc-title': 'Título índice',
+          'toc-list': 'Índice',
+          'page-number': 'Núm. página',
+          'running-header': 'Encabezado',
+          'cover-chapters': 'Destinos'
+        };
+        const cleanText = (el.text || '').replace(/\s*\n+\s*/g, ' ').trim();
+        const kind = roleLabels[el.role] || (el.exifPhotoId ? 'Pie EXIF' : 'Texto');
+        return {
+          title: cleanText || '(Texto vacío)',
+          subtitle: `${kind} · ${el.fontSize} pt`,
+          thumb: null
+        };
+      }
+
+      const shapeNames = {
+        rect: 'Rectángulo',
+        roundRect: 'Rectángulo redond.',
+        circle: 'Círculo',
+        triangle: 'Triángulo',
+        line: el.role === 'running-header-line' ? 'Línea encabezado' : 'Línea divisoria',
+        star: 'Estrella',
+        diamond: 'Rombo',
+        frame: 'Marco decorativo',
+        gpsPin: 'Pin GPS'
+      };
+      return {
+        title: shapeNames[el.shapeType] || 'Forma',
+        subtitle: `Forma · ${el.w.toFixed(1)}"×${el.h.toFixed(1)}"`,
+        thumb: null
+      };
+    }
+
+    function selectLayerFromPanel(elId, event) {
+      const elements = getActiveCanvasData()?.elements || [];
+      const target = elements.find(e => e.id === elId);
+      if (!target) return;
+
+      croppingId = null;
+      state.inspectedPhotoId = null;
+
+      if (event && event.shiftKey && !target.locked) {
+        // Evitar mezclar elementos bloqueados en la selección múltiple
+        for (const id of Array.from(selectedElementIds)) {
+          const item = elements.find(e => e.id === id);
+          if (item && item.locked) selectedElementIds.delete(id);
+        }
+        toggleElementInSelection(elId);
+      } else {
+        setSingleSelection(elId);
+      }
+
+      renderStage();
+      renderInspector();
+    }
+
+    function moveLayerStepById(elId, dir) {
+      const arr = getActiveCanvasData()?.elements || [];
+      const idx = arr.findIndex(e => e.id === elId);
+      if (idx === -1) return;
+      if (arr[idx].locked) {
+        return showToast('Capa bloqueada · Desbloquéala para cambiar su orden');
+      }
+
+      const target = idx + dir;
+      if (target < 0 || target >= arr.length) return;
+
+      pushHistory();
+      [arr[idx], arr[target]] = [arr[target], arr[idx]];
+      renderStage();
+      renderLayersPanel();
+      if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
+    }
+
+    function reorderLayerByDrag(fromId, targetId, insertAboveVisual) {
+      if (!fromId || !targetId || fromId === targetId) return;
+      const data = getActiveCanvasData();
+      const arr = data?.elements || [];
+      const movedEl = arr.find(e => e.id === fromId);
+      if (!movedEl) return;
+      if (movedEl.locked) {
+        return showToast('Capa bloqueada · Desbloquéala para moverla');
+      }
+
+      const remaining = arr.filter(e => e.id !== fromId);
+      const targetIdx = remaining.findIndex(e => e.id === targetId);
+      if (targetIdx === -1) return;
+
+      // En el array de datos: mayor índice = más al frente (arriba en el panel)
+      const insertPos = insertAboveVisual ? targetIdx + 1 : targetIdx;
+      const nextArr = [...remaining];
+      nextArr.splice(insertPos, 0, movedEl);
+
+      const changed = nextArr.some((item, i) => item !== arr[i]);
+      if (!changed) return;
+
+      pushHistory();
+      data.elements = nextArr;
+      renderStage();
+      renderInspector();
+      if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
+    }
+
+    function toggleLayerLockById(elId) {
+      const elements = getActiveCanvasData()?.elements || [];
+      const el = elements.find(e => e.id === elId);
+      if (!el) return;
+
+      pushHistory();
+      el.locked = !el.locked;
+      if (el.locked) {
+        if (croppingId === elId) croppingId = null;
+        if (selectedElementIds.size > 1 && selectedElementIds.has(elId)) {
+          selectedElementIds.delete(elId);
+          syncSelectionConsistency();
+        }
+      }
+
+      renderStage();
+      renderInspector();
+      showToast(el.locked ? 'Capa bloqueada' : 'Capa desbloqueada');
+    }
+
+    function deleteLayerById(elId) {
+      const data = getActiveCanvasData();
+      const arr = data?.elements || [];
+      const idx = arr.findIndex(e => e.id === elId);
+      if (idx === -1) return;
+      if (arr[idx].locked) {
+        return showToast('Capa bloqueada · Desbloquéala para eliminarla');
+      }
+
+      pushHistory();
+      arr.splice(idx, 1);
+      selectedElementIds.delete(elId);
+      if (state.selectedId === elId) state.selectedId = null;
+      if (croppingId === elId) croppingId = null;
+      syncSelectionConsistency();
+      syncIndexWithHeadings();
+      refreshAll();
+    }
+
+    function clearLayerDragIndicators() {
+      document.querySelectorAll('.layer-row').forEach(r => {
+        r.classList.remove('dragging-layer', 'layer-drop-above', 'layer-drop-below');
+      });
+    }
+
+    function renderLayersPanel() {
+      const list = document.getElementById('layers-list');
+      const badge = document.getElementById('layers-context-badge');
+      const actionsBar = document.getElementById('layers-quick-actions');
+      const unlockAllBtn = document.getElementById('btn-layers-unlock-all');
+      if (!list) return;
+
+      const elements = getActiveCanvasData()?.elements || [];
+      const ctxLabel = state.mode === 'cover' ? 'Portada' : `Pág. ${state.currentPageIndex + 1}`;
+      if (badge) {
+        badge.textContent = `${ctxLabel} · ${elements.length}`;
+      }
+
+      const lockedCount = elements.filter(e => e.locked).length;
+      if (actionsBar) {
+        actionsBar.classList.toggle('hidden', elements.length === 0);
+        actionsBar.classList.toggle('grid', elements.length > 0);
+      }
+      if (unlockAllBtn) {
+        unlockAllBtn.disabled = lockedCount === 0;
+        unlockAllBtn.classList.toggle('opacity-35', lockedCount === 0);
+        unlockAllBtn.classList.toggle('cursor-not-allowed', lockedCount === 0);
+        unlockAllBtn.textContent = lockedCount > 0 ? `🔓 Desbloq. (${lockedCount})` : '🔓 Sin bloqueos';
+      }
+
+      list.innerHTML = '';
+      if (elements.length === 0) {
+        list.innerHTML = `
+          <div class="text-center py-6 px-3 text-xs text-slate-500 border border-dashed border-studio-700 rounded-xl leading-relaxed">
+            No hay elementos en ${state.mode === 'cover' ? 'la portada' : 'esta página'}.<br/>
+            Añade fotos, textos o formas para gestionarlos aquí.
+          </div>
+        `;
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+
+      // Mostrar de delante hacia atrás (último índice del array arriba)
+      for (let i = elements.length - 1; i >= 0; i--) {
+        const el = elements[i];
+        const meta = getLayerMetaInfo(el);
+        const isPrimary = el.id === state.selectedId;
+        const isSelected = selectedElementIds.has(el.id) || isPrimary;
+        const isTop = i === elements.length - 1;
+        const isBottom = i === 0;
+
+        const row = document.createElement('div');
+        row.className = `layer-row group flex items-center gap-2 p-1.5 rounded-lg border transition cursor-pointer select-none ${
+          isPrimary
+            ? 'bg-sky-600/20 border-sky-500/80'
+            : (isSelected
+              ? 'bg-sky-500/10 border-sky-500/40'
+              : (el.locked
+                ? 'bg-amber-500/5 border-amber-500/30 hover:border-amber-400/60'
+                : 'bg-studio-850 border-studio-800 hover:border-studio-600'))
+        }`;
+        row.dataset.layerId = el.id;
+        row.draggable = !el.locked;
+
+        row.onclick = (e) => {
+          if (e.target.closest('button')) return;
+          selectLayerFromPanel(el.id, e);
+        };
+
+        // Miniatura / icono según tipo
+        const iconWrap = document.createElement('div');
+        iconWrap.className = 'w-7 h-7 rounded border border-studio-700 bg-studio-950 flex items-center justify-center shrink-0 overflow-hidden';
+        if (el.type === 'image' && meta.thumb) {
+          const img = document.createElement('img');
+          img.src = meta.thumb;
+          img.className = 'w-full h-full object-cover';
+          img.draggable = false;
+          iconWrap.appendChild(img);
+        } else if (el.type === 'text') {
+          iconWrap.innerHTML = `<span class="text-xs font-bold" style="font-family:'${el.font}',serif;color:${el.color && !isHexColorDark(el.color) ? el.color : '#cbd5e1'}">T</span>`;
+        } else {
+          const dotColor = el.hasFill ? (el.fillColor || '#cbd5e1') : (el.strokeColor || '#94a3b8');
+          iconWrap.innerHTML = `<span class="w-3.5 h-3.5 rounded-sm border border-slate-500" style="background:${el.hasFill ? dotColor : 'transparent'};border-color:${dotColor}"></span>`;
+        }
+        row.appendChild(iconWrap);
+
+        // Nombre y detalle
+        const info = document.createElement('div');
+        info.className = 'flex-1 min-w-0';
+        info.innerHTML = `
+          <div class="text-[11px] font-semibold truncate ${el.locked ? 'text-amber-200' : 'text-slate-100'}">${escapeHTMLAttr(meta.title)}</div>
+          <div class="text-[9px] text-slate-400 truncate">${escapeHTMLAttr(meta.subtitle)}</div>
+        `;
+        row.appendChild(info);
+
+        // Botones de acción (subir, bajar, candado, eliminar)
+        const controls = document.createElement('div');
+        controls.className = 'flex items-center gap-0.5 shrink-0';
+
+        const mkCtrl = (txt, title, cls, disabled, fn) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = txt;
+          b.title = title;
+          b.disabled = disabled;
+          b.className = `w-5 h-5 rounded text-[10px] flex items-center justify-center transition ${disabled ? 'opacity-25 cursor-not-allowed text-slate-500' : cls}`;
+          b.onclick = (ev) => {
+            ev.stopPropagation();
+            fn();
+          };
+          return b;
+        };
+
+        controls.appendChild(mkCtrl('↑', 'Subir capa al frente', 'bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white', isTop || el.locked, () => moveLayerStepById(el.id, 1)));
+        controls.appendChild(mkCtrl('↓', 'Bajar capa al fondo', 'bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white', isBottom || el.locked, () => moveLayerStepById(el.id, -1)));
+        controls.appendChild(mkCtrl(
+          el.locked ? '🔒' : '🔓',
+          el.locked ? 'Desbloquear capa' : 'Bloquear capa',
+          el.locked ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-studio-800 hover:bg-amber-500/30 text-slate-400 hover:text-amber-300',
+          false,
+          () => toggleLayerLockById(el.id)
+        ));
+        controls.appendChild(mkCtrl('×', 'Eliminar capa', 'bg-studio-800 hover:bg-rose-600 text-slate-400 hover:text-white', el.locked, () => deleteLayerById(el.id)));
+
+        row.appendChild(controls);
+
+        // Arrastre para reordenar capas
+        row.ondragstart = (e) => {
+          if (el.locked || e.target.closest('button')) {
+            e.preventDefault();
+            return;
+          }
+          draggedLayerId = el.id;
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('application/x-kdp-layer', el.id);
+          requestAnimationFrame(() => row.classList.add('dragging-layer'));
+        };
+
+        row.ondragover = (e) => {
+          if (!draggedLayerId || draggedLayerId === el.id) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          const rect = row.getBoundingClientRect();
+          const insertAbove = (e.clientY - rect.top) < rect.height / 2;
+
+          document.querySelectorAll('.layer-row').forEach(r => {
+            if (r !== row) r.classList.remove('layer-drop-above', 'layer-drop-below');
+          });
+          row.classList.toggle('layer-drop-above', insertAbove);
+          row.classList.toggle('layer-drop-below', !insertAbove);
+        };
+
+        row.ondragleave = (e) => {
+          if (!row.contains(e.relatedTarget)) {
+            row.classList.remove('layer-drop-above', 'layer-drop-below');
+          }
+        };
+
+        row.ondrop = (e) => {
+          if (!draggedLayerId || draggedLayerId === el.id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const rect = row.getBoundingClientRect();
+          const insertAbove = (e.clientY - rect.top) < rect.height / 2;
+          const fromId = draggedLayerId;
+          draggedLayerId = null;
+          clearLayerDragIndicators();
+          reorderLayerByDrag(fromId, el.id, insertAbove);
+        };
+
+        row.ondragend = () => {
+          draggedLayerId = null;
+          clearLayerDragIndicators();
+        };
+
+        frag.appendChild(row);
+      }
+
+      list.appendChild(frag);
     }
 
     /* =========================================================================
