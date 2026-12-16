@@ -6947,6 +6947,25 @@
         card.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
       }
     }
+	
+	function setupPagesBarWheelScroll() {
+      const bar = document.getElementById('pages-bar');
+      if (!bar) return;
+
+      bar.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.metaKey) return;
+        if (bar.scrollWidth <= bar.clientWidth) return;
+
+        // Convierte el giro vertical de la rueda en desplazamiento horizontal sin romper el gesto horizontal del trackpad
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          const deltaPx = e.deltaMode === 1
+            ? e.deltaY * 28
+            : (e.deltaMode === 2 ? e.deltaY * bar.clientWidth : e.deltaY);
+          bar.scrollLeft += deltaPx;
+        }
+      }, { passive: false });
+    }
 
     function renderPagesBar() {
       clearTimeout(thumbRefreshTimer);
@@ -7924,6 +7943,16 @@
         const gb = getGroupBoundsIn(groupEls);
         const zoneLabel = getActiveSafeZoneForElement({ x: gb.minX, y: gb.minY, w: gb.w, h: gb.h }).label;
 		
+		const canSwapTwoImages = groupEls.length === 2 && groupEls.every(e => e.type === 'image');
+        const swapImagesHTML = canSwapTwoImages ? `
+          <button type="button" onclick="swapSelectedImages()"
+            title="Intercambiar las fotografías de los dos marcos manteniendo su tamaño, posición y encuadre"
+            class="w-full py-2 px-2.5 bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-500/40 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5">
+            <span>⇄</span>
+            <span>Intercambiar fotos entre marcos</span>
+          </button>
+        ` : '';
+		
 		const alignItemsHTML = `
           <div class="space-y-1.5 border-b border-studio-800 pb-3">
             <div class="flex items-center justify-between text-[11px] text-slate-400">
@@ -8051,6 +8080,8 @@
             Tamaño del bloque: <span class="font-mono text-slate-200">${gb.w.toFixed(2)}" × ${gb.h.toFixed(2)}"</span><br/>
             <span class="text-[10px]">Mayús+clic para añadir/quitar · Esc para deseleccionar</span>
           </div>
+
+          ${swapImagesHTML}
 
           <div class="space-y-1.5 border-b border-studio-800 pb-3">
             <div class="flex items-center justify-between text-[11px] text-slate-400">
@@ -9358,6 +9389,51 @@
           ? `Alto igualado a ${target.h.toFixed(2)}" (${target.label})`
           : `Tamaño igualado a ${target.w.toFixed(2)}" × ${target.h.toFixed(2)}" (${target.label})`;
       showToast(msg);
+    }
+	
+	function swapSelectedImages() {
+      const groupEls = getSelectedElements();
+      if (groupEls.length !== 2 || !groupEls.every(e => e.type === 'image')) {
+        return showToast('Selecciona exactamente 2 fotos para intercambiarlas');
+      }
+
+      const [imgA, imgB] = groupEls;
+      if (imgA.locked || imgB.locked) {
+        return showToast('Hay un marco bloqueado · Desbloquéalo antes de intercambiar');
+      }
+
+      const samePhoto = (imgA.photoId && imgA.photoId === imgB.photoId)
+        || (!imgA.photoId && !imgB.photoId && imgA.src && imgA.src === imgB.src);
+      if (samePhoto) {
+        return showToast('Ambos marcos ya muestran la misma fotografía');
+      }
+
+      const swapProp = (a, b, key) => {
+        const va = a[key];
+        const vb = b[key];
+        if (vb === undefined) delete a[key]; else a[key] = vb;
+        if (va === undefined) delete b[key]; else b[key] = va;
+      };
+
+      pushHistory();
+      croppingId = null;
+
+      // Intercambia solo la imagen y sus metadatos nativos; cada caja conserva x, y, w, h, rotación, marco y encuadre
+      swapProp(imgA, imgB, 'photoId');
+      swapProp(imgA, imgB, 'src');
+      swapProp(imgA, imgB, 'natW');
+      swapProp(imgA, imgB, 'natH');
+
+      const exifA = imgA.exif ? { ...imgA.exif } : {};
+      const exifB = imgB.exif ? { ...imgB.exif } : {};
+      imgA.exif = exifB;
+      imgB.exif = exifA;
+
+      renderStage();
+      renderInspector();
+      syncPhotoGalleryUsage();
+      if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
+      showToast('Fotos intercambiadas conservando el tamaño y encuadre de cada caja');
     }
 	
 	function syncCropInspectorLive(el) {
@@ -12408,6 +12484,7 @@ function measureTextWithSpacing(ctx, text, lsPx) {
 
       setupPWAManifest();
       setupWorkspaceZoomAndPan();
+	  setupPagesBarWheelScroll();
 	  setupReaderTouchNavigation();
       refreshAll();
       fitZoom();
