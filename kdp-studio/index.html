@@ -8394,6 +8394,27 @@
               <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Redondeo esquinas</span><span>${el.radius || 0} px</span></div>
               <input type="range" min="0" max="60" value="${el.radius || 0}" oninput="updateEl('radius', +this.value)" class="w-full accent-sky-500" />
             </div>
+			<div class="pt-2 border-t border-studio-800/80 space-y-1.5">
+              <div class="text-[10px] text-slate-400">Aplicar este marco y redondeo a:</div>
+              <div class="grid grid-cols-2 gap-1 text-[10px]">
+                <button type="button" onclick="applySelectedFrameToScope('page')"
+                  title="Copiar tipo de marco, grosor, color y redondeo a todas las fotos de esta página"
+                  class="py-1 px-1.5 bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white border border-studio-700 rounded font-semibold transition">
+                  ${state.mode === 'cover' ? 'Toda la portada' : 'Esta página'}
+                </button>
+                <button type="button" onclick="applySelectedFrameToScope('book')"
+                  title="Copiar tipo de marco, grosor, color y redondeo a todas las fotos del libro"
+                  class="py-1 px-1.5 bg-studio-800 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-studio-700 rounded font-semibold transition">
+                  Todo el libro
+                </button>
+              </div>
+              <label class="flex items-center gap-1.5 text-[10px] text-slate-400 cursor-pointer">
+                <input type="checkbox" ${framePropagateSkipFullBleed ? 'checked' : ''}
+                  onchange="framePropagateSkipFullBleed = this.checked"
+                  class="accent-sky-500 w-3 h-3" />
+                <span>Omitir fotos a sangre completa</span>
+              </label>
+            </div>
           </div>
           <div class="space-y-2 border-b border-studio-800 pb-3">
             <div class="text-xs font-bold text-sky-400">Metadatos EXIF de la foto</div>
@@ -9692,6 +9713,95 @@
         ? 'todo el libro'
         : (state.mode === 'cover' ? 'la portada' : 'esta página');
       showToast(`Ajustes aplicados a ${toUpdate.length} foto${toUpdate.length === 1 ? '' : 's'} de ${scopeLabel} (Ctrl+Z para deshacer)`);
+    }
+	
+	let framePropagateSkipFullBleed = true;
+
+    function getImageFrameValues(el) {
+      return {
+        frameStyle: el?.frameStyle || 'none',
+        frameWidth: el?.frameWidth ?? 8,
+        frameColor: el?.frameColor || '#ffffff',
+        radius: el?.radius || 0
+      };
+    }
+
+    function applySelectedFrameToScope(scope) {
+      const el = getSel();
+      if (!el || el.type !== 'image') return;
+
+      const dim = getKDPDimensions();
+      const srcFrame = getImageFrameValues(el);
+      const targets = [];
+      let skippedProtected = 0;
+
+      const collectFromList = (elements, canvasW, canvasH) => {
+        for (const item of (elements || [])) {
+          if (item.type !== 'image' || item.id === el.id) continue;
+          const isFullBleed = item.w >= canvasW * 0.9 && item.h >= canvasH * 0.9;
+          if (item.locked || (framePropagateSkipFullBleed && isFullBleed)) {
+            skippedProtected++;
+            continue;
+          }
+          targets.push(item);
+        }
+      };
+
+      if (scope === 'page') {
+        collectFromList(getActiveCanvasData()?.elements, dim.activeW, dim.activeH);
+      } else if (scope === 'book') {
+        for (const page of state.pages) {
+          collectFromList(page.elements, dim.intW, dim.intH);
+        }
+        collectFromList(state.cover?.elements, dim.covW, dim.covH);
+      } else {
+        return;
+      }
+
+      if (targets.length === 0) {
+        return showToast(skippedProtected > 0
+          ? 'No hay otras fotos modificables (solo bloqueadas o a sangre completa)'
+          : (scope === 'page'
+            ? (state.mode === 'cover' ? 'No hay otras fotos en la portada' : 'No hay otras fotos en esta página')
+            : 'No hay otras fotos en el libro'));
+      }
+
+      const toUpdate = targets.filter(item => {
+        const cur = getImageFrameValues(item);
+        return cur.frameStyle !== srcFrame.frameStyle
+          || cur.frameWidth !== srcFrame.frameWidth
+          || cur.frameColor !== srcFrame.frameColor
+          || cur.radius !== srcFrame.radius;
+      });
+
+      if (toUpdate.length === 0) {
+        return showToast('Las demás fotos ya tienen exactamente este estilo de marco');
+      }
+
+      pushHistory();
+      lastInspectorHistoryKey = '';
+
+      for (const item of toUpdate) {
+        item.frameStyle = srcFrame.frameStyle;
+        item.frameWidth = srcFrame.frameWidth;
+        item.frameColor = srcFrame.frameColor;
+        item.radius = srcFrame.radius;
+      }
+
+      if (scope === 'book') {
+        refreshAll();
+      } else {
+        renderStage();
+        if (typeof scheduleActiveThumbRefresh === 'function') scheduleActiveThumbRefresh();
+      }
+
+      const scopeLabel = scope === 'book'
+        ? 'todo el libro'
+        : (state.mode === 'cover' ? 'la portada' : 'esta página');
+      const skipNote = skippedProtected > 0
+        ? ` · ${skippedProtected} omitida${skippedProtected === 1 ? '' : 's'}`
+        : '';
+      showToast(`Marco aplicado a ${toUpdate.length} foto${toUpdate.length === 1 ? '' : 's'} de ${scopeLabel}${skipNote}`);
     }
 	
 	function getActiveSafeZoneForElement(el) {
