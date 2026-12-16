@@ -1079,6 +1079,42 @@
             </button>
           </div>
         </div>
+		
+		<!-- Espejo horizontal y pliegos simétricos -->
+        <div class="border-t border-studio-800 pt-3 space-y-2">
+          <div class="flex items-center justify-between gap-1">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Pliego Simétrico (Espejo)</h2>
+            <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-studio-800 text-emerald-300">KDP seguro</span>
+          </div>
+          <p class="text-[10px] text-slate-400 leading-snug">
+            Refleja horizontalmente la composición respecto al área segura KDP respetando el lomo.
+          </p>
+
+          <div class="bg-studio-850 p-2 rounded-lg border border-studio-800 space-y-1.5 text-[11px] text-slate-300">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="mirror-opt-align" type="checkbox" checked class="accent-sky-500 w-3.5 h-3.5" />
+              <span>Invertir alineación de texto (Izq ↔ Der)</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="mirror-opt-rotation" type="checkbox" checked class="accent-sky-500 w-3.5 h-3.5" />
+              <span>Invertir ángulo de rotación (ej. −3° ↔ +3°)</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" onclick="mirrorCurrentPage()"
+              title="Reflejar horizontalmente la composición de la página actual"
+              class="py-1.5 px-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[11px] font-semibold transition">
+              ⇄ Reflejar página
+            </button>
+            <button type="button" onclick="duplicateCurrentPageAsMirror()"
+              title="Duplicar esta página a continuación con su composición en espejo para formar un pliego simétrico"
+              class="py-1.5 px-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[11px] font-semibold transition">
+              ❐ Duplicar espejo
+            </button>
+          </div>
+        </div>
+		
 		<div class="border-t border-studio-800 pt-3 space-y-2.5">
           <div class="flex items-center justify-between gap-1">
             <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Numeración de Páginas</h2>
@@ -1333,6 +1369,11 @@
             <button onclick="navigatePages(-1)" title="Página / pliego anterior" class="px-2 py-0.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-l-md font-bold">‹</button>
             <button onclick="navigatePages(1)" title="Página / pliego siguiente" class="px-2 py-0.5 text-slate-300 hover:text-white hover:bg-studio-700 rounded-r-md border-l border-studio-700 font-bold">›</button>
           </div>
+		  <button id="btn-mirror-page-quick" type="button" onclick="mirrorCurrentPage()"
+            title="Reflejar horizontalmente la composición de esta página respecto al área segura KDP"
+            class="px-2 py-0.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white border border-studio-700 rounded-md text-[10px] font-semibold transition shrink-0">
+            ⇄ Espejo
+          </button>
           <div id="canvas-info-badge" class="text-slate-300 truncate"></div>
         </div>
         <!-- Leyenda de guías KDP -->
@@ -2338,6 +2379,8 @@
       document.getElementById('pages-bar').style.display = mode === 'interior' ? 'flex' : 'none';
       document.getElementById('view-mode-switcher').style.display = mode === 'interior' ? 'flex' : 'none';
       document.getElementById('spread-nav-controls').style.display = mode === 'interior' ? 'flex' : 'none';
+	  const mirrorBtn = document.getElementById('btn-mirror-page-quick');
+      if (mirrorBtn) mirrorBtn.style.display = mode === 'interior' ? 'inline-flex' : 'none';
       refreshAll();
       fitZoom();
     }
@@ -4427,6 +4470,153 @@
       syncIndexWithHeadings();
       refreshAll();
       showToast('Plantilla editorial aplicada');
+    }
+	
+	function getInteriorSafeRect(pageIndex, dim) {
+      const isOdd = (pageIndex + 1) % 2 === 1;
+      const left = isOdd ? dim.gutter : dim.outerMargin;
+      const right = dim.intW - (isOdd ? dim.outerMargin : dim.gutter);
+      return {
+        x: left,
+        y: dim.outerMargin,
+        w: Math.max(0.2, right - left),
+        h: Math.max(0.2, dim.intH - dim.outerMargin * 2)
+      };
+    }
+
+    function mirrorAngleDeg(rot) {
+      const r = Number(rot) || 0;
+      if (Math.abs(r) < 0.001) return 0;
+      const flipped = ((360 - (r % 360)) % 360 + 360) % 360;
+      const rounded = Math.round(flipped * 10) / 10;
+      return rounded === 360 ? 0 : rounded;
+    }
+
+    function getMirrorOptions() {
+      const alignEl = document.getElementById('mirror-opt-align');
+      const rotEl = document.getElementById('mirror-opt-rotation');
+      return {
+        flipTextAlign: alignEl ? alignEl.checked : true,
+        flipRotation: rotEl ? rotEl.checked : true
+      };
+    }
+
+    function mirrorPageElementsBetweenSafeZones(page, srcPageIndex, dstPageIndex, opts = {}) {
+      const dim = getKDPDimensions();
+      const srcSafe = getInteriorSafeRect(srcPageIndex, dim);
+      const dstSafe = getInteriorSafeRect(dstPageIndex, dim);
+      const flipTextAlign = opts.flipTextAlign !== false;
+      const flipRotation = opts.flipRotation !== false;
+      const respectLocked = opts.respectLocked !== false;
+
+      let mirroredCount = 0;
+      let skippedLocked = 0;
+
+      for (const el of (page.elements || [])) {
+        // Numeración y encabezados se recolocan solos con su sincronización automática
+        if (typeof isPageNumberElement === 'function' && isPageNumberElement(el, dim)) continue;
+        if (typeof isRunningHeaderElement === 'function' && isRunningHeaderElement(el)) continue;
+
+        if (respectLocked && el.locked) {
+          skippedLocked++;
+          continue;
+        }
+
+        // Mantener anclados los fondos a sangre completa sin desplazarlos si gutter != outerMargin
+        const isFullBleed = el.w >= dim.intW * 0.95 && el.x <= 0.05;
+        if (isFullBleed) {
+          el.x = dim.intW - el.x - el.w;
+        } else {
+          // Reflejo exacto de la distancia al borde del área segura origen hacia el área segura destino
+          el.x = dstSafe.x + dstSafe.w - (el.x - srcSafe.x) - el.w;
+        }
+
+        if (flipRotation && el.rotation) {
+          el.rotation = mirrorAngleDeg(el.rotation);
+        }
+
+        if (flipTextAlign && el.type === 'text') {
+          if (el.align === 'left') el.align = 'right';
+          else if (el.align === 'right') el.align = 'left';
+        }
+
+        mirroredCount++;
+      }
+
+      return { mirroredCount, skippedLocked };
+    }
+
+    function mirrorCurrentPage() {
+      if (state.mode !== 'interior') {
+        return showToast('El espejo de pliego solo se aplica en páginas del Interior');
+      }
+
+      const idx = state.currentPageIndex;
+      const page = state.pages[idx];
+      if (!page || (page.elements || []).length === 0) {
+        return showToast('No hay elementos que reflejar en esta página');
+      }
+
+      const opts = { ...getMirrorOptions(), respectLocked: true };
+      const dim = getKDPDimensions();
+      const hasMovable = page.elements.some(el =>
+        !el.locked &&
+        !(typeof isPageNumberElement === 'function' && isPageNumberElement(el, dim)) &&
+        !(typeof isRunningHeaderElement === 'function' && isRunningHeaderElement(el))
+      );
+
+      if (!hasMovable) {
+        return showToast('Todos los elementos de esta página están bloqueados o son automáticos');
+      }
+
+      pushHistory();
+      croppingId = null;
+      const { mirroredCount, skippedLocked } = mirrorPageElementsBetweenSafeZones(page, idx, idx, opts);
+
+      syncPageNumberingIfEnabled();
+      syncRunningHeadersIfEnabled();
+      refreshAll();
+
+      const lockNote = skippedLocked > 0 ? ` · ${skippedLocked} bloqueado${skippedLocked === 1 ? '' : 's'} sin mover` : '';
+      showToast(`Página ${idx + 1} reflejada (${mirroredCount} elem.)${lockNote}`);
+    }
+
+    function duplicateCurrentPageAsMirror() {
+      if (state.mode !== 'interior') {
+        return showToast('Cambia a modo Interior para crear un pliego simétrico');
+      }
+
+      const srcIdx = state.currentPageIndex;
+      const srcPage = state.pages[srcIdx];
+      if (!srcPage) return;
+
+      pushHistory();
+      croppingId = null;
+
+      const copy = JSON.parse(JSON.stringify(srcPage));
+      copy.id = uid();
+      (copy.elements || []).forEach(el => {
+        el.id = uid();
+      });
+
+      const dstIdx = srcIdx + 1;
+      state.pages.splice(dstIdx, 0, copy);
+
+      // Refleja la copia adaptando automáticamente el salto de lomo entre página par e impar
+      mirrorPageElementsBetweenSafeZones(copy, srcIdx, dstIdx, {
+        ...getMirrorOptions(),
+        respectLocked: false
+      });
+
+      state.currentPageIndex = dstIdx;
+      clearElementSelection();
+      syncIndexWithHeadings();
+      syncPageNumberingIfEnabled();
+      syncRunningHeadersIfEnabled();
+      refreshAll();
+      scrollActiveThumbIntoView();
+
+      showToast(`Pliego simétrico creado: página ${dstIdx + 1} reflejada desde pág. ${srcIdx + 1}`);
     }
 
     /* =========================================================================
