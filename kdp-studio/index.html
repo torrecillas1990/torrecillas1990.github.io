@@ -924,6 +924,63 @@
             </div>
           </div>
         </div>
+		
+		<!-- Combinaciones Tipográficas (Plantillas + Personalización) -->
+        <div class="border-t border-studio-800 pt-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-1">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Tipografías</h2>
+            <span id="fstyle-active-badge" class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-studio-800 text-slate-300 truncate max-w-[125px]">Editorial Clásico</span>
+          </div>
+
+          <!-- Rejilla de 8 combinaciones tipográficas -->
+          <div id="font-style-presets" class="grid grid-cols-2 gap-1.5"></div>
+
+          <!-- Editor manual por rol tipográfico -->
+          <div class="bg-studio-850 p-2.5 rounded-xl border border-studio-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Personalizar fuentes</span>
+              <button type="button" onclick="extractFontStyleFromCurrentPage()"
+                title="Leer las fuentes actuales de esta página"
+                class="text-[10px] text-sky-400 hover:text-sky-300 font-semibold transition">
+                Copiar de pág.
+              </button>
+            </div>
+
+            <div class="space-y-1.5 text-[11px]">
+              <div class="flex items-center justify-between gap-2">
+                <label for="fstyle-title" class="text-slate-300 shrink-0">Títulos</label>
+                <select id="fstyle-title" onchange="updateFontStyleField('title', this.value)"
+                  class="w-36 bg-studio-800 border border-studio-700 focus:border-sky-500 rounded-md px-1.5 py-1 text-[11px] text-white focus:outline-none"></select>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <label for="fstyle-subtitle" class="text-slate-300 shrink-0">Subtítulos</label>
+                <select id="fstyle-subtitle" onchange="updateFontStyleField('subtitle', this.value)"
+                  class="w-36 bg-studio-800 border border-studio-700 focus:border-sky-500 rounded-md px-1.5 py-1 text-[11px] text-white focus:outline-none"></select>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <label for="fstyle-text" class="text-slate-300 shrink-0">Textos</label>
+                <select id="fstyle-text" onchange="updateFontStyleField('text', this.value)"
+                  class="w-36 bg-studio-800 border border-studio-700 focus:border-sky-500 rounded-md px-1.5 py-1 text-[11px] text-white focus:outline-none"></select>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <label for="fstyle-caption" class="text-slate-300 shrink-0">Pies / EXIF</label>
+                <select id="fstyle-caption" onchange="updateFontStyleField('caption', this.value)"
+                  class="w-36 bg-studio-800 border border-studio-700 focus:border-sky-500 rounded-md px-1.5 py-1 text-[11px] text-white focus:outline-none"></select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 pt-1">
+              <button type="button" onclick="applyFontStyleToScope('page')"
+                class="py-1.5 px-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[11px] font-semibold transition">
+                Aplicar a página
+              </button>
+              <button type="button" onclick="applyFontStyleToScope('book')"
+                class="py-1.5 px-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[11px] font-semibold transition">
+                Todo el libro
+              </button>
+            </div>
+          </div>
+        </div>
 
         <div class="border-t border-studio-800 pt-3">
           <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2">Plantillas Libro de Viajes</h2>
@@ -1681,6 +1738,17 @@
       { id: 'dark_gallery',  name: 'Galería Oscura',  bg: '#18181b', title: '#fafafa', subtitle: '#f59e0b', text: '#d4d4d8', accent: '#f59e0b' },
       { id: 'forest',        name: 'Bosque Profundo', bg: '#1b2a24', title: '#f4f1ea', subtitle: '#a3c4a8', text: '#d6dfd8', accent: '#d4a373' }
     ];
+	
+	const FONT_STYLE_PRESETS = [
+      { id: 'editorial_classic', name: 'Editorial Clásico', title: 'Playfair Display',   subtitle: 'Montserrat',         text: 'Lora',         caption: 'Roboto Mono' },
+      { id: 'kinfolk_fine',      name: 'Kinfolk Fino',      title: 'Cormorant Garamond', subtitle: 'Montserrat',         text: 'Inter',        caption: 'Roboto Mono' },
+      { id: 'modern_magazine',   name: 'Revista Moderna',   title: 'DM Serif Display',   subtitle: 'Inter',              text: 'Lora',         caption: 'Montserrat'  },
+      { id: 'travel_journal',    name: 'Diario de Viaje',   title: 'Caveat',             subtitle: 'Montserrat',         text: 'Lora',         caption: 'Roboto Mono' },
+      { id: 'romantic_album',    name: 'Álbum Romántico',   title: 'Dancing Script',     subtitle: 'Cormorant Garamond', text: 'Lora',         caption: 'Inter'       },
+      { id: 'urban_bold',        name: 'Urbano / Impacto',  title: 'Oswald',             subtitle: 'Montserrat',         text: 'Inter',        caption: 'Roboto Mono' },
+      { id: 'literary_book',     name: 'Libro Literario',   title: 'Merriweather',       subtitle: 'Lora',               text: 'Merriweather', caption: 'Roboto Mono' },
+      { id: 'minimal_swiss',     name: 'Minimalista Suizo', title: 'Montserrat',         subtitle: 'Inter',              text: 'Inter',        caption: 'Roboto Mono' }
+    ];
 
     /* =========================================================================
        2. ESTADO GLOBAL DE LA APLICACIÓN
@@ -1729,6 +1797,13 @@
         text: '#334155',
         accent: '#94a3b8',
         syncAccents: true
+      },
+	  fontStyle: {
+        presetId: 'editorial_classic',
+        title: 'Playfair Display',
+        subtitle: 'Montserrat',
+        text: 'Lora',
+        caption: 'Roboto Mono'
       },
       zoom: 0.8,
       kdp: {
@@ -2016,7 +2091,8 @@
         kdp: state.kdp,
 		pageNumbering: state.pageNumbering,
 		runningHeaders: state.runningHeaders,
-		colorStyle: state.colorStyle
+		colorStyle: state.colorStyle,
+		fontStyle: state.fontStyle
       });
       historyStack.push(snap);
       if (historyStack.length > 35) historyStack.shift();
@@ -2027,13 +2103,14 @@
     function undo() {
       if (historyStack.length === 0) return showToast('No hay más acciones para deshacer');
       const current = JSON.stringify({
-        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp, pageNumbering: state.pageNumbering, runningHeaders: state.runningHeaders, colorStyle: state.colorStyle
+        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp, pageNumbering: state.pageNumbering, runningHeaders: state.runningHeaders, colorStyle: state.colorStyle, fontStyle: state.fontStyle
       });
       redoStack.push(current);
       const prev = JSON.parse(historyStack.pop());
 	  if (prev.pageNumbering) state.pageNumbering = prev.pageNumbering;
 	  if (prev.runningHeaders) state.runningHeaders = prev.runningHeaders;
 	  if (prev.colorStyle) state.colorStyle = prev.colorStyle;
+	  if (prev.fontStyle) state.fontStyle = prev.fontStyle;
       state.pages = prev.pages;
       state.cover = prev.cover;
       state.currentPageIndex = Math.min(prev.currentPageIndex, state.pages.length - 1);
@@ -2048,13 +2125,14 @@
     function redo() {
       if (redoStack.length === 0) return showToast('No hay acciones para rehacer');
       const current = JSON.stringify({
-        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp, pageNumbering: state.pageNumbering, runningHeaders: state.runningHeaders, colorStyle: state.colorStyle
+        pages: state.pages, cover: state.cover, currentPageIndex: state.currentPageIndex, kdp: state.kdp, pageNumbering: state.pageNumbering, runningHeaders: state.runningHeaders, colorStyle: state.colorStyle, fontStyle: state.fontStyle
       });
       historyStack.push(current);
       const next = JSON.parse(redoStack.pop());
 	  if (next.pageNumbering) state.pageNumbering = next.pageNumbering;
 	  if (next.runningHeaders) state.runningHeaders = next.runningHeaders;
 	  if (next.colorStyle) state.colorStyle = next.colorStyle;
+	  if (next.fontStyle) state.fontStyle = next.fontStyle;
       state.pages = next.pages;
       state.cover = next.cover;
       state.currentPageIndex = Math.min(next.currentPageIndex, state.pages.length - 1);
@@ -4095,7 +4173,13 @@
         type: 'text',
         role: roleMap[preset] || null,
         text: customText !== null ? customText : p.text,
-        font: p.font,
+        font: (() => {
+          const fs = getFontStyleConfig();
+          if (preset === 'title') return fs.title;
+          if (preset === 'subtitle') return fs.subtitle;
+          if (preset === 'caption') return fs.caption;
+          return fs.text;
+        })(),
         fontSize: p.size,
         bold: p.bold,
         italic: p.italic,
@@ -5305,6 +5389,162 @@
           : 'text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 truncate max-w-[115px]';
       }
     }
+	
+	/* =========================================================================
+       9F. COMBINACIONES TIPOGRÁFICAS EDITABLES (TÍTULOS, SUBTÍTULOS Y TEXTOS)
+       ========================================================================= */
+    function getFontStyleConfig() {
+      const base = FONT_STYLE_PRESETS[0];
+      state.fontStyle = {
+        presetId: base.id,
+        title: base.title,
+        subtitle: base.subtitle,
+        text: base.text,
+        caption: base.caption,
+        ...(state.fontStyle || {})
+      };
+      return state.fontStyle;
+    }
+
+    function classifyTextRoleForFont(el) {
+      if (!el || el.type !== 'text') return null;
+
+      // Números de página y encabezados se actualizan desde su propia configuración
+      if (el.role === 'page-number' || el.role === 'running-header') return null;
+
+      const titleRoles = ['book-title', 'chapter-title', 'page-title', 'toc-title', 'notes-title'];
+      const subtitleRoles = ['book-subtitle', 'chapter-subtitle', 'page-subtitle', 'section-title', 'section-subtitle', 'chapter-kicker'];
+
+      if (titleRoles.includes(el.role)) return 'title';
+      if (subtitleRoles.includes(el.role)) return 'subtitle';
+      if (el.role === 'toc-list' || el.role === 'notes-body' || el.role === 'cover-chapters') return 'text';
+      if (el.exifPhotoId) return 'caption';
+
+      if (!el.role) {
+        if ((el.fontSize || 0) >= 18) return 'title';
+        if ((el.fontSize || 0) >= 12 || (el.bold && (el.letterSpacing || 0) >= 1.5)) return 'subtitle';
+        if ((el.fontSize || 0) <= 9.5 || el.font === 'Roboto Mono') return 'caption';
+      }
+
+      return 'text';
+    }
+
+    function applyFontStyleToCanvasData(canvasData, style) {
+      if (!canvasData) return;
+      for (const el of (canvasData.elements || [])) {
+        if (el.type !== 'text') continue;
+        const kind = classifyTextRoleForFont(el);
+        if (kind && style[kind]) {
+          el.font = style[kind];
+        }
+      }
+    }
+
+    function selectFontStylePreset(presetId) {
+      const preset = FONT_STYLE_PRESETS.find(p => p.id === presetId);
+      if (!preset) return;
+
+      const cfg = getFontStyleConfig();
+      pushHistory();
+      cfg.presetId = preset.id;
+      cfg.title = preset.title;
+      cfg.subtitle = preset.subtitle;
+      cfg.text = preset.text;
+      cfg.caption = preset.caption;
+
+      applyFontStyleToCanvasData(getActiveCanvasData(), cfg);
+      refreshAll();
+      showToast(`Tipografía "${preset.name}" aplicada · Pulsa "Todo el libro" para extenderla`);
+    }
+
+    function updateFontStyleField(field, fontName) {
+      const cfg = getFontStyleConfig();
+      pushHistory();
+      cfg[field] = fontName;
+      cfg.presetId = 'custom';
+
+      applyFontStyleToCanvasData(getActiveCanvasData(), cfg);
+      refreshAll();
+    }
+
+    function applyFontStyleToScope(scope) {
+      const cfg = getFontStyleConfig();
+      pushHistory();
+
+      if (scope === 'page') {
+        applyFontStyleToCanvasData(getActiveCanvasData(), cfg);
+        refreshAll();
+        showToast(state.mode === 'cover' ? 'Tipografías aplicadas a la portada' : 'Tipografías aplicadas a esta página');
+        return;
+      }
+
+      if (scope === 'book') {
+        state.pages.forEach(p => applyFontStyleToCanvasData(p, cfg));
+        applyFontStyleToCanvasData(state.cover, cfg);
+
+        // Acompañar también la fuente de numeración (pies) y encabezados (subtítulos)
+        if (state.pageNumbering) state.pageNumbering.font = cfg.caption;
+        if (state.runningHeaders) state.runningHeaders.font = cfg.subtitle;
+
+        syncPageNumberingIfEnabled();
+        syncRunningHeadersIfEnabled();
+        refreshAll();
+        showToast(`Tipografías aplicadas a todas las páginas (${state.pages.length}) y portada`);
+      }
+    }
+
+    function extractFontStyleFromCurrentPage() {
+      const data = getActiveCanvasData();
+      const cfg = getFontStyleConfig();
+
+      for (const el of (data.elements || [])) {
+        if (el.type !== 'text' || !el.font) continue;
+        const kind = classifyTextRoleForFont(el);
+        if (kind && EDITORIAL_FONTS.includes(el.font)) {
+          cfg[kind] = el.font;
+        }
+      }
+
+      cfg.presetId = 'custom';
+      syncFontStyleUI();
+      showToast('Fuentes copiadas de la página actual al editor');
+    }
+
+    function syncFontStyleUI() {
+      const cfg = getFontStyleConfig();
+      const grid = document.getElementById('font-style-presets');
+      if (grid) {
+        grid.innerHTML = FONT_STYLE_PRESETS.map(p => {
+          const active = cfg.presetId === p.id;
+          return `
+            <button type="button" onclick="selectFontStylePreset('${p.id}')"
+              class="p-2 rounded-lg border text-left transition ${active ? 'border-sky-500 bg-sky-500/15 ring-1 ring-sky-500/40' : 'border-studio-700 bg-studio-850 hover:border-slate-500'}">
+              <div class="text-sm font-bold text-white leading-tight truncate" style="font-family:'${p.title}',serif;">Aa ${p.name}</div>
+              <div class="text-[9px] text-slate-400 truncate mt-0.5">${p.title.split(' ')[0]} · ${p.text.split(' ')[0]}</div>
+            </button>
+          `;
+        }).join('');
+      }
+
+      const fields = ['title', 'subtitle', 'text', 'caption'];
+      for (const f of fields) {
+        const sel = document.getElementById(`fstyle-${f}`);
+        if (!sel) continue;
+        if (sel.options.length === 0) {
+          sel.innerHTML = EDITORIAL_FONTS.map(font => `<option value="${font}">${font}</option>`).join('');
+        }
+        sel.value = cfg[f];
+      }
+
+      const badge = document.getElementById('fstyle-active-badge');
+      if (badge) {
+        const found = FONT_STYLE_PRESETS.find(p => p.id === cfg.presetId);
+        badge.textContent = found ? found.name : 'Personalizada';
+        badge.className = found
+          ? 'text-[9px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 truncate max-w-[125px]'
+          : 'text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 truncate max-w-[125px]';
+      }
+    }
 
     /* =========================================================================
 10. RENDERIZADO DEL LIENZO INTERACTIVO Y CAPA DE MÁRGENES KDP
@@ -5374,6 +5614,7 @@
 	  syncPageNumberingUI();
 	  syncRunningHeadersUI();
 	  syncColorStyleUI();
+	  syncFontStyleUI();
     }
 
     function renderStage() {
