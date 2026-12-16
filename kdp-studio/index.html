@@ -87,6 +87,15 @@
       outline: 2px dashed #38bdf8;
       outline-offset: 1px;
     }
+	/* Marco de selección por arrastre (Marquee) */
+    .marquee-box {
+      position: absolute;
+      border: 1.5px dashed #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+      border-radius: 2px;
+      pointer-events: none;
+      z-index: 47;
+    }
     .canvas-element.editing-text {
       cursor: text;
       outline: 2px solid #818cf8;
@@ -5690,17 +5699,10 @@
       stage.style.backgroundColor = pageData.bg;
       if (pageIndex !== null) stage.dataset.pageIndex = pageIndex;
 
-      // Al hacer clic en una página inactiva del pliego, activarla
+      // Clic o arrastre sobre el fondo vacío de la página: activar página / marco de selección
       stage.onmousedown = (e) => {
-        if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
-          state.currentPageIndex = pageIndex;
-          clearElementSelection();
-          refreshAll();
-        } else if (e.target === stage || e.target.classList.contains('elements-layer')) {
-          clearElementSelection();
-          isEditingText = false;
-          renderStage();
-          renderInspector();
+        if (e.target === stage || e.target.classList.contains('elements-layer')) {
+          startMarqueeSelection(e, stage, pageIndex);
         }
       };
 
@@ -6036,6 +6038,128 @@
         renderStage();
         renderInspector();
       }
+    }
+	
+	function startMarqueeSelection(e, stageEl, pageIndex) {
+      if (e.button !== 0 || isPanMode || isSpacePressed) return;
+
+      if (isEditingText) {
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+        isEditingText = false;
+      }
+
+      const additive = e.shiftKey;
+      let targetStage = stageEl;
+
+      // Si se inicia sobre la página inactiva de un pliego, activarla antes de trazar el marco
+      if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
+        state.currentPageIndex = pageIndex;
+        clearElementSelection();
+        refreshAll();
+        targetStage = document.querySelector(`.stage-page[data-page-index="${pageIndex}"]`);
+        if (!targetStage) return;
+      }
+
+      e.preventDefault();
+
+      const rect = targetStage.getBoundingClientRect();
+      const pxPerIn = PX_PER_INCH * state.zoom;
+      const pageData = state.mode === 'interior'
+        ? state.pages[pageIndex !== null ? pageIndex : state.currentPageIndex]
+        : state.cover;
+      if (!pageData) return;
+
+      const baseIds = additive ? new Set(selectedElementIds) : new Set();
+      const startX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+      const startY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+
+      let marqueeDiv = null;
+      let dragging = false;
+      let currentHitIds = [];
+
+      const updatePreviewHighlight = (hitSet) => {
+        targetStage.querySelectorAll('.canvas-element').forEach(dom => {
+          const id = dom.dataset.id;
+          const isHit = hitSet.has(id) || baseIds.has(id);
+          dom.classList.toggle('multi-selected', isHit);
+          if (!isHit) dom.classList.remove('selected');
+        });
+      };
+
+      const onMove = (ev) => {
+        const curX = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
+        const curY = Math.max(0, Math.min(rect.height, ev.clientY - rect.top));
+
+        if (!dragging && Math.hypot(curX - startX, curY - startY) < 4) return;
+
+        if (!dragging) {
+          dragging = true;
+          croppingId = null;
+          state.inspectedPhotoId = null;
+          marqueeDiv = document.createElement('div');
+          marqueeDiv.className = 'marquee-box';
+          targetStage.appendChild(marqueeDiv);
+        }
+
+        const left = Math.min(startX, curX);
+        const top = Math.min(startY, curY);
+        const width = Math.abs(curX - startX);
+        const height = Math.abs(curY - startY);
+
+        marqueeDiv.style.left = left + 'px';
+        marqueeDiv.style.top = top + 'px';
+        marqueeDiv.style.width = width + 'px';
+        marqueeDiv.style.height = height + 'px';
+
+        const boxIn = {
+          minX: left / pxPerIn,
+          minY: top / pxPerIn,
+          maxX: (left + width) / pxPerIn,
+          maxY: (top + height) / pxPerIn
+        };
+
+        currentHitIds = [];
+        for (const item of (pageData.elements || [])) {
+          const b = getElementBoundsIn(item);
+          if (rectsOverlap(b, boxIn)) {
+            currentHitIds.push(item.id);
+          }
+        }
+
+        updatePreviewHighlight(new Set(currentHitIds));
+      };
+
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        if (marqueeDiv) marqueeDiv.remove();
+
+        if (!dragging) {
+          if (!additive) {
+            clearElementSelection();
+            renderStage();
+            renderInspector();
+          }
+          return;
+        }
+
+        const finalSet = new Set(baseIds);
+        for (const id of currentHitIds) finalSet.add(id);
+
+        selectedElementIds = finalSet;
+        const arr = Array.from(finalSet);
+        state.selectedId = arr.length > 0 ? arr[arr.length - 1] : null;
+        croppingId = null;
+        state.inspectedPhotoId = null;
+
+        renderStage();
+        renderInspector();
+      };
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
     }
 
     function getClientXY(e) {
@@ -7795,6 +7919,7 @@
             <div>• Flechas: mover píxel a píxel</div>
             <div>• Supr / Backspace: eliminar</div>
             <div>• Ctrl+Z / Ctrl+Y: deshacer / rehacer</div>
+			<div>• Arrastrar en fondo vacío: marco de selección</div>
           </div>
         `;
         return;
