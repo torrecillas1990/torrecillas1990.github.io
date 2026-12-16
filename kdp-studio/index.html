@@ -1101,16 +1101,23 @@
             </label>
           </div>
 
-          <div class="grid grid-cols-2 gap-1.5">
-            <button type="button" onclick="mirrorCurrentPage()"
-              title="Reflejar horizontalmente la composición de la página actual"
-              class="py-1.5 px-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[11px] font-semibold transition">
-              ⇄ Reflejar página
-            </button>
+          <div class="space-y-1.5">
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" onclick="mirrorCurrentPage()"
+                title="Reflejar horizontalmente la composición (izquierda ↔ derecha)"
+                class="py-1.5 px-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[11px] font-semibold transition">
+                ⇄ Horizontal
+              </button>
+              <button type="button" onclick="mirrorCurrentPageVertical()"
+                title="Reflejar verticalmente la composición respecto al área segura KDP (arriba ↔ abajo)"
+                class="py-1.5 px-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-[11px] font-semibold transition">
+                ⇅ Vertical
+              </button>
+            </div>
             <button type="button" onclick="duplicateCurrentPageAsMirror()"
-              title="Duplicar esta página a continuación con su composición en espejo para formar un pliego simétrico"
-              class="py-1.5 px-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[11px] font-semibold transition">
-              ❐ Duplicar espejo
+              title="Duplicar esta página a continuación con su composición en espejo horizontal para formar un pliego simétrico"
+              class="w-full py-1.5 px-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[11px] font-semibold transition">
+              ❐ Duplicar como pliego simétrico
             </button>
           </div>
         </div>
@@ -1372,7 +1379,12 @@
 		  <button id="btn-mirror-page-quick" type="button" onclick="mirrorCurrentPage()"
             title="Reflejar horizontalmente la composición de esta página respecto al área segura KDP"
             class="px-2 py-0.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white border border-studio-700 rounded-md text-[10px] font-semibold transition shrink-0">
-            ⇄ Espejo
+            ⇄ Espejo H
+          </button>
+		  <button id="btn-mirror-v-quick" type="button" onclick="mirrorCurrentPageVertical()"
+            title="Reflejar verticalmente la composición de esta página respecto al área segura KDP"
+            class="px-2 py-0.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white border border-studio-700 rounded-md text-[10px] font-semibold transition shrink-0">
+            ⇅ Espejo V
           </button>
           <div id="canvas-info-badge" class="text-slate-300 truncate"></div>
         </div>
@@ -2381,6 +2393,8 @@
       document.getElementById('spread-nav-controls').style.display = mode === 'interior' ? 'flex' : 'none';
 	  const mirrorBtn = document.getElementById('btn-mirror-page-quick');
       if (mirrorBtn) mirrorBtn.style.display = mode === 'interior' ? 'inline-flex' : 'none';
+	  const mirrorVBtn = document.getElementById('btn-mirror-v-quick');
+      if (mirrorVBtn) mirrorVBtn.style.display = mode === 'interior' ? 'inline-flex' : 'none';
       refreshAll();
       fitZoom();
     }
@@ -4617,6 +4631,79 @@
       scrollActiveThumbIntoView();
 
       showToast(`Pliego simétrico creado: página ${dstIdx + 1} reflejada desde pág. ${srcIdx + 1}`);
+    }
+	
+	function mirrorPageElementsVertically(page, pageIndex, opts = {}) {
+      const dim = getKDPDimensions();
+      const safe = getInteriorSafeRect(pageIndex, dim);
+      const flipRotation = opts.flipRotation !== false;
+      const respectLocked = opts.respectLocked !== false;
+
+      let mirroredCount = 0;
+      let skippedLocked = 0;
+
+      for (const el of (page.elements || [])) {
+        // Numeración y encabezados se mantienen en sus bandas KDP superior/inferior
+        if (typeof isPageNumberElement === 'function' && isPageNumberElement(el, dim)) continue;
+        if (typeof isRunningHeaderElement === 'function' && isRunningHeaderElement(el)) continue;
+
+        if (respectLocked && el.locked) {
+          skippedLocked++;
+          continue;
+        }
+
+        // Respetar fotos o fondos a sangre completa vertical
+        const isFullBleedV = el.h >= dim.intH * 0.95 && el.y <= 0.05;
+        if (isFullBleedV) {
+          el.y = dim.intH - el.y - el.h;
+        } else {
+          // Reflejo exacto entre el margen superior seguro y el margen inferior seguro
+          el.y = safe.y + safe.h - (el.y - safe.y) - el.h;
+        }
+
+        if (flipRotation && el.rotation) {
+          el.rotation = mirrorAngleDeg(el.rotation);
+        }
+
+        mirroredCount++;
+      }
+
+      return { mirroredCount, skippedLocked };
+    }
+
+    function mirrorCurrentPageVertical() {
+      if (state.mode !== 'interior') {
+        return showToast('El reflejo vertical solo se aplica en páginas del Interior');
+      }
+
+      const idx = state.currentPageIndex;
+      const page = state.pages[idx];
+      if (!page || (page.elements || []).length === 0) {
+        return showToast('No hay elementos que reflejar en esta página');
+      }
+
+      const dim = getKDPDimensions();
+      const hasMovable = page.elements.some(el =>
+        !el.locked &&
+        !(typeof isPageNumberElement === 'function' && isPageNumberElement(el, dim)) &&
+        !(typeof isRunningHeaderElement === 'function' && isRunningHeaderElement(el))
+      );
+
+      if (!hasMovable) {
+        return showToast('Todos los elementos de esta página están bloqueados o son automáticos');
+      }
+
+      pushHistory();
+      croppingId = null;
+      const opts = { ...getMirrorOptions(), respectLocked: true };
+      const { mirroredCount, skippedLocked } = mirrorPageElementsVertically(page, idx, opts);
+
+      syncPageNumberingIfEnabled();
+      syncRunningHeadersIfEnabled();
+      refreshAll();
+
+      const lockNote = skippedLocked > 0 ? ` · ${skippedLocked} bloqueado${skippedLocked === 1 ? '' : 's'} sin mover` : '';
+      showToast(`Página ${idx + 1} reflejada verticalmente (${mirroredCount} elem.)${lockNote}`);
     }
 
     /* =========================================================================
