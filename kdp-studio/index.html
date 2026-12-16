@@ -87,6 +87,33 @@
       outline: 2px dashed #38bdf8;
       outline-offset: 1px;
     }
+	/* Elementos bloqueados */
+    .canvas-element.locked {
+      cursor: default;
+    }
+    .canvas-element.locked.selected {
+      outline: 2px dashed #f59e0b;
+      outline-offset: 1px;
+    }
+    .lock-badge {
+      position: absolute;
+      top: -30px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid #f59e0b;
+      color: #fde68a;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 48;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    }
 	/* Marco de selección por arrastre (Marquee) */
     .marquee-box {
       position: absolute;
@@ -1895,8 +1922,10 @@
     }
 
     function selectAllElementsOnCurrentPage() {
-      const elements = getActiveCanvasData()?.elements || [];
-      if (elements.length === 0) return;
+      const elements = (getActiveCanvasData()?.elements || []).filter(e => !e.locked);
+      if (elements.length === 0) {
+        return showToast('No hay elementos desbloqueados en esta página');
+      }
       croppingId = null;
       state.inspectedPhotoId = null;
       selectedElementIds = new Set(elements.map(e => e.id));
@@ -5716,8 +5745,9 @@
         const isCropping = isSingleSel && el.type === 'image' && el.id === croppingId;
         const div = document.createElement('div');
         div.className = 'canvas-element'
+          + (el.locked ? ' locked' : '')
           + (isCropping ? ' cropping-image' : (isPrimarySel ? ' selected' : (isGroupSel ? ' multi-selected' : '')));
-        div.dataset.id = el.id;
+		div.dataset.id = el.id;
         div.style.left = (el.x * pxPerIn) + 'px';
         div.style.top = (el.y * pxPerIn) + 'px';
         div.style.width = (el.w * pxPerIn) + 'px';
@@ -5728,6 +5758,7 @@
         if (el.type === 'image') {
           div.appendChild(buildImageDOM(el, pxPerIn));
           div.ondblclick = (e) => {
+            if (el.locked) return showToast('Foto bloqueada · Desbloquéala para encuadrar');
             e.stopPropagation();
             if (isCropping) exitCropMode();
             else enterCropMode(el, pageIndex);
@@ -5738,6 +5769,7 @@
         } else if (el.type === 'text') {
           div.appendChild(buildTextDOM(el, pxPerIn));
           div.ondblclick = (e) => {
+            if (el.locked) return showToast('Texto bloqueado · Desbloquéalo para editar');
             e.stopPropagation();
             if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
               state.currentPageIndex = pageIndex;
@@ -5764,6 +5796,18 @@
           doneBtn.onclick = (e) => { e.stopPropagation(); exitCropMode(); };
           bar.appendChild(doneBtn);
           div.appendChild(bar);
+        } else if (isSingleSel && el.locked) {
+          const badge = document.createElement('div');
+          badge.className = 'lock-badge';
+          badge.innerHTML = '<span>🔒 Bloqueado</span>';
+          const unlockBtn = document.createElement('button');
+          unlockBtn.type = 'button';
+          unlockBtn.textContent = 'Desbloquear';
+          unlockBtn.className = 'bg-amber-500 hover:bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded font-bold cursor-pointer';
+          unlockBtn.onmousedown = (ev) => ev.stopPropagation();
+          unlockBtn.onclick = (ev) => { ev.stopPropagation(); unlockElementById(el.id); };
+          badge.appendChild(unlockBtn);
+          div.appendChild(badge);
         } else if (isSingleSel) {
           ['nw','n','ne','e','se','s','sw','w'].forEach(dir => {
             const h = document.createElement('div');
@@ -6040,7 +6084,7 @@
       }
     }
 	
-	function startMarqueeSelection(e, stageEl, pageIndex) {
+	function startMarqueeSelection(e, stageEl, pageIndex, clickedLockedEl = null) {
       if (e.button !== 0 || isPanMode || isSpacePressed) return;
 
       if (isEditingText) {
@@ -6122,6 +6166,7 @@
 
         currentHitIds = [];
         for (const item of (pageData.elements || [])) {
+          if (item.locked) continue;
           const b = getElementBoundsIn(item);
           if (rectsOverlap(b, boxIn)) {
             currentHitIds.push(item.id);
@@ -6137,7 +6182,12 @@
         if (marqueeDiv) marqueeDiv.remove();
 
         if (!dragging) {
-          if (!additive) {
+          if (clickedLockedEl && !additive) {
+            setSingleSelection(clickedLockedEl.id);
+            state.inspectedPhotoId = null;
+            renderStage();
+            renderInspector();
+          } else if (!additive) {
             clearElementSelection();
             renderStage();
             renderInspector();
@@ -6318,6 +6368,21 @@
       if (isEditingText) return;
       if (e.target.classList.contains('resize-handle') || e.target.classList.contains('rotate-handle')) return;
       e.stopPropagation();
+	  if (el.locked) {
+        const dom = e.currentTarget;
+        const parentStage = dom ? dom.closest('.stage-page') : null;
+        if (parentStage && !e.touches) {
+          startMarqueeSelection(e, parentStage, pageIndex, el);
+        } else {
+          if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
+            state.currentPageIndex = pageIndex;
+          }
+          setSingleSelection(el.id);
+          state.inspectedPhotoId = null;
+          refreshAll();
+        }
+        return;
+      }
 
       // Si pertenece a la otra página del pliego, activar esa página y seleccionar solo este elemento
       if (pageIndex !== null && state.currentPageIndex !== pageIndex) {
@@ -6417,6 +6482,7 @@
     }
 
     function startResize(e, el, dir) {
+      if (el.locked) return;
       e.stopPropagation();
       e.preventDefault();
       const start = getClientXY(e);
@@ -6530,6 +6596,7 @@
     }
 
     function startRotate(e, el) {
+      if (el.locked) return;
       e.stopPropagation();
       e.preventDefault();
       const dom = document.querySelector(`.canvas-element[data-id="${el.id}"]`);
@@ -7931,6 +7998,7 @@
           <div class="flex items-center justify-between">
             <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Grupo (${groupEls.length} elem.)</h3>
             <div class="flex gap-1">
+              <button type="button" onclick="toggleLockSelected()" class="p-1 bg-studio-800 hover:bg-amber-500 text-slate-300 hover:text-slate-950 rounded text-xs transition" title="Bloquear grupo (Ctrl+L)">🔒</button>
               <button type="button" onclick="copySelectedElement()" class="p-1 bg-studio-800 hover:bg-studio-700 rounded text-xs text-slate-300" title="Copiar grupo (Ctrl+C)">📋</button>
               <button type="button" onclick="duplicateSelected()" class="p-1 bg-studio-800 hover:bg-studio-700 rounded text-xs text-slate-300" title="Duplicar grupo (Ctrl+D)">❐</button>
               <button type="button" onclick="deleteSelected()" class="p-1 bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white rounded text-xs" title="Eliminar grupo (Supr)">🗑</button>
@@ -8017,6 +8085,14 @@
             <span>Pegar ${pasteLabel} aquí (Ctrl+V)</span>
           </button>
         ` : '';
+		
+		const lockedCount = (data.elements || []).filter(item => item.locked).length;
+        const unlockAllBtnHTML = lockedCount > 0 ? `
+          <button type="button" onclick="unlockAllOnCurrentPage()"
+            class="w-full py-1.5 px-3 bg-amber-500/15 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 rounded-lg text-[11px] font-semibold transition">
+            🔓 Desbloquear todos en esta página (${lockedCount})
+          </button>
+        ` : '';
 
         box.innerHTML = `
           <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Propiedades</h3>
@@ -8024,6 +8100,7 @@
             Selecciona cualquier foto, texto o forma en el lienzo para editar sus propiedades, marco, colores o capas.
           </div>
           ${pasteBtnHTML}
+		  ${unlockAllBtnHTML}
           <div class="text-[11px] text-slate-400 space-y-1 pt-2 border-t border-studio-800">
             <div class="font-semibold text-slate-300">Atajos útiles:</div>
             <div>• Ctrl + Rueda: hacer zoom</div>
@@ -8036,6 +8113,7 @@
             <div>• Supr / Backspace: eliminar</div>
             <div>• Ctrl+Z / Ctrl+Y: deshacer / rehacer</div>
 			<div>• Arrastrar en fondo vacío: marco de selección</div>
+			<div>• Ctrl+L: bloquear / desbloquear elemento</div>
           </div>
         `;
         return;
@@ -8290,79 +8368,100 @@
       }
 	  
 	  const alignZoneLabel = getActiveSafeZoneForElement(el).label;
-
+	  
+	  const lockedBannerHTML = el.locked ? `
+        <div class="bg-amber-500/15 border border-amber-500/40 rounded-lg p-2.5 space-y-2">
+          <div class="text-[11px] font-semibold text-amber-300 flex items-center gap-1.5">
+            <span>🔒</span>
+            <span>Elemento bloqueado</span>
+          </div>
+          <p class="text-[10px] text-amber-200/80 leading-snug">
+            Fijado contra movimientos, borrado y marco de selección.
+          </p>
+          <button type="button" onclick="toggleLockSelected()"
+            class="w-full py-1.5 px-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-md text-[11px] font-bold transition">
+            🔓 Desbloquear (Ctrl+L)
+          </button>
+        </div>
+      ` : '';
+	  
       box.innerHTML = `
         <div class="flex items-center justify-between">
           <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">${el.type === 'image' ? 'Imagen' : el.type === 'text' ? 'Texto' : 'Forma'}</h3>
           <div class="flex gap-1">
+            <button type="button" onclick="toggleLockSelected()" class="p-1 rounded text-xs transition ${el.locked ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-studio-800 hover:bg-studio-700 text-slate-300'}" title="${el.locked ? 'Desbloquear (Ctrl+L)' : 'Bloquear elemento (Ctrl+L)'}">${el.locked ? '🔒' : '🔓'}</button>
             <button type="button" onclick="copySelectedElement()" class="p-1 bg-studio-800 hover:bg-studio-700 rounded text-xs text-slate-300" title="Copiar (Ctrl+C)">📋</button>
             <button type="button" onclick="duplicateSelected()" class="p-1 bg-studio-800 hover:bg-studio-700 rounded text-xs text-slate-300" title="Duplicar (Ctrl+D)">❐</button>
             <button type="button" onclick="deleteSelected()" class="p-1 bg-rose-600/20 hover:bg-rose-600 text-rose-400 hover:text-white rounded text-xs" title="Eliminar">🗑</button>
           </div>
         </div>
+		${lockedBannerHTML}
+		
+		<div class="${el.locked ? 'opacity-45 pointer-events-none select-none space-y-4' : 'space-y-4'}">
         ${specificHTML}
-        <!-- Transformación común -->
-        <div class="space-y-2.5">
-		<!-- Alineación rápida respecto al área segura KDP -->
-          <div class="space-y-1.5 border-b border-studio-800 pb-3">
-            <div class="flex items-center justify-between text-[11px] text-slate-400">
-              <span>Alinear</span>
-              <span class="text-[10px] font-semibold text-emerald-400">${alignZoneLabel}</span>
+          <!-- Transformación común -->
+          <div class="space-y-2.5">
+    	  	<!-- Alineación rápida respecto al área segura KDP -->
+            <div class="space-y-1.5 border-b border-studio-800 pb-3">
+              <div class="flex items-center justify-between text-[11px] text-slate-400">
+                <span>Alinear</span>
+                <span class="text-[10px] font-semibold text-emerald-400">${alignZoneLabel}</span>
+              </div>
+              <div class="grid grid-cols-6 gap-1">
+                <button type="button" onclick="alignSelected('left')" title="Alinear al borde izquierdo seguro"
+                  class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="2" width="1.5" height="12"/><rect x="4.5" y="4" width="9" height="3" rx="0.5"/><rect x="4.5" y="9" width="6" height="3" rx="0.5"/></svg>
+                </button>
+                <button type="button" onclick="alignSelected('centerH')" title="Centrar horizontalmente"
+                  class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="7.25" y="1.5" width="1.5" height="13"/><rect x="3" y="4" width="10" height="3" rx="0.5"/><rect x="4.5" y="9" width="7" height="3" rx="0.5"/></svg>
+                </button>
+                <button type="button" onclick="alignSelected('right')" title="Alinear al borde derecho seguro"
+                  class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="13" y="2" width="1.5" height="12"/><rect x="2.5" y="4" width="9" height="3" rx="0.5"/><rect x="5.5" y="9" width="6" height="3" rx="0.5"/></svg>
+                </button>
+                <button type="button" onclick="alignSelected('top')" title="Alinear al margen superior seguro"
+                  class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="1.5" width="12" height="1.5"/><rect x="4" y="4.5" width="3" height="9" rx="0.5"/><rect x="9" y="4.5" width="3" height="6" rx="0.5"/></svg>
+                </button>
+                <button type="button" onclick="alignSelected('centerV')" title="Centrar verticalmente"
+                  class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="7.25" width="13" height="1.5"/><rect x="4" y="3" width="3" height="10" rx="0.5"/><rect x="9" y="4.5" width="3" height="7" rx="0.5"/></svg>
+                </button>
+                <button type="button" onclick="alignSelected('bottom')" title="Alinear al margen inferior seguro"
+                  class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="13" width="12" height="1.5"/><rect x="4" y="2.5" width="3" height="9" rx="0.5"/><rect x="9" y="5.5" width="3" height="6" rx="0.5"/></svg>
+                </button>
+              </div>
+              <div class="grid grid-cols-2 gap-1 text-[10px]">
+                <button type="button" onclick="alignSelected('fitSafe')"
+                  title="Ajustar elemento dentro del área segura KDP"
+                  class="py-1.5 px-1.5 bg-studio-800 hover:bg-emerald-600 text-emerald-300 hover:text-white rounded border border-studio-700 font-semibold transition">
+                  Ajustar a zona segura
+                </button>
+                <button type="button" onclick="alignSelected('fitBleed')"
+                  title="Expandir a página/portada completa incluyendo sangrado"
+                  class="py-1.5 px-1.5 bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white rounded border border-studio-700 font-semibold transition">
+                  A sangre completa
+                </button>
+              </div>
             </div>
-            <div class="grid grid-cols-6 gap-1">
-              <button type="button" onclick="alignSelected('left')" title="Alinear al borde izquierdo seguro"
-                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="2" width="1.5" height="12"/><rect x="4.5" y="4" width="9" height="3" rx="0.5"/><rect x="4.5" y="9" width="6" height="3" rx="0.5"/></svg>
-              </button>
-              <button type="button" onclick="alignSelected('centerH')" title="Centrar horizontalmente"
-                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="7.25" y="1.5" width="1.5" height="13"/><rect x="3" y="4" width="10" height="3" rx="0.5"/><rect x="4.5" y="9" width="7" height="3" rx="0.5"/></svg>
-              </button>
-              <button type="button" onclick="alignSelected('right')" title="Alinear al borde derecho seguro"
-                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="13" y="2" width="1.5" height="12"/><rect x="2.5" y="4" width="9" height="3" rx="0.5"/><rect x="5.5" y="9" width="6" height="3" rx="0.5"/></svg>
-              </button>
-              <button type="button" onclick="alignSelected('top')" title="Alinear al margen superior seguro"
-                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="1.5" width="12" height="1.5"/><rect x="4" y="4.5" width="3" height="9" rx="0.5"/><rect x="9" y="4.5" width="3" height="6" rx="0.5"/></svg>
-              </button>
-              <button type="button" onclick="alignSelected('centerV')" title="Centrar verticalmente"
-                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="7.25" width="13" height="1.5"/><rect x="4" y="3" width="3" height="10" rx="0.5"/><rect x="9" y="4.5" width="3" height="7" rx="0.5"/></svg>
-              </button>
-              <button type="button" onclick="alignSelected('bottom')" title="Alinear al margen inferior seguro"
-                class="py-1.5 bg-studio-800 hover:bg-sky-600 text-slate-300 hover:text-white rounded border border-studio-700 flex items-center justify-center transition">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="13" width="12" height="1.5"/><rect x="4" y="2.5" width="3" height="9" rx="0.5"/><rect x="9" y="5.5" width="3" height="6" rx="0.5"/></svg>
-              </button>
+            <div>
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Rotación</span><span>${el.rotation || 0}°</span></div>
+              <input type="range" min="0" max="360" value="${el.rotation || 0}" oninput="updateEl('rotation', +this.value)" class="w-full accent-sky-500" />
             </div>
-            <div class="grid grid-cols-2 gap-1 text-[10px]">
-              <button type="button" onclick="alignSelected('fitSafe')"
-                title="Ajustar elemento dentro del área segura KDP"
-                class="py-1.5 px-1.5 bg-studio-800 hover:bg-emerald-600 text-emerald-300 hover:text-white rounded border border-studio-700 font-semibold transition">
-                Ajustar a zona segura
-              </button>
-              <button type="button" onclick="alignSelected('fitBleed')"
-                title="Expandir a página/portada completa incluyendo sangrado"
-                class="py-1.5 px-1.5 bg-studio-800 hover:bg-sky-600 text-sky-300 hover:text-white rounded border border-studio-700 font-semibold transition">
-                A sangre completa
-              </button>
+            <div>
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Opacidad</span><span>${Math.round((el.opacity ?? 1)*100)}%</span></div>
+              <input type="range" min="0.1" max="1" step="0.05" value="${el.opacity ?? 1}" oninput="updateEl('opacity', +this.value)" class="w-full accent-sky-500" />
             </div>
-          </div>
-          <div>
-            <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Rotación</span><span>${el.rotation || 0}°</span></div>
-            <input type="range" min="0" max="360" value="${el.rotation || 0}" oninput="updateEl('rotation', +this.value)" class="w-full accent-sky-500" />
-          </div>
-          <div>
-            <div class="flex justify-between text-[11px] text-slate-400 mb-1"><span>Opacidad</span><span>${Math.round((el.opacity ?? 1)*100)}%</span></div>
-            <input type="range" min="0.1" max="1" step="0.05" value="${el.opacity ?? 1}" oninput="updateEl('opacity', +this.value)" class="w-full accent-sky-500" />
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-400 mb-1">Orden de capas</label>
-            <div class="grid grid-cols-4 gap-1 text-[10px]">
-              <button onclick="reorderLayer('top')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Frente</button>
-              <button onclick="reorderLayer('up')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Subir</button>
-              <button onclick="reorderLayer('down')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Bajar</button>
-              <button onclick="reorderLayer('bottom')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Fondo</button>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Orden de capas</label>
+              <div class="grid grid-cols-4 gap-1 text-[10px]">
+                <button onclick="reorderLayer('top')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Frente</button>
+                <button onclick="reorderLayer('up')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Subir</button>
+                <button onclick="reorderLayer('down')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Bajar</button>
+                <button onclick="reorderLayer('bottom')" class="py-1 bg-studio-800 hover:bg-studio-700 rounded border border-studio-700">Fondo</button>
+              </div>
             </div>
           </div>
         </div>
@@ -8634,6 +8733,7 @@
     function updateEl(prop, val) {
       const el = getSel();
       if (!el || el[prop] === val) return;
+	  if (el.locked) return showToast('Elemento bloqueado · Desbloquéalo para editarlo');
 
       const now = Date.now();
       const continuousProps = ['text', 'frameWidth', 'radius', 'letterSpacing', 'rotation', 'opacity', 'cropX', 'cropY', 'cropZoom', 'brightness', 'contrast', 'saturation', 'grayscale'];
@@ -8731,8 +8831,11 @@
     }
 
     function cutSelectedElement() {
-      const groupEls = getSelectedElements();
-      if (groupEls.length === 0) return false;
+      const groupEls = getSelectedElements().filter(e => !e.locked);
+      if (groupEls.length === 0) {
+        if (getSelectedElements().length > 0) showToast('Elemento bloqueado · Desbloquéalo para cortarlo');
+        return false;
+      }
       if (!copySelectedElement(true)) return false;
 
       elementClipboard.lastPasteKey = null;
@@ -8779,6 +8882,7 @@
       copies.forEach(c => {
         c.x += offset;
         c.y += offset;
+		c.locked = false;
       });
 
       // Mantener el conjunto dentro del área visible del lienzo
@@ -8816,6 +8920,7 @@
         c.id = uid();
         c.x += 0.25;
         c.y += 0.25;
+		c.locked = false;
       });
 
       getActiveCanvasData().elements.push(...copies);
@@ -8825,10 +8930,62 @@
       syncIndexWithHeadings();
       refreshAll();
     }
-
-    function deleteSelected() {
+	
+	function toggleLockSelected() {
       const groupEls = getSelectedElements();
       if (groupEls.length === 0) return;
+
+      const shouldLock = groupEls.some(e => !e.locked);
+      pushHistory();
+      croppingId = null;
+
+      for (const item of groupEls) {
+        item.locked = shouldLock;
+      }
+
+      // Al bloquear varios elementos en grupo, limpiar la selección para trabajar libremente encima
+      if (shouldLock && groupEls.length > 1) {
+        clearElementSelection();
+      }
+
+      renderStage();
+      renderInspector();
+      showToast(shouldLock
+        ? (groupEls.length > 1 ? `${groupEls.length} elementos bloqueados` : 'Elemento bloqueado')
+        : (groupEls.length > 1 ? `${groupEls.length} elementos desbloqueados` : 'Elemento desbloqueado'));
+    }
+
+    function unlockElementById(elId) {
+      const elements = getActiveCanvasData()?.elements || [];
+      const target = elements.find(e => e.id === elId);
+      if (!target || !target.locked) return;
+
+      pushHistory();
+      target.locked = false;
+      setSingleSelection(target.id);
+      renderStage();
+      renderInspector();
+      showToast('Elemento desbloqueado');
+    }
+
+    function unlockAllOnCurrentPage() {
+      const elements = getActiveCanvasData()?.elements || [];
+      const lockedEls = elements.filter(e => e.locked);
+      if (lockedEls.length === 0) return;
+
+      pushHistory();
+      lockedEls.forEach(e => { e.locked = false; });
+      renderStage();
+      renderInspector();
+      showToast(`${lockedEls.length} elemento${lockedEls.length === 1 ? '' : 's'} desbloqueado${lockedEls.length === 1 ? '' : 's'}`);
+    }
+
+    function deleteSelected() {
+      const groupEls = getSelectedElements().filter(e => !e.locked);
+      if (groupEls.length === 0) {
+        if (getSelectedElements().length > 0) showToast('Elemento bloqueado · Desbloquéalo para eliminarlo');
+        return;
+      }
 
       const data = getActiveCanvasData();
       const delSet = new Set(groupEls.map(e => e.id));
@@ -8842,6 +8999,9 @@
     function reorderLayer(action) {
       const arr = getActiveCanvasData().elements;
       const groupEls = getSelectedElements();
+	  if (groupEls.some(e => e.locked)) {
+        return showToast('Elemento bloqueado · Desbloquéalo para moverlo');
+      }
       if (groupEls.length === 0) return;
 
       const selSet = new Set(groupEls.map(e => e.id));
@@ -8875,6 +9035,9 @@
 
     function alignSelected(action) {
       const groupEls = getSelectedElements();
+	  if (groupEls.some(e => e.locked)) {
+        return showToast('Elemento bloqueado · Desbloquéalo para moverlo');
+      }
       if (groupEls.length === 0) return;
 
       // Si hay varios elementos seleccionados, alinear el bloque conjunto respecto al área segura KDP
@@ -9400,6 +9563,7 @@
         if (k === 'x' && !croppingId && getSelectedElements().length > 0) { e.preventDefault(); cutSelectedElement(); return; }
         if (k === 'v' && elementClipboard) { e.preventDefault(); pasteClipboardElement(); return; }
         if (k === 'd' && getSelectedElements().length > 0) { e.preventDefault(); duplicateSelected(); return; }
+		if (k === 'l' && getSelectedElements().length > 0) { e.preventDefault(); toggleLockSelected(); return; }
       }
 
       const groupEls = getSelectedElements();
@@ -9429,11 +9593,14 @@
       }
 
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); return; }
+      
+      const movableEls = groupEls.filter(i => !i.locked);
+      if (movableEls.length === 0) return;
       const step = e.shiftKey ? 0.1 : 0.02;
-      if (e.key === 'ArrowLeft')  { e.preventDefault(); groupEls.forEach(i => i.x -= step); renderStage(); }
-      if (e.key === 'ArrowRight') { e.preventDefault(); groupEls.forEach(i => i.x += step); renderStage(); }
-      if (e.key === 'ArrowUp')    { e.preventDefault(); groupEls.forEach(i => i.y -= step); renderStage(); }
-      if (e.key === 'ArrowDown')  { e.preventDefault(); groupEls.forEach(i => i.y += step); renderStage(); }
+      if (e.key === 'ArrowLeft')  { e.preventDefault(); movableEls.forEach(i => i.x -= step); renderStage(); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); movableEls.forEach(i => i.x += step); renderStage(); }
+      if (e.key === 'ArrowUp')    { e.preventDefault(); movableEls.forEach(i => i.y -= step); renderStage(); }
+      if (e.key === 'ArrowDown')  { e.preventDefault(); movableEls.forEach(i => i.y += step); renderStage(); }
     });
 
     window.addEventListener('keyup', (e) => {
