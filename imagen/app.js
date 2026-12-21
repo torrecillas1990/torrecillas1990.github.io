@@ -64,6 +64,47 @@ const ICONS = {
     shape: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>'
 };
 
+let currentProjectName = 'Sin título';
+const projectNameLabel = document.getElementById('project-name-label');
+const autosaveIndicator = document.getElementById('autosave-indicator');
+
+function setProjectName(name) {
+    currentProjectName = (name && name.trim()) ? name.trim() : 'Sin título';
+    if (projectNameLabel) projectNameLabel.textContent = currentProjectName;
+    document.title = `${currentProjectName} · ProPhoto Editor`;
+}
+
+function setAutosaveUI(text, stateClass = '') {
+    if (!autosaveIndicator) return;
+    autosaveIndicator.textContent = text;
+    autosaveIndicator.className = stateClass;
+}
+
+function sanitizeFilename(name) {
+    return (name || 'prophoto')
+        .trim()
+        .replace(/[\\/:*?"<>|]+/g, '-')
+        .replace(/\s+/g, '_')
+        .slice(0, 80) || 'prophoto';
+}
+
+function formatBytes(bytes) {
+    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatRelativeTime(ts) {
+    if (!ts) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return 'hace unos segundos';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `hace ${diffMin} min`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `hace ${diffHr} h`;
+    return new Date(ts).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
 const panelLayers = document.getElementById('panel-layers');
 const mobileBackdrop = document.getElementById('mobile-sheet-backdrop');
 const btnToggleLayers = document.getElementById('btnToggleLayers');
@@ -71,6 +112,8 @@ const btnUndo = document.getElementById('btnUndo');
 const btnRedo = document.getElementById('btnRedo');
 const contextBar = document.getElementById('context-bar');
 const statusToast = document.getElementById('status-toast');
+const fileDropdown = document.getElementById('file-dropdown');
+const btnFileMenu = document.getElementById('btnFileMenu');
 const exportDropdown = document.getElementById('export-dropdown');
 const btnExportMenu = document.getElementById('btnExportMenu');
 
@@ -119,6 +162,10 @@ function guardUnlocked(obj) {
     return true;
 }
 
+function isAnyModalOpen() {
+    return !!document.querySelector('.modal-backdrop.open');
+}
+
 // Libera buffers de <canvas> inmediatamente en Safari iOS (WebKit)
 function releaseCanvas(c) {
     if (!c) return;
@@ -130,7 +177,7 @@ function releaseCanvas(c) {
     } catch {}
 }
 
-// Libera cachés de render/filtros de objetos Fabric descartados sin tocar URLs compartidas
+// Libera cachés de render/filtros de objetos Fabric descartados
 function disposeFabricObjectResources(obj) {
     if (!obj) return;
     try {
@@ -146,15 +193,9 @@ function disposeFabricObjectResources(obj) {
             obj._cacheCanvas = null;
             obj._cacheContext = null;
         }
-        if (obj._filteredEl && obj._filteredEl instanceof HTMLCanvasElement) {
-            releaseCanvas(obj._filteredEl);
-        }
-        if (obj._element && obj._element instanceof HTMLCanvasElement) {
-            releaseCanvas(obj._element);
-        }
-        if (obj._originalElement && obj._originalElement instanceof HTMLCanvasElement) {
-            releaseCanvas(obj._originalElement);
-        }
+        if (obj._filteredEl && obj._filteredEl instanceof HTMLCanvasElement) releaseCanvas(obj._filteredEl);
+        if (obj._element && obj._element instanceof HTMLCanvasElement) releaseCanvas(obj._element);
+        if (obj._originalElement && obj._originalElement instanceof HTMLCanvasElement) releaseCanvas(obj._originalElement);
         if (obj.type === 'image') {
             obj._filteredEl = null;
             obj._element = null;
@@ -163,29 +204,41 @@ function disposeFabricObjectResources(obj) {
     } catch {}
 }
 
-// Pestañas del Dock (Capas / Propiedades)
-const tabBtnLayers = document.getElementById('tab-btn-layers');
-const tabBtnProps = document.getElementById('tab-btn-props');
-const tabPaneLayers = document.getElementById('tab-pane-layers');
-const tabPaneProps = document.getElementById('tab-pane-props');
+// Pestañas del Dock (Capas / Propiedades / Historial)
+const dockTabs = {
+    layers: {
+        btn: document.getElementById('tab-btn-layers'),
+        pane: document.getElementById('tab-pane-layers')
+    },
+    props: {
+        btn: document.getElementById('tab-btn-props'),
+        pane: document.getElementById('tab-pane-props')
+    },
+    history: {
+        btn: document.getElementById('tab-btn-history'),
+        pane: document.getElementById('tab-pane-history')
+    }
+};
 
-function switchDockTab(tab) {
-    const isLayers = tab === 'layers';
-    tabBtnLayers.classList.toggle('active', isLayers);
-    tabBtnLayers.setAttribute('aria-selected', String(isLayers));
-    tabPaneLayers.classList.toggle('active', isLayers);
+function switchDockTab(activeTab) {
+    Object.entries(dockTabs).forEach(([key, { btn, pane }]) => {
+        const isActive = key === activeTab;
+        if (btn) {
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-selected', String(isActive));
+        }
+        if (pane) pane.classList.toggle('active', isActive);
+    });
 
-    tabBtnProps.classList.toggle('active', !isLayers);
-    tabBtnProps.setAttribute('aria-selected', String(!isLayers));
-    tabPaneProps.classList.toggle('active', !isLayers);
-
-    if (!isLayers) syncPropertiesPanel();
+    if (activeTab === 'props') syncPropertiesPanel();
+    else if (activeTab === 'history') renderHistoryPanel();
 }
 
-tabBtnLayers.addEventListener('click', () => switchDockTab('layers'));
-tabBtnProps.addEventListener('click', () => switchDockTab('props'));
+dockTabs.layers.btn.addEventListener('click', () => switchDockTab('layers'));
+dockTabs.props.btn.addEventListener('click', () => switchDockTab('props'));
+dockTabs.history.btn.addEventListener('click', () => switchDockTab('history'));
 
-// Panel de capas adaptativo (Dock en escritorio / Bottom Sheet en móvil)
+// Panel de capas adaptativo
 function setLayersPanelState(open) {
     if (isDesktopViewport()) {
         panelLayers.classList.toggle('collapsed', !open);
@@ -211,12 +264,27 @@ btnToggleLayers.addEventListener('click', () => {
 document.getElementById('btnCloseLayers').addEventListener('click', () => setLayersPanelState(false));
 mobileBackdrop.addEventListener('click', () => setLayersPanelState(false));
 
-// Menú desplegable de Exportación
+// Menús desplegables Archivo / Exportar
+function closeAllDropdowns() {
+    fileDropdown.classList.remove('open');
+    exportDropdown.classList.remove('open');
+}
+
+btnFileMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = !fileDropdown.classList.contains('open');
+    closeAllDropdowns();
+    fileDropdown.classList.toggle('open', open);
+});
+
 btnExportMenu.addEventListener('click', (e) => {
     e.stopPropagation();
-    exportDropdown.classList.toggle('open');
+    const open = !exportDropdown.classList.contains('open');
+    closeAllDropdowns();
+    exportDropdown.classList.toggle('open', open);
 });
-document.addEventListener('click', () => exportDropdown.classList.remove('open'));
+
+document.addEventListener('click', closeAllDropdowns);
 
 // ==========================================
 // 2. INICIALIZACIÓN DEL LIENZO
@@ -246,7 +314,7 @@ const MIN_ASSET_DATA_LEN = 1024;
 const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 let nextAssetSeq = 0;
-const historyAssets = new Map();     // id -> { id, url, bytes, hash }
+const historyAssets = new Map();     // id -> { id, url, blob, bytes, hash }
 const urlToAssetId = new Map();      // blobUrl -> id
 const hashToAssetId = new Map();     // hash -> id
 const pendingAssetRefs = new Map();  // id -> count de cargas asíncronas en vuelo
@@ -256,6 +324,7 @@ let historyStep = -1;
 let isHistoryProcessing = false;
 let pendingHistoryStep = null;
 let isMaskProcessing = false;
+let isBootstrapped = false;
 
 function hashString53(str, seed = 0) {
     let h1 = 0xdeadbeef ^ seed;
@@ -280,13 +349,30 @@ function dataUrlToBlob(dataUrl) {
     if (!header.includes(';base64')) {
         return new Blob([decodeURIComponent(body)], { type: mime });
     }
-    const binStr = atob(body);
+    return base64ToBlob(body, mime);
+}
+
+function base64ToBlob(base64, mime = 'image/png') {
+    const binStr = atob(base64);
     const len = binStr.length;
     const bytes = new Uint8Array(len);
     for (let i = 0; i < len; i++) {
         bytes[i] = binStr.charCodeAt(i);
     }
     return new Blob([bytes], { type: mime });
+}
+
+function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const res = String(reader.result || '');
+            const idx = res.indexOf(',');
+            resolve(idx >= 0 ? res.slice(idx + 1) : res);
+        };
+        reader.onerror = () => reject(reader.error || new Error('Error al leer Blob'));
+        reader.readAsDataURL(blob);
+    });
 }
 
 function registerAssetFromBlob(blob, hash = null) {
@@ -296,7 +382,7 @@ function registerAssetFromBlob(blob, hash = null) {
     }
     const id = `a${++nextAssetSeq}`;
     const url = URL.createObjectURL(blob);
-    const entry = { id, url, bytes: blob.size || 0, hash };
+    const entry = { id, url, blob, bytes: blob.size || 0, hash };
     historyAssets.set(id, entry);
     urlToAssetId.set(url, id);
     if (hash) hashToAssetId.set(hash, id);
@@ -365,13 +451,14 @@ function dehydrateNode(node, usedAssetIds, key = '') {
     return node;
 }
 
-function hydrateNode(node, loadedAssetIds, key = '') {
+function hydrateNode(node, loadedAssetIds, key = '', idRemap = null) {
     if (typeof node === 'string') {
         if ((key === 'src' || key === 'source') && node.startsWith(ASSET_TOKEN_PREFIX)) {
-            const id = node.slice(ASSET_TOKEN_PREFIX.length);
-            const entry = historyAssets.get(id);
+            const rawId = node.slice(ASSET_TOKEN_PREFIX.length);
+            const resolvedId = idRemap ? (idRemap.get(rawId) || rawId) : rawId;
+            const entry = historyAssets.get(resolvedId);
             if (entry) {
-                loadedAssetIds.add(id);
+                loadedAssetIds.add(resolvedId);
                 return entry.url;
             }
             return TRANSPARENT_PIXEL;
@@ -380,7 +467,7 @@ function hydrateNode(node, loadedAssetIds, key = '') {
     }
     if (Array.isArray(node)) {
         for (let i = 0; i < node.length; i++) {
-            node[i] = hydrateNode(node[i], loadedAssetIds, key);
+            node[i] = hydrateNode(node[i], loadedAssetIds, key, idRemap);
         }
         return node;
     }
@@ -388,7 +475,7 @@ function hydrateNode(node, loadedAssetIds, key = '') {
         const keys = Object.keys(node);
         for (let i = 0; i < keys.length; i++) {
             const k = keys[i];
-            node[k] = hydrateNode(node[k], loadedAssetIds, k);
+            node[k] = hydrateNode(node[k], loadedAssetIds, k, idRemap);
         }
     }
     return node;
@@ -446,6 +533,22 @@ function gcHistoryAssets() {
     return { count: historyAssets.size, bytes: totalBytes };
 }
 
+function buildDehydratedSnapshot() {
+    const usedAssetIds = new Set();
+    const rawJson = canvas.toJSON(SERIALIZED_PROPS);
+    if (Array.isArray(rawJson.objects)) {
+        rawJson.objects = rawJson.objects.filter(o => o.name !== 'CropOverlay');
+    }
+    dehydrateNode(rawJson, usedAssetIds);
+    return {
+        width: canvas.width,
+        height: canvas.height,
+        backgroundColor: canvas.backgroundColor || 'transparent',
+        json: rawJson,
+        assetIds: Array.from(usedAssetIds)
+    };
+}
+
 function canvasToFabricImage(sourceCanvas, props, onDone, onError) {
     const finalize = (blob) => {
         releaseCanvas(sourceCanvas);
@@ -492,32 +595,261 @@ function canvasToFabricImage(sourceCanvas, props, onDone, onError) {
     }
 }
 
-function updateHistoryButtons() {
-    btnUndo.disabled = historyStep <= 0;
-    btnRedo.disabled = historyStep >= canvasHistory.length - 1;
+const historyListEl = document.getElementById('history-list');
+const historyRamText = document.getElementById('history-ram-text');
+const historyRamFill = document.getElementById('history-ram-fill');
+const historyStepsMeta = document.getElementById('history-steps-meta');
+const historyAssetsMeta = document.getElementById('history-assets-meta');
+const btnHistoryStepBack = document.getElementById('btnHistoryStepBack');
+const btnHistoryStepForward = document.getElementById('btnHistoryStepForward');
+const btnCompactHistory = document.getElementById('btnCompactHistory');
+
+const HISTORY_ICONS = {
+    doc: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+    add: '<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>',
+    del: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
+    brush: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/></svg>',
+    filter: '<svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>',
+    crop: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg>',
+    layers: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+    ai: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M3 21l9-9"/></svg>',
+    edit: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>'
+};
+
+function getHistoryMemoryStats() {
+    let totalBytes = 0;
+    for (const entry of historyAssets.values()) {
+        totalBytes += entry.bytes;
+    }
+    return { count: historyAssets.size, bytes: totalBytes };
 }
 
-function saveHistory() {
+function captureHistoryMeta(snap) {
+    const objs = (snap.json && Array.isArray(snap.json.objects)) ? snap.json.objects : [];
+    return {
+        width: snap.width,
+        height: snap.height,
+        bg: snap.backgroundColor,
+        objs: objs.map(o => ({
+            type: o.type || 'object',
+            name: o.name || o.type || 'Capa',
+            src: o.src || '',
+            visible: o.visible !== false,
+            locked: !!o.locked,
+            blend: o.globalCompositeOperation || 'source-over',
+            opacity: Math.round((o.opacity ?? 1) * 100),
+            filters: JSON.stringify(o.filters || []),
+            fill: typeof o.fill === 'string' ? o.fill : '',
+            stroke: typeof o.stroke === 'string' ? o.stroke : '',
+            text: o.text || '',
+            font: `${o.fontFamily || ''}|${o.fontSize || ''}|${o.fontWeight || ''}|${o.fontStyle || ''}|${o.textAlign || ''}|${o.charSpacing || ''}|${o.lineHeight || ''}|${JSON.stringify(o.shadow || null)}`,
+            angle: Math.round(o.angle || 0),
+            flip: `${!!o.flipX}|${!!o.flipY}`,
+            geom: `${Math.round(o.left || 0)},${Math.round(o.top || 0)},${Math.round((o.scaleX || 1) * 100)},${Math.round((o.scaleY || 1) * 100)}`
+        }))
+    };
+}
+
+function inferHistoryAction(prevMeta, nextMeta) {
+    if (!prevMeta) {
+        if (nextMeta.objs.length === 0) {
+            return { label: `Lienzo (${nextMeta.width}×${nextMeta.height})`, icon: 'doc' };
+        }
+        return { label: `Proyecto: ${currentProjectName}`, icon: 'doc' };
+    }
+
+    if (nextMeta.width !== prevMeta.width || nextMeta.height !== prevMeta.height) {
+        return { label: `Recortar lienzo (${nextMeta.width}×${nextMeta.height})`, icon: 'crop' };
+    }
+
+    const prevObjs = prevMeta.objs;
+    const nextObjs = nextMeta.objs;
+
+    if (nextObjs.length > prevObjs.length) {
+        const added = nextObjs.find((o, idx) => !prevObjs[idx] || prevObjs[idx].name !== o.name || prevObjs[idx].type !== o.type) || nextObjs[nextObjs.length - 1];
+        const name = added ? added.name : 'Capa';
+        if (name.includes('(copia)')) return { label: `Duplicar: ${name.replace(' (copia)', '')}`, icon: 'layers' };
+        if (name === 'Pincel' || name === 'Pincel Suave') return { label: name, icon: 'brush' };
+        if (name.startsWith('Clonación')) return { label: name, icon: 'brush' };
+        return { label: `Añadir: ${name}`, icon: 'add' };
+    }
+
+    if (nextObjs.length < prevObjs.length) {
+        const merged = nextObjs.find(o => o.name === 'Capa Fusionada' && !prevObjs.some(p => p.src === o.src && p.name === 'Capa Fusionada'));
+        if (merged) return { label: 'Fusionar capas', icon: 'layers' };
+        return { label: 'Eliminar capa', icon: 'del' };
+    }
+
+    // Mismo número de capas: detectar qué propiedad cambió
+    let changedIdx = -1;
+    let diffCount = 0;
+    for (let i = 0; i < nextObjs.length; i++) {
+        if (JSON.stringify(prevObjs[i]) !== JSON.stringify(nextObjs[i])) {
+            changedIdx = i;
+            diffCount++;
+        }
+    }
+
+    if (diffCount > 1) {
+        const prevSig = prevObjs.map(o => `${o.name}|${o.type}|${o.src}`).sort().join(';;');
+        const nextSig = nextObjs.map(o => `${o.name}|${o.type}|${o.src}`).sort().join(';;');
+        if (prevSig === nextSig) return { label: 'Reordenar capas', icon: 'layers' };
+        return { label: 'Editar múltiples capas', icon: 'layers' };
+    }
+
+    if (changedIdx >= 0) {
+        const p = prevObjs[changedIdx];
+        const n = nextObjs[changedIdx];
+        if (p.src !== n.src) {
+            if (n.name.includes('(Sin Fondo)')) return { label: 'Eliminar fondo IA', icon: 'ai' };
+            if (n.name.includes('(x2 Res)')) return { label: 'Duplicar resolución (×2)', icon: 'ai' };
+            if (isEraserMode) return { label: `Borrador: ${n.name}`, icon: 'brush' };
+            if (isBlurBrushMode) return { label: `Suavizar: ${n.name}`, icon: 'brush' };
+            return { label: `Recorte lazo: ${n.name}`, icon: 'crop' };
+        }
+        if (p.name !== n.name) return { label: `Renombrar: ${n.name}`, icon: 'edit' };
+        if (p.visible !== n.visible) return { label: `${n.visible ? 'Mostrar' : 'Ocultar'}: ${n.name}`, icon: 'layers' };
+        if (p.locked !== n.locked) return { label: `${n.locked ? 'Bloquear' : 'Desbloquear'}: ${n.name}`, icon: 'layers' };
+        if (p.blend !== n.blend) return { label: `Fusión: ${BLEND_MODE_LABELS[n.blend] || n.blend}`, icon: 'layers' };
+        if (p.filters !== n.filters) return { label: `Ajustes: ${n.name}`, icon: 'filter' };
+        if (p.opacity !== n.opacity) return { label: `Opacidad ${n.opacity}% (${n.name})`, icon: 'filter' };
+        if (p.text !== n.text || p.font !== n.font) return { label: `Texto: ${n.name}`, icon: 'edit' };
+        if (p.fill !== n.fill || p.stroke !== n.stroke) return { label: `Color: ${n.name}`, icon: 'edit' };
+        if (p.angle !== n.angle || p.flip !== n.flip) return { label: `Rotar/Voltear: ${n.name}`, icon: 'edit' };
+        if (p.geom !== n.geom) return { label: `Transformar: ${n.name}`, icon: 'edit' };
+    }
+
+    return { label: 'Cambio en lienzo', icon: 'edit' };
+}
+
+function formatHistoryClock(ts) {
+    return new Date(ts).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function updateHistoryButtons() {
+    const canUndo = historyStep > 0;
+    const canRedo = historyStep < canvasHistory.length - 1;
+    btnUndo.disabled = !canUndo;
+    btnRedo.disabled = !canRedo;
+    if (btnHistoryStepBack) btnHistoryStepBack.disabled = !canUndo;
+    if (btnHistoryStepForward) btnHistoryStepForward.disabled = !canRedo;
+    if (btnCompactHistory) btnCompactHistory.disabled = canvasHistory.length <= 1;
+}
+
+function renderHistoryPanel() {
+    if (!historyListEl) return;
+
+    const stats = getHistoryMemoryStats();
+    const usedMB = stats.bytes / (1024 * 1024);
+    const budgetMB = MAX_HISTORY_BYTES / (1024 * 1024);
+    const pct = Math.min(100, Math.round((stats.bytes / MAX_HISTORY_BYTES) * 100));
+
+    if (historyRamText) historyRamText.textContent = `${usedMB.toFixed(2)} / ${budgetMB.toFixed(0)} MB`;
+    if (historyRamFill) {
+        historyRamFill.style.width = `${pct}%`;
+        historyRamFill.classList.toggle('is-warn', pct >= 65 && pct < 85);
+        historyRamFill.classList.toggle('is-danger', pct >= 85);
+    }
+    if (historyStepsMeta) historyStepsMeta.textContent = `${canvasHistory.length} / ${MAX_HISTORY} pasos`;
+    if (historyAssetsMeta) {
+        historyAssetsMeta.textContent = stats.count === 1 ? '1 imagen única' : `${stats.count} imágenes únicas`;
+    }
+
+    historyListEl.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    let activeLi = null;
+
+    for (let i = 0; i < canvasHistory.length; i++) {
+        const entry = canvasHistory[i];
+        const li = document.createElement('li');
+        li.className = 'history-item';
+        if (i === historyStep) {
+            li.classList.add('active');
+            activeLi = li;
+        } else if (i > historyStep) {
+            li.classList.add('is-future');
+        }
+
+        li.title = `Saltar al paso ${i + 1}: ${entry.label}`;
+        li.innerHTML = `
+            <span class="history-step-num">${i + 1}</span>
+            <span class="history-icon">${HISTORY_ICONS[entry.icon] || HISTORY_ICONS.edit}</span>
+            <span class="history-label"></span>
+            <span class="history-time">${formatHistoryClock(entry.time)}</span>
+        `;
+        li.querySelector('.history-label').textContent = entry.label;
+        li.addEventListener('click', () => jumpToHistoryStep(i));
+        frag.appendChild(li);
+    }
+
+    historyListEl.appendChild(frag);
+    if (activeLi && dockTabs.history.pane.classList.contains('active')) {
+        activeLi.scrollIntoView({ block: 'nearest' });
+    }
+}
+
+function jumpToHistoryStep(targetStep) {
+    if (targetStep < 0 || targetStep >= canvasHistory.length || targetStep === historyStep) return;
+    historyStep = targetStep;
+    updateHistoryButtons();
+    renderHistoryPanel();
+    requestHistoryStep(historyStep);
+}
+
+function compactHistory() {
+    if (isHistoryProcessing || isMaskProcessing || canvasHistory.length <= 1) return;
+    const beforeBytes = getHistoryMemoryStats().bytes;
+    const current = canvasHistory[historyStep];
+    if (!current) return;
+
+    canvasHistory = [current];
+    historyStep = 0;
+    const afterStats = gcHistoryAssets();
+    const freed = Math.max(0, beforeBytes - afterStats.bytes);
+
+    updateHistoryButtons();
+    renderHistoryPanel();
+    showToast(
+        freed > 0
+            ? `Historial compactado (${formatBytes(freed)} liberados).`
+            : 'Historial compactado al estado actual.',
+        'info'
+    );
+}
+
+btnHistoryStepBack.addEventListener('click', undo);
+btnHistoryStepForward.addEventListener('click', redo);
+btnCompactHistory.addEventListener('click', compactHistory);
+
+function saveHistory(triggerAutosave = true, customLabel = null) {
     if (isHistoryProcessing || isMaskProcessing) return;
 
     if (historyStep < canvasHistory.length - 1) {
         canvasHistory = canvasHistory.slice(0, historyStep + 1);
     }
 
-    const usedAssetIds = new Set();
-    const rawJson = canvas.toJSON(SERIALIZED_PROPS);
-    if (Array.isArray(rawJson.objects)) {
-        rawJson.objects = rawJson.objects.filter(o => o.name !== 'CropOverlay');
-    }
-    dehydrateNode(rawJson, usedAssetIds);
+    const snap = buildDehydratedSnapshot();
+    const prevEntry = historyStep >= 0 ? canvasHistory[historyStep] : null;
+    const meta = captureHistoryMeta(snap);
+    const inferred = customLabel
+        ? { label: customLabel, icon: 'edit' }
+        : inferHistoryAction(prevEntry ? prevEntry.meta : null, meta);
 
     const jsonStr = JSON.stringify({
-        width: canvas.width,
-        height: canvas.height,
-        json: rawJson
+        width: snap.width,
+        height: snap.height,
+        backgroundColor: snap.backgroundColor,
+        json: snap.json
     });
 
-    canvasHistory.push({ jsonStr, assetIds: Array.from(usedAssetIds) });
+    canvasHistory.push({
+        jsonStr,
+        assetIds: snap.assetIds,
+        meta,
+        label: inferred.label,
+        icon: inferred.icon,
+        time: Date.now()
+    });
     historyStep = canvasHistory.length - 1;
 
     while (canvasHistory.length > MAX_HISTORY) {
@@ -533,6 +865,10 @@ function saveHistory() {
     }
 
     updateHistoryButtons();
+    renderHistoryPanel();
+    if (triggerAutosave && isBootstrapped) {
+        scheduleAutosave();
+    }
 }
 
 function requestHistoryStep(step) {
@@ -559,6 +895,7 @@ function loadHistoryState(step) {
     canvas.setHeight(state.height);
 
     canvas.loadFromJSON(state.json, function () {
+        canvas.backgroundColor = state.backgroundColor || state.json.background || 'transparent';
         const activeSet = new Set(canvas.getObjects());
         previousObjects.forEach(obj => {
             if (!activeSet.has(obj)) disposeFabricObjectResources(obj);
@@ -574,6 +911,8 @@ function loadHistoryState(step) {
         isHistoryProcessing = false;
         updateHistoryButtons();
         gcHistoryAssets();
+        renderHistoryPanel();
+        scheduleAutosave();
 
         if (pendingHistoryStep !== null && pendingHistoryStep !== step) {
             const nextStep = pendingHistoryStep;
@@ -585,9 +924,7 @@ function loadHistoryState(step) {
 
 function undo() {
     if (historyStep > 0) {
-        historyStep--;
-        updateHistoryButtons();
-        requestHistoryStep(historyStep);
+        jumpToHistoryStep(historyStep - 1);
         return true;
     }
     return false;
@@ -595,9 +932,7 @@ function undo() {
 
 function redo() {
     if (historyStep < canvasHistory.length - 1) {
-        historyStep++;
-        updateHistoryButtons();
-        requestHistoryStep(historyStep);
+        jumpToHistoryStep(historyStep + 1);
         return true;
     }
     return false;
@@ -605,6 +940,7 @@ function redo() {
 
 window.prophotoMemory = () => {
     const stats = gcHistoryAssets();
+    renderHistoryPanel();
     return {
         steps: canvasHistory.length,
         currentStep: historyStep,
@@ -616,7 +952,581 @@ window.prophotoMemory = () => {
     };
 };
 
-saveHistory();
+// ==========================================
+// 3B. AUTOGUARDADO EN INDEXEDDB (BLOBS NATIVOS)
+// ==========================================
+const IDB_NAME = 'ProPhotoEditorDB';
+const IDB_VERSION = 1;
+const IDB_STORE = 'autosave';
+const IDB_KEY = 'current';
+let idbPromise = null;
+let autosaveTimer = null;
+
+function openAutosaveDB() {
+    if (idbPromise) return idbPromise;
+    idbPromise = new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject(new Error('IndexedDB no disponible'));
+        const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+        req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+                db.createObjectStore(IDB_STORE);
+            }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('Error abriendo IndexedDB'));
+    });
+    return idbPromise;
+}
+
+async function readAutosaveRecord() {
+    try {
+        const db = await openAutosaveDB();
+        return await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readonly');
+            const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+        });
+    } catch {
+        return null;
+    }
+}
+
+async function writeAutosaveRecord() {
+    if (isHistoryProcessing || isMaskProcessing) return;
+    const objects = canvas.getObjects().filter(o => o.name !== 'CropOverlay');
+    if (objects.length === 0 && (!canvas.backgroundColor || canvas.backgroundColor === 'transparent')) {
+        setAutosaveUI('Listo');
+        return;
+    }
+
+    try {
+        setAutosaveUI('Guardando…', 'is-saving');
+        const snap = buildDehydratedSnapshot();
+        const assetsBlobs = {};
+        for (const id of snap.assetIds) {
+            const entry = historyAssets.get(id);
+            if (entry && entry.blob) assetsBlobs[id] = entry.blob;
+        }
+
+        const record = {
+            format: 'prophoto-autosave',
+            version: 1,
+            updatedAt: Date.now(),
+            projectName: currentProjectName,
+            layerCount: (snap.json.objects || []).length,
+            width: snap.width,
+            height: snap.height,
+            backgroundColor: snap.backgroundColor,
+            json: snap.json,
+            assets: assetsBlobs
+        };
+
+        const db = await openAutosaveDB();
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).put(record, IDB_KEY);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+        });
+        setAutosaveUI('Guardado', 'is-saved');
+    } catch (err) {
+        console.warn('Autoguardado omitido:', err);
+        setAutosaveUI('Sin autoguardado', 'is-error');
+    }
+}
+
+async function clearAutosaveRecord() {
+    try {
+        const db = await openAutosaveDB();
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).delete(IDB_KEY);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+        });
+    } catch {}
+}
+
+function scheduleAutosave() {
+    clearTimeout(autosaveTimer);
+    setAutosaveUI('Cambios…', 'is-saving');
+    autosaveTimer = setTimeout(() => {
+        writeAutosaveRecord();
+    }, 1500);
+}
+
+// ==========================================
+// 3C. PROYECTOS .PROPHOTO, NUEVO DOCUMENTO Y EXPORTACIÓN AVANZADA
+// ==========================================
+async function saveProPhotoProject() {
+    closeAllDropdowns();
+    try {
+        showToast('Empaquetando proyecto .prophoto…', 'info', 0);
+        const snap = buildDehydratedSnapshot();
+        const serializedAssets = {};
+
+        for (const id of snap.assetIds) {
+            const entry = historyAssets.get(id);
+            if (!entry || !entry.blob) continue;
+            const b64 = await blobToBase64(entry.blob);
+            serializedAssets[id] = {
+                mime: entry.blob.type || 'image/png',
+                data: b64
+            };
+        }
+
+        const payload = {
+            format: 'prophoto-project',
+            version: 1,
+            savedAt: new Date().toISOString(),
+            projectName: currentProjectName,
+            width: snap.width,
+            height: snap.height,
+            backgroundColor: snap.backgroundColor,
+            json: snap.json,
+            assets: serializedAssets
+        };
+
+        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        const dlUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.download = `${sanitizeFilename(currentProjectName)}.prophoto`;
+        link.href = dlUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(dlUrl), 10000);
+
+        showToast(`Proyecto guardado (${formatBytes(blob.size)}).`, 'info');
+    } catch (err) {
+        console.error('Error guardando .prophoto:', err);
+        showToast('No se pudo guardar el proyecto: ' + err.message, 'error', 4000);
+    }
+}
+
+function loadProjectPayload(payload, toastMsg = 'Proyecto cargado.') {
+    if (!payload || !payload.json || !payload.width || !payload.height) {
+        return showToast('El archivo de proyecto no es válido o está dañado.', 'error', 3500);
+    }
+
+    isHistoryProcessing = true;
+    closeAllTools();
+    clearTimeout(autosaveTimer);
+
+    const idRemap = new Map();
+    const retainedIds = [];
+
+    if (payload.assets && typeof payload.assets === 'object') {
+        for (const [oldId, assetVal] of Object.entries(payload.assets)) {
+            let blob = null;
+            if (assetVal instanceof Blob) {
+                blob = assetVal;
+            } else if (assetVal && typeof assetVal === 'object' && typeof assetVal.data === 'string') {
+                blob = base64ToBlob(assetVal.data, assetVal.mime || 'image/png');
+            } else if (typeof assetVal === 'string' && assetVal.startsWith('data:')) {
+                blob = dataUrlToBlob(assetVal);
+            }
+            if (blob) {
+                const entry = registerAssetFromBlob(blob);
+                idRemap.set(oldId, entry.id);
+                retainAsset(entry.id);
+                retainedIds.push(entry.id);
+            }
+        }
+    }
+
+    const clonedJson = JSON.parse(JSON.stringify(payload.json));
+    const loadedAssetIds = new Set();
+    hydrateNode(clonedJson, loadedAssetIds, '', idRemap);
+    loadedAssetIds.forEach(id => {
+        if (!retainedIds.includes(id)) {
+            retainAsset(id);
+            retainedIds.push(id);
+        }
+    });
+
+    const previousObjects = canvas.getObjects().slice();
+    canvas.discardActiveObject();
+    canvas.setWidth(Math.max(16, Math.round(payload.width)));
+    canvas.setHeight(Math.max(16, Math.round(payload.height)));
+
+    canvas.loadFromJSON(clonedJson, function () {
+        canvas.backgroundColor = payload.backgroundColor || clonedJson.background || 'transparent';
+        const activeSet = new Set(canvas.getObjects());
+        previousObjects.forEach(obj => {
+            if (!activeSet.has(obj)) disposeFabricObjectResources(obj);
+        });
+        retainedIds.forEach(releaseAsset);
+
+        setProjectName(payload.projectName || 'Proyecto importado');
+        canvasHistory = [];
+        historyStep = -1;
+        isHistoryProcessing = false;
+        isBootstrapped = true;
+
+        resetToSelectTool();
+        canvas.renderAll();
+        fitCanvasToScreen();
+        updateLayersPanel();
+        updateInfoBar();
+        syncSelectQuickButtons();
+        syncPropertiesPanel();
+        syncSlidersFromActiveObject();
+        saveHistory(true);
+        gcHistoryAssets();
+
+        if (welcomeOverlay) welcomeOverlay.style.display = 'none';
+        showToast(toastMsg, 'info');
+    });
+}
+
+function openProPhotoFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            if (parsed.format !== 'prophoto-project' && !parsed.json) {
+                return showToast('Este archivo no tiene formato .prophoto válido.', 'error', 3500);
+            }
+            if (!parsed.projectName && file.name) {
+                parsed.projectName = file.name.replace(/\.prophoto$/i, '');
+            }
+            loadProjectPayload(parsed, `Proyecto "${parsed.projectName || 'Sin título'}" abierto.`);
+        } catch {
+            showToast('No se pudo leer el archivo .prophoto (JSON inválido).', 'error', 3500);
+        }
+    };
+    reader.readAsText(file);
+}
+
+// --- MODAL NUEVO DOCUMENTO ---
+const modalNewDoc = document.getElementById('modal-new-doc');
+const newDocNameInput = document.getElementById('new-doc-name');
+const newDocWidthInput = document.getElementById('new-doc-width');
+const newDocHeightInput = document.getElementById('new-doc-height');
+const newDocBgType = document.getElementById('new-doc-bg-type');
+const newDocBgColor = document.getElementById('new-doc-bg-color');
+const newDocBgColorWrap = document.getElementById('new-doc-bg-color-wrap');
+const docPresetBtns = document.querySelectorAll('.doc-preset-btn');
+
+function openNewDocModal() {
+    closeAllDropdowns();
+    modalNewDoc.classList.add('open');
+    newDocNameInput.focus();
+    newDocNameInput.select();
+}
+
+function closeNewDocModal() {
+    modalNewDoc.classList.remove('open');
+}
+
+docPresetBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+        docPresetBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        newDocWidthInput.value = btn.dataset.w;
+        newDocHeightInput.value = btn.dataset.h;
+        if (!newDocNameInput.value.trim() || newDocNameInput.value === 'Sin título' || Array.from(docPresetBtns).some(b => b.dataset.name === newDocNameInput.value)) {
+            newDocNameInput.value = btn.dataset.name;
+        }
+    });
+});
+
+[newDocWidthInput, newDocHeightInput].forEach(inp => {
+    inp.addEventListener('input', () => docPresetBtns.forEach(b => b.classList.remove('active')));
+});
+
+document.getElementById('btn-swap-doc-dims').addEventListener('click', () => {
+    const tmp = newDocWidthInput.value;
+    newDocWidthInput.value = newDocHeightInput.value;
+    newDocHeightInput.value = tmp;
+    docPresetBtns.forEach(b => b.classList.remove('active'));
+});
+
+newDocBgType.addEventListener('change', () => {
+    newDocBgColorWrap.style.display = newDocBgType.value === 'custom' ? 'flex' : 'none';
+});
+
+function createNewDocument() {
+    const w = Math.min(8192, Math.max(16, parseInt(newDocWidthInput.value, 10) || 1080));
+    const h = Math.min(8192, Math.max(16, parseInt(newDocHeightInput.value, 10) || 1080));
+    if (isIOS && (w > MAX_IOS_CANVAS_DIM || h > MAX_IOS_CANVAS_DIM)) {
+        return showToast(`En Safari iOS el tamaño máximo seguro es ${MAX_IOS_CANVAS_DIM} × ${MAX_IOS_CANVAS_DIM} px.`, 'error', 4000);
+    }
+
+    let bg = 'transparent';
+    if (newDocBgType.value === 'white') bg = '#ffffff';
+    else if (newDocBgType.value === 'black') bg = '#000000';
+    else if (newDocBgType.value === 'custom') bg = newDocBgColor.value;
+
+    closeNewDocModal();
+    if (welcomeOverlay) welcomeOverlay.style.display = 'none';
+
+    isHistoryProcessing = true;
+    closeAllTools();
+    const previousObjects = canvas.getObjects().slice();
+    canvas.clear();
+    previousObjects.forEach(disposeFabricObjectResources);
+
+    canvas.setWidth(w);
+    canvas.setHeight(h);
+    canvas.backgroundColor = bg;
+    setProjectName(newDocNameInput.value || 'Sin título');
+
+    canvasHistory = [];
+    historyStep = -1;
+    isHistoryProcessing = false;
+    isBootstrapped = true;
+
+    resetToSelectTool();
+    canvas.renderAll();
+    fitCanvasToScreen();
+    updateLayersPanel();
+    updateInfoBar();
+    syncSelectQuickButtons();
+    syncPropertiesPanel();
+    saveHistory(true);
+    gcHistoryAssets();
+    showToast(`Nuevo documento ${w} × ${h} px creado.`, 'info');
+}
+
+document.getElementById('btnNewDoc').addEventListener('click', openNewDocModal);
+document.getElementById('btn-close-new-doc').addEventListener('click', closeNewDocModal);
+document.getElementById('btn-cancel-new-doc').addEventListener('click', closeNewDocModal);
+document.getElementById('btn-create-new-doc').addEventListener('click', createNewDocument);
+modalNewDoc.addEventListener('click', (e) => { if (e.target === modalNewDoc) closeNewDocModal(); });
+
+document.getElementById('btnSaveProject').addEventListener('click', saveProPhotoProject);
+document.getElementById('btnOpenProject').addEventListener('click', () => {
+    closeAllDropdowns();
+    document.getElementById('projectFileInput').click();
+});
+document.getElementById('projectFileInput').addEventListener('change', function (e) {
+    if (e.target.files[0]) {
+        openProPhotoFile(e.target.files[0]);
+        this.value = '';
+    }
+});
+
+// --- MODAL EXPORTAR AVANZADO (PNG / JPG / WEBP + CALIDAD + PESO REAL) ---
+const modalExport = document.getElementById('modal-export');
+const exportPreviewImg = document.getElementById('export-preview-img');
+const exportOutDims = document.getElementById('export-out-dims');
+const exportEstSize = document.getElementById('export-est-size');
+const exportFilename = document.getElementById('export-filename');
+const exportFormat = document.getElementById('export-format');
+const exportScale = document.getElementById('export-scale');
+const exportQualityRow = document.getElementById('export-quality-row');
+const exportQuality = document.getElementById('export-quality');
+const exportQualityVal = document.getElementById('export-quality-val');
+const exportJpgBgRow = document.getElementById('export-jpg-bg-row');
+const exportJpgBg = document.getElementById('export-jpg-bg');
+const exportIosWarn = document.getElementById('export-ios-warn');
+
+let exportPreviewTimer = null;
+let exportPreviewToken = 0;
+let lastExportBlob = null;
+let lastExportPreviewUrl = null;
+let lastExportExt = 'png';
+
+// Detectar soporte de codificación WebP en el navegador actual
+(function checkWebPSupport() {
+    const testC = document.createElement('canvas');
+    testC.width = 2;
+    testC.height = 2;
+    const supported = testC.toDataURL('image/webp').startsWith('data:image/webp');
+    releaseCanvas(testC);
+    if (!supported) {
+        const opt = exportFormat.querySelector('option[value="image/webp"]');
+        if (opt) {
+            opt.disabled = true;
+            opt.textContent = 'WebP (No soportado en este navegador)';
+        }
+    }
+})();
+
+function cleanupExportPreviewUrl() {
+    if (lastExportPreviewUrl) {
+        URL.revokeObjectURL(lastExportPreviewUrl);
+        lastExportPreviewUrl = null;
+    }
+}
+
+function getSafeExportScale() {
+    let scale = parseFloat(exportScale.value) || 1;
+    let clamped = false;
+    if (isIOS && (canvas.width * scale > MAX_IOS_CANVAS_DIM || canvas.height * scale > MAX_IOS_CANVAS_DIM)) {
+        scale = Math.min(scale, MAX_IOS_CANVAS_DIM / Math.max(canvas.width, canvas.height));
+        scale = Math.max(0.25, Number(scale.toFixed(2)));
+        clamped = true;
+    }
+    return { scale, clamped };
+}
+
+function updateExportModalControlsUI() {
+    const mime = exportFormat.value;
+    exportQualityRow.style.display = (mime === 'image/png') ? 'none' : 'flex';
+    exportJpgBgRow.style.display = (mime === 'image/jpeg') ? 'flex' : 'none';
+    exportQualityVal.textContent = `${exportQuality.value}%`;
+}
+
+function renderExportBlob(mime, quality, scale, jpgBgColor) {
+    return new Promise((resolve) => {
+        const originalVpt = canvas.viewportTransform.slice();
+        const originalBg = canvas.backgroundColor;
+        const activeObj = canvas.getActiveObject();
+
+        canvas.discardActiveObject();
+        canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
+
+        const runCapture = () => {
+            let outCanvas = null;
+            try {
+                outCanvas = canvas.toCanvasElement(scale);
+            } catch {
+                outCanvas = null;
+            }
+
+            const restore = () => {
+                canvas.backgroundColor = originalBg;
+                canvas.setViewportTransform(originalVpt);
+                if (activeObj) canvas.setActiveObject(activeObj);
+                canvas.renderAll();
+            };
+
+            if (!outCanvas) {
+                restore();
+                return resolve({ blob: null, width: 0, height: 0 });
+            }
+
+            const w = outCanvas.width;
+            const h = outCanvas.height;
+            const finish = (blob) => {
+                releaseCanvas(outCanvas);
+                restore();
+                resolve({ blob, width: w, height: h });
+            };
+
+            if (typeof outCanvas.toBlob === 'function') {
+                try {
+                    outCanvas.toBlob(finish, mime, mime === 'image/png' ? undefined : quality);
+                } catch {
+                    finish(null);
+                }
+            } else {
+                try {
+                    finish(dataUrlToBlob(outCanvas.toDataURL(mime, quality)));
+                } catch {
+                    finish(null);
+                }
+            }
+        };
+
+        if (mime === 'image/jpeg' && (!originalBg || originalBg === 'transparent')) {
+            canvas.backgroundColor = jpgBgColor || '#ffffff';
+            canvas.renderAll();
+        }
+        runCapture();
+    });
+}
+
+function scheduleExportEstimate() {
+    updateExportModalControlsUI();
+    const { scale, clamped } = getSafeExportScale();
+    const estW = Math.round(canvas.width * scale);
+    const estH = Math.round(canvas.height * scale);
+    exportOutDims.textContent = `${estW} × ${estH} px`;
+    exportEstSize.textContent = 'Calculando…';
+
+    if (clamped) {
+        exportIosWarn.textContent = `Escala ajustada a ${scale}× para no superar el límite seguro de ${MAX_IOS_CANVAS_DIM} px en Safari iOS.`;
+        exportIosWarn.classList.add('visible');
+    } else {
+        exportIosWarn.classList.remove('visible');
+    }
+
+    lastExportBlob = null;
+    clearTimeout(exportPreviewTimer);
+    const token = ++exportPreviewToken;
+
+    exportPreviewTimer = setTimeout(async () => {
+        const mime = exportFormat.value;
+        const quality = parseInt(exportQuality.value, 10) / 100;
+        const jpgBg = exportJpgBg.value;
+        const { blob, width, height } = await renderExportBlob(mime, quality, scale, jpgBg);
+        if (token !== exportPreviewToken || !modalExport.classList.contains('open')) return;
+
+        if (!blob) {
+            exportEstSize.textContent = 'Error / Memoria';
+            return;
+        }
+
+        lastExportBlob = blob;
+        lastExportExt = mime === 'image/jpeg' ? 'jpg' : (mime === 'image/webp' ? 'webp' : 'png');
+        exportOutDims.textContent = `${width} × ${height} px`;
+        exportEstSize.textContent = formatBytes(blob.size);
+
+        cleanupExportPreviewUrl();
+        lastExportPreviewUrl = URL.createObjectURL(blob);
+        exportPreviewImg.src = lastExportPreviewUrl;
+    }, 180);
+}
+
+function openExportModal() {
+    closeAllDropdowns();
+    exportFilename.value = currentProjectName;
+    modalExport.classList.add('open');
+    scheduleExportEstimate();
+}
+
+function closeExportModal() {
+    clearTimeout(exportPreviewTimer);
+    exportPreviewToken++;
+    modalExport.classList.remove('open');
+    lastExportBlob = null;
+    exportPreviewImg.removeAttribute('src');
+    cleanupExportPreviewUrl();
+}
+
+[exportFormat, exportScale, exportQuality, exportJpgBg].forEach(el => {
+    el.addEventListener('input', scheduleExportEstimate);
+    el.addEventListener('change', scheduleExportEstimate);
+});
+
+document.getElementById('btnOpenExportModal').addEventListener('click', openExportModal);
+document.getElementById('btn-close-export').addEventListener('click', closeExportModal);
+document.getElementById('btn-cancel-export').addEventListener('click', closeExportModal);
+modalExport.addEventListener('click', (e) => { if (e.target === modalExport) closeExportModal(); });
+
+document.getElementById('btn-confirm-export').addEventListener('click', async () => {
+    const mime = exportFormat.value;
+    const ext = mime === 'image/jpeg' ? 'jpg' : (mime === 'image/webp' ? 'webp' : 'png');
+    let blob = lastExportBlob;
+
+    if (!blob || lastExportExt !== ext) {
+        const { scale } = getSafeExportScale();
+        const quality = parseInt(exportQuality.value, 10) / 100;
+        const res = await renderExportBlob(mime, quality, scale, exportJpgBg.value);
+        blob = res.blob;
+    }
+
+    if (!blob) return showToast('No se pudo exportar la imagen (memoria insuficiente).', 'error');
+
+    const dlUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = `${sanitizeFilename(exportFilename.value || currentProjectName)}.${ext}`;
+    link.href = dlUrl;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(dlUrl), 10000);
+
+    closeExportModal();
+    showToast(`Exportado ${ext.toUpperCase()} (${formatBytes(blob.size)}).`, 'info');
+});
 
 // ==========================================
 // 4. GESTOR DE CAPAS PRO
@@ -645,9 +1555,7 @@ function setLayerLocked(obj, locked) {
         lockScalingY: !!locked,
         lockRotation: !!locked
     });
-    if (locked && canvas.getActiveObject() === obj) {
-        obj.setCoords();
-    }
+    if (locked && canvas.getActiveObject() === obj) obj.setCoords();
     canvas.renderAll();
     updateLayersPanel();
     syncSelectQuickButtons();
@@ -1037,6 +1945,8 @@ function mergeLayerDown(topObj) {
     });
 
     const originalVpt = canvas.viewportTransform.slice();
+    const originalBg = canvas.backgroundColor;
+    canvas.backgroundColor = 'transparent';
     canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
 
     let mergedCanvas = null;
@@ -1048,6 +1958,7 @@ function mergeLayerDown(topObj) {
             height: finalHeight
         });
     } finally {
+        canvas.backgroundColor = originalBg;
         canvas.setViewportTransform(originalVpt);
         canvas.getObjects().forEach(obj => obj.visible = visibilityMap.get(obj));
     }
@@ -1273,7 +2184,7 @@ btnPropResetTransform.addEventListener('click', () => {
 });
 
 // ==========================================
-// 5. IMPORTAR, EXPORTAR Y EVENTOS GLOBALES
+// 5. IMPORTAR, EXPORTAR RÁPIDO Y EVENTOS GLOBALES
 // ==========================================
 function addImageToCanvas(file) {
     if (!file || !file.type.match('image.*')) return showToast('El archivo seleccionado no es una imagen válida.', 'error');
@@ -1289,13 +2200,18 @@ function addImageToCanvas(file) {
         const fabricImg = new fabric.Image(imgObj);
         const scale = Math.min((canvas.width * 0.9) / fabricImg.width, (canvas.height * 0.9) / fabricImg.height, 1);
         fabricImg.scale(scale);
+        const cleanName = file.name ? file.name.replace(/\.[^/.]+$/, '') : 'Foto';
         fabricImg.set({
             left: canvas.width / 2,
             top: canvas.height / 2,
             originX: 'center',
             originY: 'center',
-            name: file.name ? file.name.replace(/\.[^/.]+$/, '') : 'Foto'
+            name: cleanName
         });
+        if (canvas.getObjects().length === 0 && currentProjectName === 'Sin título') {
+            setProjectName(cleanName);
+        }
+        isBootstrapped = true;
         canvas.add(fabricImg);
         canvas.setActiveObject(fabricImg);
         releaseAsset(asset.id);
@@ -1310,7 +2226,10 @@ function addImageToCanvas(file) {
     imgObj.src = asset.url;
 }
 
-document.getElementById('btnUpload').addEventListener('click', () => document.getElementById('fileInput').click());
+document.getElementById('btnUpload').addEventListener('click', () => {
+    closeAllDropdowns();
+    document.getElementById('fileInput').click();
+});
 btnUndo.addEventListener('click', undo);
 btnRedo.addEventListener('click', redo);
 document.getElementById('fileInput').addEventListener('change', function (e) {
@@ -1320,72 +2239,31 @@ document.getElementById('fileInput').addEventListener('change', function (e) {
     }
 });
 
-function exportCanvas(format) {
-    exportDropdown.classList.remove('open');
-    const originalVpt = canvas.viewportTransform.slice();
-    const originalBg = canvas.backgroundColor;
+async function exportCanvasQuick(format) {
+    closeAllDropdowns();
     const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
     const ext = format === 'jpeg' ? 'jpg' : 'png';
     const canUse2x = !isIOS || (canvas.width * 2 <= MAX_IOS_CANVAS_DIM && canvas.height * 2 <= MAX_IOS_CANVAS_DIM);
     const mult = canUse2x ? 2 : 1;
 
-    canvas.discardActiveObject();
-    canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
+    const { blob } = await renderExportBlob(mime, 0.95, mult, '#ffffff');
+    if (!blob) return showToast('Memoria insuficiente para exportar.', 'error');
 
-    const doDownload = () => {
-        let exportC = null;
-        try {
-            exportC = canvas.toCanvasElement(mult);
-        } catch {
-            canvas.setBackgroundColor(originalBg, () => {
-                canvas.setViewportTransform(originalVpt);
-                canvas.renderAll();
-            });
-            return showToast('Error al generar la exportación.', 'error');
-        }
-
-        const finish = (blob) => {
-            releaseCanvas(exportC);
-            canvas.setBackgroundColor(originalBg, () => {
-                canvas.setViewportTransform(originalVpt);
-                canvas.renderAll();
-            });
-
-            if (!blob) return showToast('Memoria insuficiente para exportar.', 'error');
-
-            const dlUrl = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.download = `prophoto-${Date.now()}.${ext}`;
-            link.href = dlUrl;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            setTimeout(() => URL.revokeObjectURL(dlUrl), 10000);
-            showToast(`Imagen exportada en ${ext.toUpperCase()} (${mult}x).`, 'info');
-        };
-
-        if (typeof exportC.toBlob === 'function') {
-            exportC.toBlob(finish, mime, 0.95);
-        } else {
-            try { finish(dataUrlToBlob(exportC.toDataURL(mime, 0.95))); }
-            catch { finish(null); }
-        }
-    };
-
-    if (format === 'jpeg') {
-        canvas.setBackgroundColor('#ffffff', () => {
-            canvas.renderAll();
-            doDownload();
-        });
-    } else {
-        doDownload();
-    }
+    const dlUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = `${sanitizeFilename(currentProjectName)}.${ext}`;
+    link.href = dlUrl;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(dlUrl), 10000);
+    showToast(`Exportado ${ext.toUpperCase()} (${mult}× · ${formatBytes(blob.size)}).`, 'info');
 }
 
-document.getElementById('btnExportPNG').addEventListener('click', () => exportCanvas('png'));
-document.getElementById('btnExportJPG').addEventListener('click', () => exportCanvas('jpeg'));
+document.getElementById('btnExportPNG').addEventListener('click', () => exportCanvasQuick('png'));
+document.getElementById('btnExportJPG').addEventListener('click', () => exportCanvasQuick('jpeg'));
 
-// Drag & Drop de imágenes en el área de trabajo
+// Drag & Drop de imágenes o proyectos .prophoto en el área de trabajo
 ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(ev =>
     container.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); })
 );
@@ -1396,7 +2274,13 @@ document.getElementById('btnExportJPG').addEventListener('click', () => exportCa
     container.addEventListener(ev, () => workspace.style.boxShadow = '0 12px 40px rgba(0,0,0,0.75)')
 );
 container.addEventListener('drop', function (e) {
-    if (e.dataTransfer.files.length > 0) addImageToCanvas(e.dataTransfer.files[0]);
+    const file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!file) return;
+    if (file.name.toLowerCase().endsWith('.prophoto') || file.type === 'application/json') {
+        openProPhotoFile(file);
+    } else {
+        addImageToCanvas(file);
+    }
 });
 
 // Atajos de teclado estilo Photoshop
@@ -1437,6 +2321,15 @@ function stepActiveBrushSize(delta) {
 }
 
 window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && isAnyModalOpen()) {
+        closeNewDocModal();
+        closeExportModal();
+        e.preventDefault();
+        return;
+    }
+
+    if (isAnyModalOpen()) return;
+
     const activeObj = canvas.getActiveObject();
     const isEditingText = activeObj && activeObj.type === 'i-text' && activeObj.isEditing;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || isEditingText) return;
@@ -1447,6 +2340,8 @@ window.addEventListener('keydown', function (e) {
         if (key === 'z') { e.shiftKey ? redo() : undo(); e.preventDefault(); }
         else if (key === 'y') { redo(); e.preventDefault(); }
         else if (key === 'd') { duplicateActiveLayer(); e.preventDefault(); }
+        else if (key === 's') { saveProPhotoProject(); e.preventDefault(); }
+        else if (key === 'e' && e.shiftKey) { openExportModal(); e.preventDefault(); }
         else if (key === '0') { fitCanvasToScreen(); e.preventDefault(); }
         else if (key === '1') { setZoom(1); e.preventDefault(); }
         else if (e.key === '+' || e.key === '=') { zoomBy(1.15); e.preventDefault(); }
@@ -2299,7 +3194,6 @@ window.addEventListener('resize', () => {
     }
 });
 
-// Rueda de ratón centrada en la posición del cursor
 container.addEventListener('wheel', function (e) {
     e.preventDefault();
     const factor = 0.9985 ** e.deltaY;
@@ -2557,6 +3451,8 @@ canvas.on('mouse:up', function () {
 // ==========================================
 function captureLayerAndPathCanvases(targetLayer, path) {
     const originalVpt = canvas.viewportTransform.slice();
+    const originalBg = canvas.backgroundColor;
+    canvas.backgroundColor = 'transparent';
     canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
     const visibilityMap = new Map();
     canvas.getObjects().forEach(obj => {
@@ -2577,6 +3473,7 @@ function captureLayerAndPathCanvases(targetLayer, path) {
         pathCanvas = canvas.toCanvasElement(1);
         canvas.remove(path);
     } finally {
+        canvas.backgroundColor = originalBg;
         canvas.getObjects().forEach(obj => obj.visible = visibilityMap.get(obj));
         canvas.setViewportTransform(originalVpt);
         canvas.renderAll();
@@ -3314,8 +4211,7 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
 
         const imgData = ctx.getImageData(0, 0, tempC.width, tempC.height);
         resizeMaskC = document.createElement('canvas');
-        resizeMaskC.width = tempC.width;
-        resizeMaskC.height = tempC.height;
+        resizeMaskC.width = tempC.width; resizeMaskC.height = tempC.height;
         const maskCtx = resizeMaskC.getContext('2d');
         maskCtx.drawImage(maskCanvas, 0, 0, tempC.width, tempC.height);
         const maskPixels = maskCtx.getImageData(0, 0, tempC.width, tempC.height);
@@ -3332,7 +4228,7 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
         const baseName = obj.name || 'Foto';
         const prevFilters = obj.filters ? [...obj.filters] : [];
         const outCanvas = tempC;
-        tempC = null; // canvasToFabricImage lo libera al finalizar toBlob
+        tempC = null;
         isHistoryProcessing = true;
 
         canvasToFabricImage(
@@ -3383,31 +4279,54 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
 });
 
 // ==========================================
-// 19. PANTALLA DE BIENVENIDA
+// 19. PANTALLA DE BIENVENIDA Y RECUPERACIÓN DE SESIÓN
 // ==========================================
 const welcomeOverlay = document.getElementById('welcome-overlay');
+const welcomeRestoreWrap = document.getElementById('welcome-restore-wrap');
+const welcomeRestoreMeta = document.getElementById('welcome-restore-meta');
+let cachedAutosaveRecord = null;
 
 document.getElementById('welcome-import').addEventListener('click', () => {
     welcomeOverlay.style.display = 'none';
+    isBootstrapped = true;
     document.getElementById('fileInput').click();
 });
 
 document.getElementById('welcome-empty').addEventListener('click', () => {
-    welcomeOverlay.style.display = 'none';
-    const rectBase = new fabric.Rect({
-        name: 'Capa Base',
-        left: canvas.width / 2 - 100,
-        top: canvas.height / 2 - 100,
-        fill: '#2680eb',
-        width: 200,
-        height: 200
-    });
-    canvas.add(rectBase);
-    canvas.setActiveObject(rectBase);
-    fitCanvasToScreen();
+    openNewDocModal();
 });
 
-updateLayersPanel();
-syncSelectQuickButtons();
-syncPropertiesPanel();
-updateFilterReadouts();
+document.getElementById('welcome-open-project').addEventListener('click', () => {
+    document.getElementById('projectFileInput').click();
+});
+
+document.getElementById('welcome-restore').addEventListener('click', () => {
+    if (cachedAutosaveRecord) {
+        loadProjectPayload(cachedAutosaveRecord, 'Sesión autoguardada restaurada.');
+    }
+});
+
+document.getElementById('welcome-discard-autosave').addEventListener('click', async () => {
+    await clearAutosaveRecord();
+    cachedAutosaveRecord = null;
+    welcomeRestoreWrap.classList.remove('visible');
+    showToast('Sesión autoguardada eliminada.', 'info');
+});
+
+// Comprueba si hay sesión previa en IndexedDB al arrancar
+(async function initApp() {
+    saveHistory(false);
+    updateLayersPanel();
+    syncSelectQuickButtons();
+    syncPropertiesPanel();
+    updateFilterReadouts();
+    renderHistoryPanel();
+
+    const saved = await readAutosaveRecord();
+    if (saved && saved.json) {
+        cachedAutosaveRecord = saved;
+        const layersTxt = saved.layerCount === 1 ? '1 capa' : `${saved.layerCount || 0} capas`;
+        welcomeRestoreMeta.textContent = `${saved.projectName || 'Sin título'} · ${saved.width}×${saved.height} px · ${layersTxt} · ${formatRelativeTime(saved.updatedAt)}`;
+        welcomeRestoreWrap.classList.add('visible');
+    }
+})();

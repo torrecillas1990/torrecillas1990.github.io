@@ -36,7 +36,7 @@
             --topbar-h: 44px;
             --context-h: 42px;
             --rail-w: 50px;
-            --dock-w: 276px;
+            --dock-w: 304px;
             --status-h: 26px;
         }
 
@@ -131,6 +131,13 @@
             color: #ffffff;
         }
 
+        .btn-compare.comparing {
+            background: #f2c94c;
+            border-color: #f2c94c;
+            color: #141414;
+            font-weight: 600;
+        }
+
         .btn-group {
             display: inline-flex;
             align-items: center;
@@ -140,7 +147,7 @@
         .btn-group .btn:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
         .btn-group .btn + .btn { margin-left: -1px; }
 
-        .field-select, .field-number {
+        .field-select, .field-number, .field-text {
             height: 28px;
             background: var(--bg-input);
             color: var(--text);
@@ -150,8 +157,9 @@
             font-size: 12px;
             outline: none;
         }
-        .field-select:focus, .field-number:focus { border-color: var(--accent); }
+        .field-select:focus, .field-number:focus, .field-text:focus { border-color: var(--accent); }
         .field-number { width: 72px; text-align: center; font-variant-numeric: tabular-nums; }
+        .field-text { width: 100%; height: 30px; padding: 0 9px; }
 
         input[type="range"] {
             accent-color: var(--accent);
@@ -169,14 +177,14 @@
         }
 
         /* ==========================================
-           OVERLAY DE BIENVENIDA
+           OVERLAY DE BIENVENIDA Y RESTAURACIÓN
         ========================================== */
         #welcome-overlay {
             position: fixed;
             inset: 0;
             background: rgba(14, 14, 14, 0.92);
             backdrop-filter: blur(8px);
-            z-index: 1000;
+            z-index: 900;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -213,10 +221,35 @@
             font-weight: 600;
         }
         .welcome-card p {
-            margin: 0 0 22px;
+            margin: 0 0 20px;
             color: var(--text-muted);
             font-size: 13px;
             line-height: 1.5;
+        }
+        #welcome-restore-wrap {
+            display: none;
+            margin-bottom: 16px;
+            padding: 12px;
+            border-radius: 8px;
+            background: rgba(38, 128, 235, 0.12);
+            border: 1px solid rgba(38, 128, 235, 0.45);
+            text-align: left;
+        }
+        #welcome-restore-wrap.visible { display: block; }
+        .welcome-restore-head {
+            font-size: 12px;
+            font-weight: 600;
+            color: #ffffff;
+            margin-bottom: 3px;
+        }
+        #welcome-restore-meta {
+            font-size: 11px;
+            color: #b7d5fa;
+            margin-bottom: 10px;
+        }
+        .welcome-restore-btns {
+            display: flex;
+            gap: 8px;
         }
         .welcome-actions {
             display: flex;
@@ -280,14 +313,43 @@
             margin: 0 2px;
         }
 
-        /* Dropdown Exportar */
+        .project-meta-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            max-width: 200px;
+            padding: 0 8px;
+            height: 24px;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-subtle);
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+        #project-name-label {
+            color: var(--text);
+            font-weight: 500;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        #autosave-indicator {
+            font-size: 10px;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+        #autosave-indicator.is-saving { color: #f2c94c; }
+        #autosave-indicator.is-saved { color: #4ec994; }
+        #autosave-indicator.is-error { color: #ff8a8f; }
+
+        /* Dropdowns (Archivo y Exportar) */
         .dropdown { position: relative; }
         .dropdown-menu {
             display: none;
             position: absolute;
             top: calc(100% + 6px);
             right: 0;
-            min-width: 195px;
+            min-width: 205px;
             background: var(--bg-panel);
             border: 1px solid var(--border);
             border-radius: 8px;
@@ -295,7 +357,17 @@
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
             z-index: 300;
         }
+        .dropdown-menu.align-left {
+            left: 0;
+            right: auto;
+            min-width: 230px;
+        }
         .dropdown.open .dropdown-menu { display: block; }
+        .dropdown-sep {
+            height: 1px;
+            background: var(--border-subtle);
+            margin: 4px 6px;
+        }
         .dropdown-item {
             width: 100%;
             background: transparent;
@@ -361,6 +433,10 @@
             font-variant-numeric: tabular-nums;
             min-width: 28px;
             font-size: 11px;
+        }
+        #tool-filters-bar .ctx-val {
+            min-width: 34px;
+            text-align: right;
         }
 
         .color-swatches {
@@ -493,6 +569,44 @@
         }
         #mainCanvas { outline: 1px solid #3a3a3a; }
 
+        /* Cursor circular de pincel en vivo */
+        #brush-cursor {
+            position: absolute;
+            top: 0;
+            left: 0;
+            border-radius: 50%;
+            border: 1.5px solid #ffffff;
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+            z-index: 95;
+            display: none;
+            will-change: transform, width, height;
+        }
+        #brush-cursor.mode-eraser { border-color: #ff6b72; }
+        #brush-cursor.mode-clone,
+        #brush-cursor.mode-blur { border-color: #4aa3ff; }
+        .brush-cursor-inner {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            border: 1px dashed rgba(255, 255, 255, 0.75);
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+            display: none;
+        }
+        .brush-cursor-dot {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 3px;
+            height: 3px;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.9);
+            box-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+        }
+
         /* Toast no intrusivo */
         #status-toast {
             position: absolute;
@@ -535,7 +649,9 @@
         }
         #mobile-info-pill strong { color: var(--text); font-weight: 600; }
 
-        /* Dock Derecho: Gestor de Capas */
+        /* ==========================================
+           DOCK DERECHO: CAPAS PRO Y PROPIEDADES
+        ========================================== */
         #mobile-sheet-backdrop {
             display: none;
             position: fixed;
@@ -574,7 +690,7 @@
         }
         .panel-header {
             height: 36px;
-            padding: 0 10px 0 12px;
+            padding: 0 8px 0 8px;
             background: var(--bg-bar);
             border-bottom: 1px solid var(--border);
             display: flex;
@@ -582,265 +698,6 @@
             justify-content: space-between;
             flex-shrink: 0;
         }
-        .panel-header-title {
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-            font-size: 12px;
-            font-weight: 600;
-            letter-spacing: 0.2px;
-        }
-        .layers-toolbar {
-            padding: 8px 10px;
-            border-bottom: 1px solid var(--border-subtle);
-            display: flex;
-            gap: 6px;
-            flex-shrink: 0;
-        }
-
-        #layers-list {
-            list-style: none;
-            margin: 0;
-            padding: 4px 0;
-            flex: 1;
-            overflow-y: auto;
-            overscroll-behavior: contain;
-        }
-        .layer-empty {
-            padding: 28px 14px;
-            text-align: center;
-            color: var(--text-muted);
-            font-size: 12px;
-        }
-        .layer-item {
-            padding: 7px 8px 7px 10px;
-            border-bottom: 1px solid var(--border-subtle);
-            border-left: 3px solid transparent;
-            display: flex;
-            align-items: center;
-            gap: 7px;
-            cursor: pointer;
-            transition: background 0.12s;
-        }
-        .layer-item:hover { background: #2c2c2c; }
-        .layer-item.active {
-            background: rgba(38, 128, 235, 0.2);
-            border-left-color: var(--accent);
-        }
-        .layer-item.is-hidden .layer-name,
-        .layer-item.is-hidden .layer-type-dot { opacity: 0.42; }
-
-        .layer-type-dot {
-            width: 24px;
-            height: 24px;
-            border-radius: 4px;
-            background: var(--bg-input);
-            border: 1px solid var(--border);
-            color: var(--text-muted);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-        .layer-name {
-            flex: 1;
-            min-width: 0;
-            font-size: 12px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .layer-rename-input {
-            flex: 1;
-            min-width: 0;
-            height: 24px;
-            background: var(--bg-input);
-            color: #ffffff;
-            border: 1px solid var(--accent);
-            border-radius: 4px;
-            padding: 0 6px;
-            font-size: 12px;
-            outline: none;
-        }
-        .layer-actions {
-            display: flex;
-            align-items: center;
-            gap: 2px;
-            flex-shrink: 0;
-        }
-        .layer-actions button {
-            width: 24px;
-            height: 24px;
-            border: none;
-            border-radius: 4px;
-            background: transparent;
-            color: var(--text-muted);
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            padding: 0;
-        }
-        .layer-actions button:hover { background: #3c3c3c; color: #ffffff; }
-        .layer-actions button.btn-del:hover { background: var(--danger); color: #ffffff; }
-
-        /* ==========================================
-           BARRA DE ESTADO INFERIOR (ESCRITORIO)
-        ========================================== */
-        #status-bar {
-            height: var(--status-h);
-            min-height: var(--status-h);
-            background: var(--bg-bar);
-            border-top: 1px solid var(--border);
-            padding: 0 10px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-size: 11px;
-            color: var(--text-muted);
-            font-variant-numeric: tabular-nums;
-            z-index: 120;
-        }
-        .status-group {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .status-item {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-        }
-        .status-item strong { color: var(--text); font-weight: 500; }
-        .status-btn {
-            background: transparent;
-            border: 1px solid transparent;
-            color: var(--text-muted);
-            border-radius: 4px;
-            padding: 1px 6px;
-            font-size: 11px;
-            cursor: pointer;
-        }
-        .status-btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border); }
-
-        /* ==========================================
-           LAYOUT ADAPTATIVO MÓVIL / TABLET (< 900px)
-        ========================================== */
-        @media (max-width: 899px) {
-            :root {
-                --topbar-h: 48px;
-                --rail-w: 100%;
-            }
-
-            .brand-name,
-            .topbar-sep,
-            .btn-label-desktop,
-            #status-bar {
-                display: none;
-            }
-
-            #mobile-info-pill { display: inline-flex; }
-
-            #main-content {
-                flex-direction: column;
-            }
-
-            #workspace-container {
-                order: 1;
-                flex: 1;
-            }
-
-            /* Barra contextual encima del dock inferior */
-            #context-bar {
-                position: fixed;
-                left: 8px;
-                right: 8px;
-                bottom: calc(66px + env(safe-area-inset-bottom));
-                height: auto;
-                min-height: 44px;
-                max-height: 36dvh;
-                padding: 8px 10px;
-                border: 1px solid var(--border);
-                border-radius: 12px;
-                background: rgba(34, 34, 34, 0.96);
-                backdrop-filter: blur(12px);
-                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
-                overflow-x: auto;
-                overflow-y: auto;
-                z-index: 160;
-            }
-            #context-bar.is-select-default:not(.has-selection) {
-                display: none;
-            }
-            .ctx-panel {
-                flex-wrap: wrap;
-                white-space: normal;
-            }
-            .ctx-divider { display: none; }
-
-            /* Dock inferior horizontal para el pulgar */
-            #panel-tools {
-                order: 2;
-                width: 100%;
-                min-width: 0;
-                height: calc(58px + env(safe-area-inset-bottom));
-                padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-                flex-direction: row;
-                align-items: center;
-                gap: 6px;
-                border-right: none;
-                border-top: 1px solid var(--border);
-                overflow-x: auto;
-                overflow-y: hidden;
-            }
-            .tool-item {
-                width: auto;
-                min-width: 54px;
-                height: 44px;
-                padding: 4px 8px;
-            }
-            .tool-label { display: block; }
-            .tool-sep {
-                width: 1px;
-                height: 26px;
-                margin: 0 2px;
-            }
-
-            /* Bottom Sheet de Capas */
-            #panel-layers {
-                position: fixed;
-                left: 0;
-                right: 0;
-                bottom: 0;
-                width: 100%;
-                min-width: 0;
-                height: 56dvh;
-                max-height: 460px;
-                border-left: none;
-                border-top: 1px solid var(--border);
-                border-radius: 16px 16px 0 0;
-                box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.75);
-                transform: translateY(100%);
-                transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
-                z-index: 220;
-                padding-bottom: env(safe-area-inset-bottom);
-            }
-            #panel-layers.open { transform: translateY(0); }
-            .sheet-handle { display: block; }
-
-            .layer-actions button {
-                width: 30px;
-                height: 30px;
-            }
-        }
-		
-		/* ==========================================
-           FASE 2: DOCK CON PESTAÑAS, CAPAS PRO Y PROPIEDADES
-        ========================================== */
-        #panel-layers {
-            --dock-w: 288px;
-        }
-
         .dock-tabs {
             display: flex;
             align-items: center;
@@ -918,12 +775,38 @@
             font-weight: 500;
         }
 
-        /* Filas de capa con tirador y miniatura en vivo */
+        #layers-list {
+            list-style: none;
+            margin: 0;
+            padding: 4px 0;
+            flex: 1;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+        .layer-empty {
+            padding: 28px 14px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 12px;
+        }
         .layer-item {
             padding: 6px 8px 6px 6px;
+            border-bottom: 1px solid var(--border-subtle);
+            border-left: 3px solid transparent;
+            display: flex;
+            align-items: center;
             gap: 7px;
             position: relative;
+            cursor: pointer;
+            transition: background 0.12s;
         }
+        .layer-item:hover { background: #2c2c2c; }
+        .layer-item.active {
+            background: rgba(38, 128, 235, 0.2);
+            border-left-color: var(--accent);
+        }
+        .layer-item.is-hidden .layer-name,
+        .layer-item.is-hidden .layer-thumb-wrap { opacity: 0.42; }
         .layer-item.is-dragging {
             opacity: 0.45;
             background: rgba(38, 128, 235, 0.16);
@@ -980,7 +863,6 @@
             height: 32px;
             display: block;
         }
-        .layer-item.is-hidden .layer-thumb-wrap { opacity: 0.4; }
 
         .layer-meta {
             flex: 1;
@@ -989,6 +871,12 @@
             flex-direction: column;
             gap: 2px;
         }
+        .layer-name {
+            font-size: 12px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
         .layer-submeta {
             font-size: 10px;
             color: var(--text-muted);
@@ -996,11 +884,40 @@
             text-overflow: ellipsis;
             white-space: nowrap;
         }
-        .layer-actions button.is-locked {
-            color: #f2c94c;
+        .layer-rename-input {
+            width: 100%;
+            min-width: 0;
+            height: 24px;
+            background: var(--bg-input);
+            color: #ffffff;
+            border: 1px solid var(--accent);
+            border-radius: 4px;
+            padding: 0 6px;
+            font-size: 12px;
+            outline: none;
         }
+        .layer-actions {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            flex-shrink: 0;
+        }
+        .layer-actions button {
+            width: 24px;
+            height: 24px;
+            border: none;
+            border-radius: 4px;
+            background: transparent;
+            color: var(--text-muted);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+        }
+        .layer-actions button:hover { background: #3c3c3c; color: #ffffff; }
+        .layer-actions button.is-locked { color: #f2c94c; }
 
-        /* Barra inferior de acciones de Capas */
         .layers-footer {
             padding: 6px 8px;
             background: var(--bg-bar);
@@ -1087,10 +1004,7 @@
             grid-template-columns: repeat(6, 1fr);
             gap: 4px;
         }
-        .align-grid .btn {
-            width: 100%;
-            padding: 0;
-        }
+        .align-grid .btn { width: 100%; padding: 0; }
 
         .props-lock-banner {
             display: none;
@@ -1106,72 +1020,435 @@
         }
         .props-lock-banner.visible { display: flex; }
 
+        /* ==========================================
+           BARRA DE ESTADO INFERIOR (ESCRITORIO)
+        ========================================== */
+        #status-bar {
+            height: var(--status-h);
+            min-height: var(--status-h);
+            background: var(--bg-bar);
+            border-top: 1px solid var(--border);
+            padding: 0 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+            z-index: 120;
+        }
+        .status-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .status-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .status-item strong { color: var(--text); font-weight: 500; }
+        .status-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-muted);
+            border-radius: 4px;
+            padding: 1px 6px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        .status-btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border); }
+
+        /* ==========================================
+           MODALES (NUEVO DOCUMENTO Y EXPORTAR AVANZADO)
+        ========================================== */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 10, 10, 0.78);
+            backdrop-filter: blur(6px);
+            z-index: 950;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .modal-backdrop.open { display: flex; }
+
+        .modal-dialog {
+            width: 100%;
+            max-width: 500px;
+            max-height: 90dvh;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .modal-header {
+            padding: 12px 14px;
+            background: var(--bg-bar);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .modal-title {
+            font-size: 14px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .modal-body {
+            padding: 14px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .modal-footer {
+            padding: 10px 14px;
+            background: var(--bg-bar);
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        .modal-presets-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+        .doc-preset-btn {
+            padding: 8px 6px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--bg-input);
+            color: var(--text);
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            text-align: center;
+            transition: border-color 0.14s, background 0.14s;
+        }
+        .doc-preset-btn:hover { background: var(--bg-hover); }
+        .doc-preset-btn.active {
+            background: rgba(38, 128, 235, 0.22);
+            border-color: var(--accent);
+        }
+        .doc-preset-btn strong { font-size: 11px; font-weight: 600; }
+        .doc-preset-btn span { font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+        .modal-dims-row {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 8px;
+            align-items: end;
+        }
+
+        .export-preview-stage {
+            height: 170px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background-color: #1a1a1a;
+            background-image:
+                linear-gradient(45deg, #262626 25%, transparent 25%),
+                linear-gradient(-45deg, #262626 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #262626 75%),
+                linear-gradient(-45deg, transparent 75%, #262626 75%);
+            background-size: 14px 14px;
+            background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            position: relative;
+            overflow: hidden;
+        }
+        #export-preview-img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+        }
+        .export-stats-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 7px 10px;
+            border-radius: 6px;
+            background: var(--bg-input);
+            border: 1px solid var(--border-subtle);
+            font-size: 11px;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+        .export-stats-bar strong { color: var(--text); }
+        #export-ios-warn {
+            display: none;
+            font-size: 11px;
+            color: #f2c94c;
+            background: rgba(242, 201, 76, 0.12);
+            border: 1px solid rgba(242, 201, 76, 0.35);
+            border-radius: 6px;
+            padding: 6px 8px;
+        }
+        #export-ios-warn.visible { display: block; }
+
+        /* ==========================================
+           LAYOUT ADAPTATIVO MÓVIL / TABLET (< 900px)
+        ========================================== */
         @media (max-width: 899px) {
+            :root {
+                --topbar-h: 48px;
+                --rail-w: 100%;
+            }
+
+            .brand-name,
+            .topbar-sep,
+            .btn-label-desktop,
+            .project-meta-pill,
+            #status-bar {
+                display: none;
+            }
+
+            #mobile-info-pill { display: inline-flex; }
+
+            #main-content { flex-direction: column; }
+
+            #workspace-container {
+                order: 1;
+                flex: 1;
+            }
+
+            /* Barra contextual encima del dock inferior */
+            #context-bar {
+                position: fixed;
+                left: 8px;
+                right: 8px;
+                bottom: calc(66px + env(safe-area-inset-bottom));
+                height: auto;
+                min-height: 44px;
+                max-height: 36dvh;
+                padding: 8px 10px;
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                background: rgba(34, 34, 34, 0.96);
+                backdrop-filter: blur(12px);
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+                overflow-x: auto;
+                overflow-y: auto;
+                z-index: 160;
+            }
+            #context-bar.is-select-default:not(.has-selection) { display: none; }
+            .ctx-panel { flex-wrap: wrap; white-space: normal; }
+            .ctx-divider { display: none; }
+
+            /* Dock inferior horizontal para el pulgar */
+            #panel-tools {
+                order: 2;
+                width: 100%;
+                min-width: 0;
+                height: calc(58px + env(safe-area-inset-bottom));
+                padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+                flex-direction: row;
+                align-items: center;
+                gap: 6px;
+                border-right: none;
+                border-top: 1px solid var(--border);
+                overflow-x: auto;
+                overflow-y: hidden;
+            }
+            .tool-item {
+                width: auto;
+                min-width: 54px;
+                height: 44px;
+                padding: 4px 8px;
+            }
+            .tool-label { display: block; }
+            .tool-sep {
+                width: 1px;
+                height: 26px;
+                margin: 0 2px;
+            }
+
+            /* Bottom Sheet de Capas y Propiedades */
             #panel-layers {
+                position: fixed;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                width: 100%;
+                min-width: 0;
                 height: 60dvh;
                 max-height: 520px;
+                border-left: none;
+                border-top: 1px solid var(--border);
+                border-radius: 16px 16px 0 0;
+                box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.75);
+                transform: translateY(100%);
+                transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+                z-index: 220;
+                padding-bottom: env(safe-area-inset-bottom);
             }
-            .layer-drag-handle {
-                width: 24px;
-                height: 36px;
-            }
+            #panel-layers.open { transform: translateY(0); }
+            .sheet-handle { display: block; }
+
+            .layer-drag-handle { width: 24px; height: 36px; }
+            .layer-actions button { width: 30px; height: 30px; }
             .layers-footer .btn { height: 34px; }
+
+            .modal-presets-grid { grid-template-columns: repeat(2, 1fr); }
+            .welcome-actions { flex-direction: column; }
         }
 		
 		/* ==========================================
-           FASE 3: CURSOR DE PINCEL EN VIVO Y AJUSTES PRO
+           PESTAÑA DE HISTORIAL VISUAL Y MEDIDOR RAM
         ========================================== */
-        #brush-cursor {
-            position: absolute;
-            top: 0;
-            left: 0;
-            border-radius: 50%;
-            border: 1.5px solid #ffffff;
-            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
-            pointer-events: none;
-            z-index: 95;
-            display: none;
-            will-change: transform, width, height;
-        }
-        #brush-cursor.mode-eraser {
-            border-color: #ff6b72;
-        }
-        #brush-cursor.mode-clone,
-        #brush-cursor.mode-blur {
-            border-color: #4aa3ff;
-        }
-        .brush-cursor-inner {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            border-radius: 50%;
-            border: 1px dashed rgba(255, 255, 255, 0.75);
-            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
-            display: none;
-        }
-        .brush-cursor-dot {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 3px;
-            height: 3px;
-            transform: translate(-50%, -50%);
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 0.9);
-            box-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+        .dock-tab {
+            padding: 0 7px;
+            font-size: 11px;
+            gap: 5px;
         }
 
-        .btn-compare.comparing {
-            background: #f2c94c;
-            border-color: #f2c94c;
-            color: #141414;
+        .history-ram-card {
+            padding: 9px 10px;
+            background: #202020;
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .history-ram-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+        .history-ram-head strong {
+            color: var(--text);
             font-weight: 600;
         }
+        .history-ram-bar {
+            width: 100%;
+            height: 5px;
+            border-radius: 99px;
+            background: #141414;
+            border: 1px solid var(--border-subtle);
+            overflow: hidden;
+        }
+        .history-ram-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--accent);
+            border-radius: 99px;
+            transition: width 0.22s ease, background 0.22s ease;
+        }
+        .history-ram-fill.is-warn { background: #f2c94c; }
+        .history-ram-fill.is-danger { background: var(--danger); }
 
-        #tool-filters-bar .ctx-val {
-            min-width: 34px;
-            text-align: right;
+        .history-ram-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+
+        #history-list {
+            list-style: none;
+            margin: 0;
+            padding: 4px 0;
+            flex: 1;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+        .history-item {
+            padding: 7px 10px;
+            border-bottom: 1px solid var(--border-subtle);
+            border-left: 3px solid transparent;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            transition: background 0.12s, opacity 0.12s;
+        }
+        .history-item:hover { background: #2c2c2c; }
+        .history-item.active {
+            background: rgba(38, 128, 235, 0.22);
+            border-left-color: var(--accent);
+        }
+        .history-item.is-future {
+            opacity: 0.45;
+        }
+        .history-item.is-future:hover {
+            opacity: 0.8;
+        }
+        .history-step-num {
+            min-width: 18px;
+            height: 18px;
+            padding: 0 4px;
+            border-radius: 4px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            font-size: 10px;
+            font-variant-numeric: tabular-nums;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .history-item.active .history-step-num {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .history-icon {
+            color: var(--text-muted);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .history-item.active .history-icon { color: #ffffff; }
+        .history-label {
+            flex: 1;
+            min-width: 0;
+            font-size: 12px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .history-time {
+            font-size: 10px;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
+        }
+
+        .history-footer {
+            padding: 6px 8px;
+            background: var(--bg-bar);
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .history-footer .btn { height: 28px; }
+        @media (max-width: 899px) {
+            .history-footer .btn { height: 34px; }
         }
     </style>
 </head>
@@ -1183,6 +1460,16 @@
             <div class="welcome-logo">Ps</div>
             <h1>ProPhoto Editor</h1>
             <p>Edición fotográfica por capas, herramientas vectoriales, filtros en tiempo real y recorte con IA local.</p>
+
+            <div id="welcome-restore-wrap">
+                <div class="welcome-restore-head">Sesión autoguardada encontrada</div>
+                <div id="welcome-restore-meta">-</div>
+                <div class="welcome-restore-btns">
+                    <button id="welcome-restore" class="btn btn-primary" style="flex: 1;">Continuar sesión</button>
+                    <button id="welcome-discard-autosave" class="btn btn-danger">Descartar</button>
+                </div>
+            </div>
+
             <div class="welcome-actions">
                 <button id="welcome-import" class="btn btn-primary welcome-btn">
                     <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -1190,9 +1477,13 @@
                 </button>
                 <button id="welcome-empty" class="btn welcome-btn">
                     <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
-                    Lienzo nuevo
+                    Nuevo documento
                 </button>
             </div>
+            <button id="welcome-open-project" class="btn btn-ghost" style="width: 100%; margin-top: 10px;">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                Abrir proyecto .prophoto
+            </button>
         </div>
     </div>
 
@@ -1204,11 +1495,42 @@
                 <span class="brand-name">ProPhoto</span>
             </div>
             <div class="topbar-sep"></div>
-            <button id="btnUpload" class="btn" title="Importar imagen">
-                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                <span class="btn-label-desktop">Importar</span>
-            </button>
+
+            <!-- Menú Archivo -->
+            <div class="dropdown" id="file-dropdown">
+                <button id="btnFileMenu" class="btn" title="Menú Archivo">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <span class="btn-label-desktop">Archivo</span>
+                </button>
+                <div class="dropdown-menu align-left">
+                    <button id="btnNewDoc" class="dropdown-item">
+                        <span>Nuevo documento…</span>
+                        <span class="hint">Presets</span>
+                    </button>
+                    <button id="btnUpload" class="dropdown-item">
+                        <span>Importar imagen…</span>
+                        <span class="hint">Añadir capa</span>
+                    </button>
+                    <div class="dropdown-sep"></div>
+                    <button id="btnOpenProject" class="dropdown-item">
+                        <span>Abrir proyecto…</span>
+                        <span class="hint">.prophoto</span>
+                    </button>
+                    <button id="btnSaveProject" class="dropdown-item">
+                        <span>Guardar proyecto</span>
+                        <span class="hint">Ctrl+S</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="project-meta-pill" title="Proyecto actual y estado de autoguardado">
+                <span id="project-name-label">Sin título</span>
+                <span>·</span>
+                <span id="autosave-indicator">Listo</span>
+            </div>
+
             <input type="file" id="fileInput" accept="image/*" style="display: none;">
+            <input type="file" id="projectFileInput" accept=".prophoto,application/json" style="display: none;">
         </div>
 
         <div class="topbar-group">
@@ -1227,17 +1549,22 @@
 
         <div class="topbar-group">
             <div class="dropdown" id="export-dropdown">
-                <button id="btnExportMenu" class="btn btn-primary" title="Exportar proyecto">
+                <button id="btnExportMenu" class="btn btn-primary" title="Exportar imagen">
                     <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                     <span class="btn-label-desktop">Exportar</span>
                 </button>
                 <div class="dropdown-menu">
+                    <button id="btnOpenExportModal" class="dropdown-item">
+                        <span>Exportar avanzado…</span>
+                        <span class="hint">Ctrl+Shift+E</span>
+                    </button>
+                    <div class="dropdown-sep"></div>
                     <button id="btnExportPNG" class="dropdown-item">
-                        <span>Exportar PNG</span>
+                        <span>Rápido PNG (2×)</span>
                         <span class="hint">Transparente</span>
                     </button>
                     <button id="btnExportJPG" class="dropdown-item">
-                        <span>Exportar JPG</span>
+                        <span>Rápido JPG (2×)</span>
                         <span class="hint">Fondo blanco</span>
                     </button>
                 </div>
@@ -1552,7 +1879,7 @@
                 <svg class="ico" viewBox="0 0 24 24"><path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"/><circle cx="5" cy="16" r="2"/></svg>
                 <span class="tool-label">Lazo</span>
             </button>
-			<button class="tool-item" id="tool-brush" title="Pincel libre (B)">
+            <button class="tool-item" id="tool-brush" title="Pincel libre (B)">
                 <svg class="ico" viewBox="0 0 24 24"><path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/><path d="M14.5 17.5 4.5 15"/></svg>
                 <span class="tool-label">Pincel</span>
             </button>
@@ -1612,7 +1939,7 @@
                 <span id="mobile-zoom">100%</span>
             </div>
             <div id="status-toast" role="status" aria-live="polite"></div>
-			<div id="brush-cursor" aria-hidden="true">
+            <div id="brush-cursor" aria-hidden="true">
                 <div class="brush-cursor-inner"></div>
                 <div class="brush-cursor-dot"></div>
             </div>
@@ -1634,6 +1961,10 @@
                     <button id="tab-btn-props" class="dock-tab" role="tab" aria-selected="false">
                         <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
                         Propiedades
+                    </button>
+                    <button id="tab-btn-history" class="dock-tab" role="tab" aria-selected="false">
+                        <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+                        Historial
                     </button>
                 </div>
                 <button id="btnCloseLayers" class="btn btn-ghost btn-icon" style="width: 24px; height: 24px;" title="Ocultar panel">
@@ -1774,6 +2105,40 @@
                     </div>
                 </div>
             </div>
+			
+			<!-- PESTAÑA 3: HISTORIAL VISUAL Y RAM -->
+            <div id="tab-pane-history" class="dock-pane" role="tabpanel">
+                <div class="history-ram-card">
+                    <div class="history-ram-head">
+                        <span>RAM del historial</span>
+                        <strong id="history-ram-text">0.00 / 250 MB</strong>
+                    </div>
+                    <div class="history-ram-bar">
+                        <div id="history-ram-fill" class="history-ram-fill"></div>
+                    </div>
+                    <div class="history-ram-meta">
+                        <span id="history-steps-meta">1 / 30 pasos</span>
+                        <span id="history-assets-meta">0 imágenes únicas</span>
+                    </div>
+                </div>
+
+                <ul id="history-list"></ul>
+
+                <div class="history-footer">
+                    <div class="btn-group">
+                        <button id="btnHistoryStepBack" class="btn btn-icon" title="Paso anterior (Ctrl+Z)" disabled>
+                            <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+                        </button>
+                        <button id="btnHistoryStepForward" class="btn btn-icon" title="Paso siguiente (Ctrl+Y)" disabled>
+                            <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+                        </button>
+                    </div>
+                    <button id="btnCompactHistory" class="btn" style="flex: 1;" title="Conservar solo el estado actual y liberar RAM" disabled>
+                        <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                        Compactar RAM
+                    </button>
+                </div>
+            </div>
         </aside>
 
     </main>
@@ -1796,6 +2161,156 @@
             <div class="status-item">XY: <strong id="info-coords" style="min-width: 64px; text-align: right;">0, 0</strong></div>
         </div>
     </footer>
+
+    <!-- MODAL: NUEVO DOCUMENTO -->
+    <div id="modal-new-doc" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-new-doc-title">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <span id="modal-new-doc-title" class="modal-title">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    Nuevo documento
+                </span>
+                <button id="btn-close-new-doc" class="btn btn-ghost btn-icon" title="Cerrar">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="prop-field">
+                    <label for="new-doc-name">Nombre del proyecto</label>
+                    <input type="text" id="new-doc-name" class="field-text" value="Sin título" placeholder="Nombre del proyecto">
+                </div>
+
+                <div class="prop-field">
+                    <label>Presets rápidos</label>
+                    <div class="modal-presets-grid">
+                        <button type="button" class="doc-preset-btn active" data-w="1080" data-h="1080" data-name="Instagram Post">
+                            <strong>Instagram 1:1</strong><span>1080 × 1080</span>
+                        </button>
+                        <button type="button" class="doc-preset-btn" data-w="1080" data-h="1920" data-name="Stories Reels">
+                            <strong>Stories / Reels</strong><span>1080 × 1920</span>
+                        </button>
+                        <button type="button" class="doc-preset-btn" data-w="1920" data-h="1080" data-name="Full HD">
+                            <strong>Full HD 16:9</strong><span>1920 × 1080</span>
+                        </button>
+                        <button type="button" class="doc-preset-btn" data-w="1280" data-h="720" data-name="Miniatura YouTube">
+                            <strong>YouTube Thumb</strong><span>1280 × 720</span>
+                        </button>
+                        <button type="button" class="doc-preset-btn" data-w="1240" data-h="1754" data-name="Documento A4">
+                            <strong>A4 (150 dpi)</strong><span>1240 × 1754</span>
+                        </button>
+                        <button type="button" class="doc-preset-btn" data-w="800" data-h="600" data-name="Lienzo Clásico">
+                            <strong>Clásico</strong><span>800 × 600</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="modal-dims-row">
+                    <div class="prop-field">
+                        <label for="new-doc-width">Ancho (px)</label>
+                        <input type="number" id="new-doc-width" class="field-number" min="16" max="8192" value="1080">
+                    </div>
+                    <button type="button" id="btn-swap-doc-dims" class="btn btn-icon" title="Intercambiar orientación">
+                        <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                    </button>
+                    <div class="prop-field">
+                        <label for="new-doc-height">Alto (px)</label>
+                        <input type="number" id="new-doc-height" class="field-number" min="16" max="8192" value="1080">
+                    </div>
+                </div>
+
+                <div class="props-grid-2">
+                    <div class="prop-field">
+                        <label for="new-doc-bg-type">Contenido de fondo</label>
+                        <select id="new-doc-bg-type" class="field-select">
+                            <option value="transparent">Transparente</option>
+                            <option value="white">Blanco</option>
+                            <option value="black">Negro</option>
+                            <option value="custom">Color personalizado</option>
+                        </select>
+                    </div>
+                    <div class="prop-field" id="new-doc-bg-color-wrap" style="display: none;">
+                        <label for="new-doc-bg-color">Color de fondo</label>
+                        <input type="color" id="new-doc-bg-color" value="#1e1e1e" style="width: 100%; height: 28px;">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="btn-cancel-new-doc" class="btn">Cancelar</button>
+                <button type="button" id="btn-create-new-doc" class="btn btn-primary">Crear documento</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: EXPORTAR AVANZADO -->
+    <div id="modal-export" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-export-title">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <span id="modal-export-title" class="modal-title">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Exportar imagen
+                </span>
+                <button id="btn-close-export" class="btn btn-ghost btn-icon" title="Cerrar">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="export-preview-stage">
+                    <img id="export-preview-img" alt="Vista previa de exportación">
+                </div>
+
+                <div class="export-stats-bar">
+                    <span>Salida: <strong id="export-out-dims">-</strong></span>
+                    <span>Peso estimado: <strong id="export-est-size">Calculando…</strong></span>
+                </div>
+
+                <div id="export-ios-warn"></div>
+
+                <div class="prop-field">
+                    <label for="export-filename">Nombre de archivo</label>
+                    <input type="text" id="export-filename" class="field-text" value="Sin título">
+                </div>
+
+                <div class="props-grid-2">
+                    <div class="prop-field">
+                        <label for="export-format">Formato</label>
+                        <select id="export-format" class="field-select">
+                            <option value="image/png">PNG (Sin pérdida / Alfa)</option>
+                            <option value="image/jpeg">JPG (Fotografía)</option>
+                            <option value="image/webp">WebP (Ligero / Web)</option>
+                        </select>
+                    </div>
+                    <div class="prop-field">
+                        <label for="export-scale">Escala de resolución</label>
+                        <select id="export-scale" class="field-select">
+                            <option value="0.5">0.5× (Reducida)</option>
+                            <option value="1">1× (Original)</option>
+                            <option value="2" selected>2× (Alta resolución)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="prop-field" id="export-quality-row" style="display: none;">
+                    <label style="display: flex; justify-content: space-between;">
+                        <span>Calidad de compresión</span>
+                        <strong id="export-quality-val" style="color: var(--text);">92%</strong>
+                    </label>
+                    <input type="range" id="export-quality" min="10" max="100" step="1" value="92">
+                </div>
+
+                <div class="prop-field" id="export-jpg-bg-row" style="display: none;">
+                    <label for="export-jpg-bg">Fondo para zonas transparentes (JPG)</label>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <input type="color" id="export-jpg-bg" value="#ffffff" style="width: 48px; height: 28px;">
+                        <span style="font-size: 11px; color: var(--text-muted);">JPG no admite transparencia; se rellenará con este color.</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="btn-cancel-export" class="btn">Cancelar</button>
+                <button type="button" id="btn-confirm-export" class="btn btn-primary">Descargar archivo</button>
+            </div>
+        </div>
+    </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
     <script src="app.js"></script>
