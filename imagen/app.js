@@ -1,38 +1,105 @@
 // ==========================================
-// 1. CONFIGURACIÓN BASE Y PANELES COLAPSABLES
+// 1. CONFIGURACIÓN BASE Y UTILIDADES UI
 // ==========================================
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.error(e)));
 }
 
 const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+const isDesktopViewport = () => window.innerWidth >= 900;
 
-// Controles más cómodos en pantallas táctiles
 fabric.Object.prototype.set({
     transparentCorners: false,
     cornerColor: '#ffffff',
-    cornerStrokeColor: '#000000',
-    borderColor: '#00bfff',
-    cornerSize: isTouchDevice ? 20 : 11,
-    touchCornerSize: 36,
+    cornerStrokeColor: '#2680eb',
+    borderColor: '#2680eb',
+    cornerSize: isTouchDevice ? 18 : 10,
+    touchCornerSize: 34,
     padding: isTouchDevice ? 8 : 4
 });
 
-const panelTools = document.getElementById('panel-tools');
+// Iconos SVG reutilizables para elementos dinámicos (capas)
+const ICONS = {
+    image: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+    text: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
+    shape: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>',
+    path: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>',
+    rename: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
+    merge: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><line x1="4" y1="20" x2="20" y2="20"/></svg>',
+    eye: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+    eyeOff: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+    up: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>',
+    down: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>',
+    trash: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>'
+};
+
 const panelLayers = document.getElementById('panel-layers');
+const mobileBackdrop = document.getElementById('mobile-sheet-backdrop');
+const btnToggleLayers = document.getElementById('btnToggleLayers');
 const btnUndo = document.getElementById('btnUndo');
 const btnRedo = document.getElementById('btnRedo');
+const contextBar = document.getElementById('context-bar');
+const statusToast = document.getElementById('status-toast');
+const exportDropdown = document.getElementById('export-dropdown');
+const btnExportMenu = document.getElementById('btnExportMenu');
 
-document.getElementById('btnToggleTools').addEventListener('click', () => {
-    panelTools.classList.toggle('open');
-    panelLayers.classList.remove('open');
+let toastTimer = null;
+function showToast(message, type = 'info', duration = 2600) {
+    clearTimeout(toastTimer);
+    statusToast.textContent = message;
+    statusToast.className = `visible ${type}`;
+    if (duration > 0) {
+        toastTimer = setTimeout(() => statusToast.classList.remove('visible'), duration);
+    }
+}
+
+function hideToast() {
+    clearTimeout(toastTimer);
+    statusToast.classList.remove('visible');
+}
+
+function toHexColor(color, fallback = '#2680eb') {
+    if (!color || color === 'transparent') return fallback;
+    try {
+        const hex = new fabric.Color(color).toHex();
+        return hex ? `#${hex.slice(0, 6).toLowerCase()}` : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
+// Panel de capas adaptativo (Dock en escritorio / Bottom Sheet en móvil)
+function setLayersPanelState(open) {
+    if (isDesktopViewport()) {
+        panelLayers.classList.toggle('collapsed', !open);
+        panelLayers.classList.remove('open');
+        mobileBackdrop.classList.remove('visible');
+        btnToggleLayers.classList.toggle('active', open);
+        setTimeout(() => canvas.calcOffset(), 220);
+    } else {
+        panelLayers.classList.remove('collapsed');
+        panelLayers.classList.toggle('open', open);
+        mobileBackdrop.classList.toggle('visible', open);
+        btnToggleLayers.classList.toggle('active', open);
+    }
+}
+
+btnToggleLayers.addEventListener('click', () => {
+    const isOpen = isDesktopViewport()
+        ? !panelLayers.classList.contains('collapsed')
+        : panelLayers.classList.contains('open');
+    setLayersPanelState(!isOpen);
 });
-document.getElementById('btnCloseTools').addEventListener('click', () => panelTools.classList.remove('open'));
-document.getElementById('btnToggleLayers').addEventListener('click', () => {
-    panelLayers.classList.toggle('open');
-    panelTools.classList.remove('open');
+
+document.getElementById('btnCloseLayers').addEventListener('click', () => setLayersPanelState(false));
+mobileBackdrop.addEventListener('click', () => setLayersPanelState(false));
+
+// Menú desplegable de Exportación
+btnExportMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    exportDropdown.classList.toggle('open');
 });
-document.getElementById('btnCloseLayers').addEventListener('click', () => panelLayers.classList.remove('open'));
+document.addEventListener('click', () => exportDropdown.classList.remove('open'));
 
 // ==========================================
 // 2. INICIALIZACIÓN DEL LIENZO
@@ -41,11 +108,15 @@ const container = document.getElementById('workspace-container');
 const workspace = document.getElementById('workspace');
 
 const canvas = new fabric.Canvas('mainCanvas', {
-    width: window.innerWidth < 800 ? Math.round(window.innerWidth * 0.92) : 800,
-    height: window.innerHeight < 600 ? Math.round(window.innerHeight * 0.65) : 600,
+    width: window.innerWidth < 800 ? Math.round(window.innerWidth * 0.9) : 800,
+    height: window.innerHeight < 600 ? Math.round(window.innerHeight * 0.58) : 600,
     backgroundColor: 'transparent',
     preserveObjectStacking: true
 });
+
+if (!isDesktopViewport()) {
+    btnToggleLayers.classList.remove('active');
+}
 
 // ==========================================
 // 3. SISTEMA DE HISTORIAL (ATÓMICO Y ACOTADO)
@@ -88,6 +159,7 @@ function loadHistoryState(step) {
         canvas.renderAll();
         updateLayersPanel();
         updateInfoBar();
+        syncSelectQuickButtons();
         isHistoryProcessing = false;
         updateHistoryButtons();
     });
@@ -107,7 +179,6 @@ function redo() {
     }
 }
 
-// Estado inicial vacío
 saveHistory();
 
 // ==========================================
@@ -115,6 +186,14 @@ saveHistory();
 // ==========================================
 const layersList = document.getElementById('layers-list');
 const btnDuplicateLayer = document.getElementById('btnDuplicateLayer');
+const layersCountBadge = document.getElementById('layers-count-badge');
+
+function getLayerTypeIcon(obj) {
+    if (obj.type === 'image') return ICONS.image;
+    if (obj.type === 'i-text' || obj.type === 'text') return ICONS.text;
+    if (obj.type === 'path') return ICONS.path;
+    return ICONS.shape;
+}
 
 function startRenameLayer(obj, nameSpan) {
     const currentName = nameSpan.textContent;
@@ -155,7 +234,7 @@ function startRenameLayer(obj, nameSpan) {
 
 function duplicateActiveLayer() {
     const activeObj = canvas.getActiveObject();
-    if (!activeObj || activeObj.name === 'CropOverlay') return;
+    if (!activeObj || activeObj.name === 'CropOverlay' || activeObj.type === 'activeSelection') return;
 
     activeObj.clone((cloned) => {
         const baseName = activeObj.name || activeObj.type;
@@ -176,27 +255,36 @@ btnDuplicateLayer.addEventListener('click', duplicateActiveLayer);
 
 function updateLayersPanel() {
     layersList.innerHTML = '';
-    const objects = canvas.getObjects();
+    const objects = canvas.getObjects().filter(o => o.name !== 'CropOverlay');
     const activeObject = canvas.getActiveObject();
+    const canDuplicate = !!activeObject && activeObject.name !== 'CropOverlay' && activeObject.type !== 'activeSelection';
 
-    // Habilita o deshabilita el botón según haya una capa válida seleccionada
-    btnDuplicateLayer.disabled = !activeObject || activeObject.name === 'CropOverlay';
+    btnDuplicateLayer.disabled = !canDuplicate;
+    if (layersCountBadge) layersCountBadge.textContent = objects.length;
+
+    if (objects.length === 0) {
+        layersList.innerHTML = '<li class="layer-empty">Sin capas en el lienzo</li>';
+        return;
+    }
 
     for (let i = objects.length - 1; i >= 0; i--) {
         const obj = objects[i];
-        if (obj.name === 'CropOverlay') continue;
-
         const li = document.createElement('li');
         li.className = 'layer-item';
         if (obj === activeObject) li.classList.add('active');
+        if (!obj.visible) li.classList.add('is-hidden');
 
         li.addEventListener('click', (e) => {
-            if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'INPUT') {
+            if (!e.target.closest('button') && e.target.tagName !== 'INPUT') {
                 canvas.setActiveObject(obj);
                 canvas.renderAll();
-                if (window.innerWidth < 640) panelLayers.classList.remove('open');
+                if (!isDesktopViewport()) setLayersPanelState(false);
             }
         });
+
+        const typeIcon = document.createElement('span');
+        typeIcon.className = 'layer-type-dot';
+        typeIcon.innerHTML = getLayerTypeIcon(obj);
 
         const nameSpan = document.createElement('span');
         nameSpan.className = 'layer-name';
@@ -210,18 +298,27 @@ function updateLayersPanel() {
         const actionsDiv = document.createElement('div');
         actionsDiv.className = 'layer-actions';
 
+        const btnRename = document.createElement('button');
+        btnRename.innerHTML = ICONS.rename;
+        btnRename.title = 'Renombrar capa';
+        btnRename.onclick = (e) => {
+            e.stopPropagation();
+            startRenameLayer(obj, nameSpan);
+        };
+
         if (i > 0) {
             const btnMerge = document.createElement('button');
-            btnMerge.innerHTML = '🔗';
-            btnMerge.title = 'Fusionar con la de abajo';
-            btnMerge.onclick = () => mergeLayerDown(obj);
+            btnMerge.innerHTML = ICONS.merge;
+            btnMerge.title = 'Fusionar con la capa inferior';
+            btnMerge.onclick = (e) => { e.stopPropagation(); mergeLayerDown(obj); };
             actionsDiv.appendChild(btnMerge);
         }
 
         const btnVisibility = document.createElement('button');
-        btnVisibility.textContent = obj.visible ? '👁️' : '🙈';
-        btnVisibility.title = 'Mostrar / Ocultar';
-        btnVisibility.onclick = () => {
+        btnVisibility.innerHTML = obj.visible ? ICONS.eye : ICONS.eyeOff;
+        btnVisibility.title = obj.visible ? 'Ocultar capa' : 'Mostrar capa';
+        btnVisibility.onclick = (e) => {
+            e.stopPropagation();
             obj.set('visible', !obj.visible);
             canvas.renderAll();
             updateLayersPanel();
@@ -229,9 +326,10 @@ function updateLayersPanel() {
         };
 
         const btnUp = document.createElement('button');
-        btnUp.innerHTML = '↑';
+        btnUp.innerHTML = ICONS.up;
         btnUp.title = 'Subir capa';
-        btnUp.onclick = () => {
+        btnUp.onclick = (e) => {
+            e.stopPropagation();
             canvas.bringForward(obj);
             canvas.renderAll();
             updateLayersPanel();
@@ -239,9 +337,10 @@ function updateLayersPanel() {
         };
 
         const btnDown = document.createElement('button');
-        btnDown.innerHTML = '↓';
+        btnDown.innerHTML = ICONS.down;
         btnDown.title = 'Bajar capa';
-        btnDown.onclick = () => {
+        btnDown.onclick = (e) => {
+            e.stopPropagation();
             canvas.sendBackwards(obj);
             canvas.renderAll();
             updateLayersPanel();
@@ -249,16 +348,18 @@ function updateLayersPanel() {
         };
 
         const btnDelete = document.createElement('button');
-        btnDelete.innerHTML = '🗑️';
+        btnDelete.className = 'btn-del';
+        btnDelete.innerHTML = ICONS.trash;
         btnDelete.title = 'Eliminar capa';
-        btnDelete.onclick = () => {
+        btnDelete.onclick = (e) => {
+            e.stopPropagation();
             canvas.remove(obj);
             canvas.discardActiveObject();
             canvas.renderAll();
         };
 
-        actionsDiv.append(btnVisibility, btnUp, btnDown, btnDelete);
-        li.append(nameSpan, actionsDiv);
+        actionsDiv.append(btnRename, btnVisibility, btnUp, btnDown, btnDelete);
+        li.append(typeIcon, nameSpan, actionsDiv);
         layersList.appendChild(li);
     }
 }
@@ -269,6 +370,10 @@ function mergeLayerDown(topObj) {
     if (topIdx <= 0) return;
 
     const bottomObj = objects[topIdx - 1];
+    if (!topObj.visible && !bottomObj.visible) {
+        return showToast('Ambas capas están ocultas; muestra al menos una para fusionar.', 'error');
+    }
+
     const topBound = topObj.getBoundingRect(true, true);
     const bottomBound = bottomObj.getBoundingRect(true, true);
 
@@ -276,13 +381,13 @@ function mergeLayerDown(topObj) {
     const minY = Math.min(topBound.top, bottomBound.top);
     const maxX = Math.max(topBound.left + topBound.width, bottomBound.left + bottomBound.width);
     const maxY = Math.max(topBound.top + topBound.height, bottomBound.top + bottomBound.height);
-    const finalWidth = maxX - minX;
-    const finalHeight = maxY - minY;
+    const finalWidth = Math.max(1, maxX - minX);
+    const finalHeight = Math.max(1, maxY - minY);
 
     const visibilityMap = new Map();
     canvas.getObjects().forEach(obj => {
         visibilityMap.set(obj, obj.visible);
-        obj.visible = (obj === topObj || obj === bottomObj);
+        obj.visible = (obj === topObj || obj === bottomObj) && visibilityMap.get(obj);
     });
 
     const originalVpt = canvas.viewportTransform.slice();
@@ -319,6 +424,7 @@ function mergeLayerDown(topObj) {
         isHistoryProcessing = false;
         saveHistory();
         updateLayersPanel();
+        updateInfoBar();
         canvas.renderAll();
     });
 }
@@ -327,7 +433,7 @@ function mergeLayerDown(topObj) {
 // 5. IMPORTAR, EXPORTAR Y EVENTOS GLOBALES
 // ==========================================
 function addImageToCanvas(file) {
-    if (!file.type.match('image.*')) return alert('Imagen no válida.');
+    if (!file || !file.type.match('image.*')) return showToast('El archivo seleccionado no es una imagen válida.', 'error');
     const reader = new FileReader();
     reader.onload = function (event) {
         const imgObj = new Image();
@@ -341,7 +447,7 @@ function addImageToCanvas(file) {
                 top: canvas.height / 2,
                 originX: 'center',
                 originY: 'center',
-                name: 'Foto'
+                name: file.name ? file.name.replace(/\.[^/.]+$/, '') : 'Foto'
             });
             canvas.add(fabricImg);
             canvas.setActiveObject(fabricImg);
@@ -363,27 +469,36 @@ document.getElementById('fileInput').addEventListener('change', function (e) {
 });
 
 function exportCanvas(format) {
+    exportDropdown.classList.remove('open');
     const originalVpt = canvas.viewportTransform.slice();
     const originalBg = canvas.backgroundColor;
 
     canvas.discardActiveObject();
     canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
-    // Fondo blanco para JPG (evita que la transparencia salga negra)
+
+    const doDownload = () => {
+        const link = document.createElement('a');
+        link.download = `prophoto-${Date.now()}.${format === 'jpeg' ? 'jpg' : 'png'}`;
+        link.href = canvas.toDataURL({ format, quality: 0.95, multiplier: 2 });
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        canvas.setBackgroundColor(originalBg, () => {
+            canvas.setViewportTransform(originalVpt);
+            canvas.renderAll();
+        });
+        showToast(`Imagen exportada en ${format === 'jpeg' ? 'JPG' : 'PNG'}.`, 'info');
+    };
+
     if (format === 'jpeg') {
-        canvas.setBackgroundColor('#ffffff', canvas.renderAll.bind(canvas));
+        canvas.setBackgroundColor('#ffffff', () => {
+            canvas.renderAll();
+            doDownload();
+        });
+    } else {
+        doDownload();
     }
-
-    const link = document.createElement('a');
-    link.download = `proyecto-foto-${Date.now()}.${format === 'jpeg' ? 'jpg' : 'png'}`;
-    link.href = canvas.toDataURL({ format: format, quality: 0.95, multiplier: 2 });
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    canvas.setBackgroundColor(originalBg, () => {
-        canvas.setViewportTransform(originalVpt);
-        canvas.renderAll();
-    });
 }
 
 document.getElementById('btnExportPNG').addEventListener('click', () => exportCanvas('png'));
@@ -394,28 +509,55 @@ document.getElementById('btnExportJPG').addEventListener('click', () => exportCa
     container.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); })
 );
 ['dragenter', 'dragover'].forEach(ev =>
-    container.addEventListener(ev, () => workspace.style.boxShadow = '0 0 25px #00bfff')
+    container.addEventListener(ev, () => workspace.style.boxShadow = '0 0 0 2px #2680eb, 0 12px 40px rgba(0,0,0,0.75)')
 );
 ['dragleave', 'drop'].forEach(ev =>
-    container.addEventListener(ev, () => workspace.style.boxShadow = '0 0 25px rgba(0,0,0,0.85)')
+    container.addEventListener(ev, () => workspace.style.boxShadow = '0 12px 40px rgba(0,0,0,0.75)')
 );
 container.addEventListener('drop', function (e) {
     if (e.dataTransfer.files.length > 0) addImageToCanvas(e.dataTransfer.files[0]);
 });
 
-// Atajos de teclado para escritorio
+// Atajos de teclado estilo Photoshop
 let isSpacePanning = false;
+let arrowNudgeDirty = false;
+
+const TOOL_SHORTCUTS = {
+    v: 'tool-select',
+    h: 'tool-pan',
+    c: 'tool-crop',
+    l: 'tool-lasso',
+    s: 'tool-clone',
+    e: 'tool-eraser',
+    r: 'tool-blur-brush',
+    t: 'tool-text',
+    u: 'tool-shapes',
+    i: 'tool-color',
+    a: 'tool-filters'
+};
+
 window.addEventListener('keydown', function (e) {
     const activeObj = canvas.getActiveObject();
     const isEditingText = activeObj && activeObj.type === 'i-text' && activeObj.isEditing;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || isEditingText) return;
-	
-	if (e.ctrlKey || e.metaKey) {
-        const key = e.key.toLowerCase();
+
+    const key = e.key.toLowerCase();
+
+    if (e.ctrlKey || e.metaKey) {
         if (key === 'z') { e.shiftKey ? redo() : undo(); e.preventDefault(); }
         else if (key === 'y') { redo(); e.preventDefault(); }
-        else if (key === '0') { fitCanvasToScreen(); e.preventDefault(); }
         else if (key === 'd') { duplicateActiveLayer(); e.preventDefault(); }
+        else if (key === '0') { fitCanvasToScreen(); e.preventDefault(); }
+        else if (key === '1') { setZoom(1); e.preventDefault(); }
+        else if (e.key === '+' || e.key === '=') { zoomBy(1.15); e.preventDefault(); }
+        else if (e.key === '-') { zoomBy(1 / 1.15); e.preventDefault(); }
+        return;
+    }
+
+    if (!e.altKey && TOOL_SHORTCUTS[key]) {
+        const el = document.getElementById(TOOL_SHORTCUTS[key]);
+        if (el) el.click();
+        e.preventDefault();
         return;
     }
 
@@ -432,8 +574,7 @@ window.addEventListener('keydown', function (e) {
             e.preventDefault();
         }
     } else if (e.key === 'Escape') {
-        closeAllTools();
-        setActiveUI('tool-select');
+        resetToSelectTool();
         canvas.discardActiveObject();
         canvas.renderAll();
     } else if (activeObj && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
@@ -444,6 +585,7 @@ window.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowRight') activeObj.left += step;
         activeObj.setCoords();
         canvas.renderAll();
+        arrowNudgeDirty = true;
         e.preventDefault();
     }
 });
@@ -455,14 +597,62 @@ window.addEventListener('keyup', function (e) {
         canvas.defaultCursor = isPanMode ? 'grab' : 'default';
         canvas.selection = !isPanMode;
     }
+    if (arrowNudgeDirty && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        arrowNudgeDirty = false;
+        saveHistory();
+        updateInfoBar();
+    }
 });
 
-canvas.on('object:added', (e) => { if (e.target && e.target.name === 'CropOverlay') return; updateLayersPanel(); saveHistory(); });
-canvas.on('object:removed', (e) => { if (e.target && e.target.name === 'CropOverlay') return; updateLayersPanel(); saveHistory(); });
-canvas.on('object:modified', (e) => { if (e.target && e.target.name === 'CropOverlay') return; updateLayersPanel(); saveHistory(); });
-canvas.on('selection:created', updateLayersPanel);
-canvas.on('selection:updated', updateLayersPanel);
-canvas.on('selection:cleared', updateLayersPanel);
+// Botones rápidos de selección (barra contextual de Seleccionar)
+const btnFlipX = document.getElementById('btn-flip-x');
+const btnFlipY = document.getElementById('btn-flip-y');
+const btnRotate90 = document.getElementById('btn-rotate-90');
+const btnQuickDuplicate = document.getElementById('btn-quick-duplicate');
+const btnQuickDelete = document.getElementById('btn-quick-delete');
+
+function syncSelectQuickButtons() {
+    const obj = canvas.getActiveObject();
+    const hasValid = !!obj && obj.name !== 'CropOverlay';
+    const canDup = hasValid && obj.type !== 'activeSelection';
+
+    btnFlipX.disabled = !hasValid;
+    btnFlipY.disabled = !hasValid;
+    btnRotate90.disabled = !hasValid;
+    btnQuickDuplicate.disabled = !canDup;
+    btnQuickDelete.disabled = !hasValid;
+
+    contextBar.classList.toggle('has-selection', hasValid);
+}
+
+btnFlipX.addEventListener('click', () => {
+    const obj = canvas.getActiveObject();
+    if (obj) { obj.set('flipX', !obj.flipX); canvas.renderAll(); saveHistory(); }
+});
+btnFlipY.addEventListener('click', () => {
+    const obj = canvas.getActiveObject();
+    if (obj) { obj.set('flipY', !obj.flipY); canvas.renderAll(); saveHistory(); }
+});
+btnRotate90.addEventListener('click', () => {
+    const obj = canvas.getActiveObject();
+    if (obj) { obj.rotate((obj.angle || 0) + 90); canvas.renderAll(); saveHistory(); }
+});
+btnQuickDuplicate.addEventListener('click', duplicateActiveLayer);
+btnQuickDelete.addEventListener('click', () => {
+    const obj = canvas.getActiveObject();
+    if (obj && obj.name !== 'CropOverlay') {
+        canvas.remove(obj);
+        canvas.discardActiveObject();
+        canvas.renderAll();
+    }
+});
+
+canvas.on('object:added', (e) => { if (e.target && e.target.name === 'CropOverlay') return; updateLayersPanel(); updateInfoBar(); syncSelectQuickButtons(); saveHistory(); });
+canvas.on('object:removed', (e) => { if (e.target && e.target.name === 'CropOverlay') return; updateLayersPanel(); updateInfoBar(); syncSelectQuickButtons(); saveHistory(); });
+canvas.on('object:modified', (e) => { if (e.target && e.target.name === 'CropOverlay') return; updateLayersPanel(); updateInfoBar(); syncSelectQuickButtons(); saveHistory(); });
+canvas.on('selection:created', () => { updateLayersPanel(); syncSelectQuickButtons(); });
+canvas.on('selection:updated', () => { updateLayersPanel(); syncSelectQuickButtons(); });
+canvas.on('selection:cleared', () => { updateLayersPanel(); syncSelectQuickButtons(); });
 
 // ==========================================
 // 6. CONTROLADORES DE UI Y HERRAMIENTAS ACTIVAS
@@ -474,17 +664,27 @@ let showEraserPreview = false, showClonePreview = false, isCloningActive = false
 let currentMouseX = 0, currentMouseY = 0;
 let isBlurBrushMode = false, blurBrushTarget = null, showBlurPreview = false;
 
-const toolBars = [
-    document.getElementById('tool-options-bar'), document.getElementById('tool-crop-bar'),
-    document.getElementById('tool-lasso-bar'), document.getElementById('tool-filters-bar'),
-    document.getElementById('tool-shapes-bar'), document.getElementById('tool-text-bar'),
-    document.getElementById('tool-color-bar'), document.getElementById('tool-eraser-bar'),
-    document.getElementById('tool-blur-brush-bar')
-];
+const toolBars = Array.from(document.querySelectorAll('#context-bar .ctx-panel'));
 
 function setActiveUI(id) {
     document.querySelectorAll('.tool-item').forEach(el => el.classList.remove('active'));
-    if (id) document.getElementById(id).classList.add('active');
+    if (id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('active');
+    }
+}
+
+function showContextBar(barId) {
+    toolBars.forEach(b => b.classList.remove('active-bar'));
+    const bar = barId ? document.getElementById(barId) : null;
+    if (bar) {
+        bar.classList.add('active-bar');
+        contextBar.classList.add('has-active-bar');
+        contextBar.classList.toggle('is-select-default', barId === 'tool-select-bar');
+    } else {
+        contextBar.classList.remove('has-active-bar', 'is-select-default');
+    }
+    canvas.calcOffset();
 }
 
 function closeAllTools() {
@@ -494,14 +694,19 @@ function closeAllTools() {
     canvas.isDrawingMode = false;
     canvas.selection = true;
     canvas.defaultCursor = 'default';
-    toolBars.forEach(b => { if (b) b.style.display = 'none'; });
     if (cropRect) { canvas.remove(cropRect); cropRect = null; }
     canvas.getObjects().forEach(o => { o.selectable = true; o.evented = true; });
-    panelTools.classList.remove('open');
     canvas.renderAll();
 }
 
-document.getElementById('tool-select').addEventListener('click', () => { closeAllTools(); setActiveUI('tool-select'); });
+function resetToSelectTool() {
+    closeAllTools();
+    setActiveUI('tool-select');
+    showContextBar('tool-select-bar');
+    syncSelectQuickButtons();
+}
+
+document.getElementById('tool-select').addEventListener('click', resetToSelectTool);
 document.getElementById('tool-pan').addEventListener('click', () => {
     closeAllTools();
     isPanMode = true;
@@ -511,14 +716,12 @@ document.getElementById('tool-pan').addEventListener('click', () => {
     canvas.discardActiveObject();
     canvas.requestRenderAll();
     setActiveUI('tool-pan');
+    showContextBar('tool-pan-bar');
 });
 
-document.querySelectorAll('.close-btn').forEach(btn => btn.addEventListener('click', () => {
-    if (btn.id !== 'btnCloseTools' && btn.id !== 'btnCloseLayers') {
-        closeAllTools();
-        setActiveUI('tool-select');
-    }
-}));
+document.querySelectorAll('.bar-close-btn').forEach(btn => {
+    btn.addEventListener('click', resetToSelectTool);
+});
 
 // ==========================================
 // 7. HERRAMIENTAS: CLONAR, CROP, LAZO, BORRADOR, SUAVIZAR
@@ -526,16 +729,15 @@ document.querySelectorAll('.close-btn').forEach(btn => btn.addEventListener('cli
 document.getElementById('tool-clone').addEventListener('click', () => {
     closeAllTools(); setActiveUI('tool-clone'); canvas.discardActiveObject();
     isCloneMode = true; isSettingCloneSource = true; isCloneDeltaSet = false;
-    document.getElementById('tool-options-bar').style.display = 'flex';
-    document.getElementById('clone-status').innerText = '🎯 Fija el Origen';
+    showContextBar('tool-options-bar');
+    document.getElementById('clone-status').textContent = 'Clonar · Fija el origen';
     canvas.defaultCursor = 'crosshair';
 });
 document.getElementById('btn-reset-clone').addEventListener('click', () => {
     isSettingCloneSource = true; isCloneDeltaSet = false; canvas.isDrawingMode = false;
     canvas.defaultCursor = 'crosshair';
-    document.getElementById('clone-status').innerText = '🎯 Fija el Origen';
+    document.getElementById('clone-status').textContent = 'Clonar · Fija el origen';
 });
-document.getElementById('btn-close-tool').addEventListener('click', () => { closeAllTools(); setActiveUI('tool-select'); });
 document.getElementById('clone-size').addEventListener('input', e => {
     if (myCloneBrush) myCloneBrush.width = parseInt(e.target.value, 10);
     if (isCloneMode) { showClonePreview = true; canvas.requestRenderAll(); }
@@ -550,9 +752,8 @@ document.getElementById('tool-crop').addEventListener('click', () => {
     canvas.getObjects().forEach(o => { o.selectable = false; o.evented = false; });
     document.getElementById('crop-width').value = Math.round(canvas.width);
     document.getElementById('crop-height').value = Math.round(canvas.height);
-    document.getElementById('tool-crop-bar').style.display = 'flex';
+    showContextBar('tool-crop-bar');
 });
-document.getElementById('btn-cancel-crop').addEventListener('click', () => { closeAllTools(); setActiveUI('tool-select'); });
 document.getElementById('btn-apply-crop').addEventListener('click', () => {
     if (!cropRect) {
         const w = parseInt(document.getElementById('crop-width').value, 10) || canvas.width;
@@ -568,36 +769,34 @@ document.getElementById('btn-apply-crop').addEventListener('click', () => {
     canvas.setWidth(Math.max(10, Math.round(bound.width)));
     canvas.setHeight(Math.max(10, Math.round(bound.height)));
     cropRect = null;
-    closeAllTools();
-    setActiveUI('tool-select');
+    resetToSelectTool();
     updateLayersPanel();
+    updateInfoBar();
     fitCanvasToScreen();
     saveHistory();
 });
 
 document.getElementById('tool-lasso').addEventListener('click', () => {
     lassoTarget = canvas.getActiveObject();
-    if (!lassoTarget) return alert('Selecciona primero la capa a recortar.');
+    if (!lassoTarget || lassoTarget.type === 'activeSelection') return showToast('Selecciona primero la capa que quieres recortar.', 'error');
     closeAllTools(); setActiveUI('tool-lasso'); isLassoMode = true;
     canvas.isDrawingMode = true;
     canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
-    canvas.freeDrawingBrush.color = 'rgba(0,191,255,0.7)';
+    canvas.freeDrawingBrush.color = 'rgba(38, 128, 235, 0.7)';
     canvas.freeDrawingBrush.width = 4;
-    document.getElementById('tool-lasso-bar').style.display = 'flex';
+    showContextBar('tool-lasso-bar');
 });
-document.getElementById('btn-cancel-lasso').addEventListener('click', () => { closeAllTools(); setActiveUI('tool-select'); });
 
 document.getElementById('tool-eraser').addEventListener('click', () => {
     eraserTarget = canvas.getActiveObject();
-    if (!eraserTarget) return alert('Por favor, selecciona primero la capa que quieres borrar.');
+    if (!eraserTarget || eraserTarget.type === 'activeSelection') return showToast('Selecciona primero la capa que quieres borrar.', 'error');
     closeAllTools(); setActiveUI('tool-eraser'); isEraserMode = true;
     canvas.isDrawingMode = true;
     canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
-    canvas.freeDrawingBrush.color = 'rgba(255, 0, 0, 0.4)';
+    canvas.freeDrawingBrush.color = 'rgba(215, 55, 63, 0.45)';
     canvas.freeDrawingBrush.width = parseInt(document.getElementById('eraser-size').value, 10);
-    document.getElementById('tool-eraser-bar').style.display = 'flex';
+    showContextBar('tool-eraser-bar');
 });
-document.getElementById('btn-cancel-eraser').addEventListener('click', () => { closeAllTools(); setActiveUI('tool-select'); });
 document.getElementById('eraser-size').addEventListener('input', e => {
     if (isEraserMode) { canvas.freeDrawingBrush.width = parseInt(e.target.value, 10); showEraserPreview = true; canvas.requestRenderAll(); }
 });
@@ -607,15 +806,14 @@ document.getElementById('eraser-hardness').addEventListener('change', () => { sh
 
 document.getElementById('tool-blur-brush').addEventListener('click', () => {
     blurBrushTarget = canvas.getActiveObject();
-    if (!blurBrushTarget) return alert('Por favor, selecciona primero la capa que quieres suavizar.');
+    if (!blurBrushTarget || blurBrushTarget.type === 'activeSelection') return showToast('Selecciona primero la capa que quieres suavizar.', 'error');
     closeAllTools(); setActiveUI('tool-blur-brush'); isBlurBrushMode = true;
     canvas.isDrawingMode = true;
     canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
-    canvas.freeDrawingBrush.color = 'rgba(0, 191, 255, 0.25)';
+    canvas.freeDrawingBrush.color = 'rgba(38, 128, 235, 0.25)';
     canvas.freeDrawingBrush.width = parseInt(document.getElementById('blur-brush-size').value, 10);
-    document.getElementById('tool-blur-brush-bar').style.display = 'flex';
+    showContextBar('tool-blur-brush-bar');
 });
-document.getElementById('btn-cancel-blur-brush').addEventListener('click', () => { closeAllTools(); setActiveUI('tool-select'); });
 document.getElementById('blur-brush-size').addEventListener('input', e => {
     if (isBlurBrushMode) { canvas.freeDrawingBrush.width = parseInt(e.target.value, 10); showBlurPreview = true; canvas.requestRenderAll(); }
 });
@@ -632,13 +830,13 @@ document.getElementById('tool-color').addEventListener('click', () => {
     const obj = canvas.getActiveObject();
     if (obj && (obj.type === 'i-text' || ['rect', 'circle', 'triangle', 'ellipse', 'path', 'polygon'].includes(obj.type))) {
         const currentColor = colorTargetType.value === 'fill' ? obj.fill : obj.stroke;
-        if (currentColor && currentColor !== 'transparent') globalColorPicker.value = currentColor;
+        if (currentColor && currentColor !== 'transparent') globalColorPicker.value = toHexColor(currentColor);
     }
-    document.getElementById('tool-color-bar').style.display = 'flex';
+    showContextBar('tool-color-bar');
 });
 
 function applyGlobalColor(hexColor) {
-    if (hexColor !== 'transparent') globalColorPicker.value = hexColor;
+    if (hexColor !== 'transparent') globalColorPicker.value = toHexColor(hexColor);
     const obj = canvas.getActiveObject();
     if (obj && (obj.type === 'i-text' || ['rect', 'circle', 'triangle', 'ellipse', 'path', 'polygon'].includes(obj.type))) {
         if (colorTargetType.value === 'fill') obj.set('fill', hexColor);
@@ -656,11 +854,11 @@ colorTargetType.addEventListener('change', () => {
     const obj = canvas.getActiveObject();
     if (obj) {
         const col = colorTargetType.value === 'fill' ? obj.fill : obj.stroke;
-        if (col && col !== 'transparent') globalColorPicker.value = col;
+        if (col && col !== 'transparent') globalColorPicker.value = toHexColor(col);
     }
 });
 document.querySelectorAll('.color-swatch').forEach(swatch => {
-    swatch.addEventListener('click', (e) => applyGlobalColor(e.target.dataset.color));
+    swatch.addEventListener('click', (e) => applyGlobalColor(e.currentTarget.dataset.color));
 });
 document.getElementById('btn-eyedropper').addEventListener('click', async () => {
     if (window.EyeDropper) {
@@ -668,12 +866,13 @@ document.getElementById('btn-eyedropper').addEventListener('click', async () => 
             const dropper = new EyeDropper();
             const result = await dropper.open();
             applyGlobalColor(result.sRGBHex);
-        } catch (e) {}
+        } catch {}
     } else {
         isEyedropperMode = true;
         canvas.defaultCursor = 'crosshair';
-        document.getElementById('color-status').innerText = '🎯 Toca un punto para capturar';
-        document.getElementById('color-status').style.color = '#ff4444';
+        const statusEl = document.getElementById('color-status');
+        statusEl.textContent = 'Pipeta · Toca un píxel';
+        statusEl.style.color = '#ff8a8f';
     }
 });
 
@@ -682,10 +881,10 @@ document.getElementById('btn-eyedropper').addEventListener('click', async () => 
 // ==========================================
 document.getElementById('tool-shapes').addEventListener('click', () => {
     closeAllTools(); setActiveUI('tool-shapes');
-    document.getElementById('tool-shapes-bar').style.display = 'flex';
+    showContextBar('tool-shapes-bar');
 });
 document.getElementById('shape-fill-type').addEventListener('change', (e) => {
-    document.getElementById('shape-stroke-container').style.display = e.target.value === 'outline' ? 'flex' : 'none';
+    document.getElementById('shape-stroke-container').style.display = e.target.value === 'outline' ? 'inline-flex' : 'none';
 });
 document.getElementById('btn-add-shape').addEventListener('click', () => {
     const type = document.getElementById('shape-type').value;
@@ -805,23 +1004,23 @@ function syncTextControlsFromActive() {
 
     const hasShadow = !!obj.shadow;
     btnTextShadow.classList.toggle('active', hasShadow);
-    textShadowControls.style.display = hasShadow ? 'flex' : 'none';
+    textShadowControls.style.display = hasShadow ? 'inline-flex' : 'none';
     if (hasShadow) {
-        textShadowColor.value = obj.shadow.color || '#000000';
+        textShadowColor.value = toHexColor(obj.shadow.color, '#000000');
         textShadowBlur.value = obj.shadow.blur ?? 8;
         textShadowOffset.value = obj.shadow.offsetX ?? 4;
     }
 
     const isOutline = obj.fill === 'transparent' && !!obj.stroke;
     textFillType.value = isOutline ? 'outline' : 'fill';
-    textStrokeContainer.style.display = isOutline ? 'flex' : 'none';
+    textStrokeContainer.style.display = isOutline ? 'inline-flex' : 'none';
     if (isOutline && obj.strokeWidth) textStrokeWidth.value = obj.strokeWidth;
 }
 
 document.getElementById('tool-text').addEventListener('click', () => {
     closeAllTools();
     setActiveUI('tool-text');
-    document.getElementById('tool-text-bar').style.display = 'flex';
+    showContextBar('tool-text-bar');
     syncTextControlsFromActive();
 });
 
@@ -832,20 +1031,11 @@ textFontSize.addEventListener('input', () => {
 });
 textFontSize.addEventListener('change', () => applyTextStyleToActive(true));
 
-btnTextBold.addEventListener('click', () => {
-    btnTextBold.classList.toggle('active');
-    applyTextStyleToActive(true);
-});
-btnTextItalic.addEventListener('click', () => {
-    btnTextItalic.classList.toggle('active');
-    applyTextStyleToActive(true);
-});
+btnTextBold.addEventListener('click', () => { btnTextBold.classList.toggle('active'); applyTextStyleToActive(true); });
+btnTextItalic.addEventListener('click', () => { btnTextItalic.classList.toggle('active'); applyTextStyleToActive(true); });
 
 textAlignBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-        setActiveTextAlignUI(btn.dataset.align);
-        applyTextStyleToActive(true);
-    });
+    btn.addEventListener('click', () => { setActiveTextAlignUI(btn.dataset.align); applyTextStyleToActive(true); });
 });
 
 textCharSpacing.addEventListener('input', () => {
@@ -862,7 +1052,7 @@ textLineHeight.addEventListener('change', () => applyTextStyleToActive(true));
 
 btnTextShadow.addEventListener('click', () => {
     const active = btnTextShadow.classList.toggle('active');
-    textShadowControls.style.display = active ? 'flex' : 'none';
+    textShadowControls.style.display = active ? 'inline-flex' : 'none';
     applyTextStyleToActive(true);
 });
 
@@ -872,7 +1062,7 @@ btnTextShadow.addEventListener('click', () => {
 });
 
 textFillType.addEventListener('change', (e) => {
-    textStrokeContainer.style.display = e.target.value === 'outline' ? 'flex' : 'none';
+    textStrokeContainer.style.display = e.target.value === 'outline' ? 'inline-flex' : 'none';
     applyTextStyleToActive(true);
 });
 textStrokeWidth.addEventListener('input', () => applyTextStyleToActive(false));
@@ -916,16 +1106,32 @@ let currentZoom = 1;
 let currentPanX = 0;
 let currentPanY = 0;
 const infoZoom = document.getElementById('info-zoom');
+const mobileZoom = document.getElementById('mobile-zoom');
+const panZoomVal = document.getElementById('pan-zoom-val');
+const infoCoords = document.getElementById('info-coords');
 
 function updateCamera() {
     currentZoom = Math.min(Math.max(currentZoom, 0.1), 10);
     workspace.style.transform = `translate(${currentPanX}px, ${currentPanY}px) scale(${currentZoom})`;
-    if (infoZoom) infoZoom.textContent = `${Math.round(currentZoom * 100)}%`;
+    const pct = `${Math.round(currentZoom * 100)}%`;
+    if (infoZoom) infoZoom.textContent = pct;
+    if (mobileZoom) mobileZoom.textContent = pct;
+    if (panZoomVal) panZoomVal.textContent = pct;
     canvas.calcOffset();
 }
 
+function zoomBy(factor) {
+    currentZoom *= factor;
+    updateCamera();
+}
+
+function setZoom(level) {
+    currentZoom = level;
+    updateCamera();
+}
+
 function fitCanvasToScreen() {
-    const padding = window.innerWidth < 640 ? 24 : 60;
+    const padding = isDesktopViewport() ? 60 : 24;
     const availW = container.clientWidth - padding;
     const availH = container.clientHeight - padding;
     const fitScale = Math.min(availW / canvas.width, availH / canvas.height, 1);
@@ -938,16 +1144,33 @@ function fitCanvasToScreen() {
 }
 
 document.getElementById('btnResetView').addEventListener('click', fitCanvasToScreen);
-window.addEventListener('resize', () => canvas.calcOffset());
+document.getElementById('btn-zoom-fit').addEventListener('click', fitCanvasToScreen);
+document.getElementById('btn-status-zoom-fit').addEventListener('click', fitCanvasToScreen);
+document.getElementById('btn-zoom-100').addEventListener('click', () => setZoom(1));
+document.getElementById('btn-zoom-in').addEventListener('click', () => zoomBy(1.2));
+document.getElementById('btn-zoom-out').addEventListener('click', () => zoomBy(1 / 1.2));
+document.getElementById('btn-status-zoom-in').addEventListener('click', () => zoomBy(1.2));
+document.getElementById('btn-status-zoom-out').addEventListener('click', () => zoomBy(1 / 1.2));
 
-// Rueda de ratón en todo el contenedor (funciona incluso con zoom muy alejado)
+window.addEventListener('resize', () => {
+    canvas.calcOffset();
+    if (isDesktopViewport()) {
+        panelLayers.classList.remove('open');
+        mobileBackdrop.classList.remove('visible');
+        btnToggleLayers.classList.toggle('active', !panelLayers.classList.contains('collapsed'));
+    } else {
+        panelLayers.classList.remove('collapsed');
+        btnToggleLayers.classList.toggle('active', panelLayers.classList.contains('open'));
+    }
+});
+
 container.addEventListener('wheel', function (e) {
     e.preventDefault();
     currentZoom *= 0.999 ** e.deltaY;
     updateCamera();
 }, { passive: false });
 
-// Gestos táctiles con 2 dedos: Pinch-to-Zoom + Paneo en cualquier modo
+// Gestos táctiles con 2 dedos: Pinch-to-Zoom + Paneo
 let isPinching = false;
 let pinchStartDist = 0;
 let pinchStartZoom = 1;
@@ -1019,11 +1242,12 @@ canvas.on('mouse:down', function (opt) {
         const y = (clientY - rect.top) * (canvas.lowerCanvasEl.height / rect.height);
         const p = canvas.lowerCanvasEl.getContext('2d', { willReadFrequently: true }).getImageData(x, y, 1, 1).data;
         if (p[3] === 0) applyGlobalColor('transparent');
-        else applyGlobalColor("#" + ("000000" + ((p[0] << 16) | (p[1] << 8) | p[2]).toString(16)).slice(-6));
+        else applyGlobalColor('#' + ('000000' + ((p[0] << 16) | (p[1] << 8) | p[2]).toString(16)).slice(-6));
         isEyedropperMode = false;
         canvas.defaultCursor = 'default';
-        document.getElementById('color-status').innerText = '🎨 Panel de Color';
-        document.getElementById('color-status').style.color = '#00bfff';
+        const statusEl = document.getElementById('color-status');
+        statusEl.textContent = 'Color';
+        statusEl.style.color = '';
         return;
     }
 
@@ -1038,7 +1262,7 @@ canvas.on('mouse:down', function (opt) {
             canvas.setViewportTransform(originalVpt);
             img.onload = () => {
                 cloneImageSnapshot = img;
-                document.getElementById('clone-status').innerText = '🖌️ Pintando...';
+                document.getElementById('clone-status').textContent = 'Clonar · Pintando';
                 canvas.defaultCursor = 'default';
                 myCloneBrush = new fabric.PatternBrush(canvas);
                 const originalDown = myCloneBrush.onMouseDown.bind(myCloneBrush);
@@ -1068,7 +1292,7 @@ canvas.on('mouse:down', function (opt) {
         cropOrigX = pointer.x; cropOrigY = pointer.y;
         cropRect = new fabric.Rect({
             left: cropOrigX, top: cropOrigY, width: 0, height: 0,
-            fill: 'rgba(0,191,255,0.2)', stroke: '#00bfff', strokeWidth: 2,
+            fill: 'rgba(38, 128, 235, 0.18)', stroke: '#2680eb', strokeWidth: 2,
             strokeDashArray: [5, 5], hasRotatingPoint: false, name: 'CropOverlay'
         });
         canvas.add(cropRect);
@@ -1080,6 +1304,7 @@ canvas.on('mouse:move', function (opt) {
     if (isPinching) return;
     const pointer = canvas.getPointer(opt.e);
     currentMouseX = pointer.x; currentMouseY = pointer.y;
+    if (infoCoords) infoCoords.textContent = `${Math.round(pointer.x)}, ${Math.round(pointer.y)}`;
 
     if (isDraggingCamera) {
         const e = opt.e;
@@ -1236,7 +1461,7 @@ canvas.on('path:created', function (opt) {
                     canvas.remove(targetLayer);
                     canvas.insertAt(finalImg, zIndex, false);
                     canvas.setActiveObject(finalImg);
-                    if (isLassoMode) { closeAllTools(); setActiveUI('tool-select'); }
+                    if (isLassoMode) { resetToSelectTool(); }
                     else if (isEraserMode) { eraserTarget = finalImg; canvas.isDrawingMode = true; }
                     isMaskProcessing = false;
                     saveHistory();
@@ -1304,9 +1529,9 @@ canvas.on('path:created', function (opt) {
 });
 
 // ==========================================
-// 12. GUÍAS MAGNÉTICAS Y VISTA PREVIA DE PINCELES (FIX CRASH)
+// 12. GUÍAS MAGNÉTICAS Y VISTA PREVIA DE PINCELES
 // ==========================================
-const snapZone = 12;
+const snapZone = 10;
 let verticalGuide = null;
 let horizontalGuide = null;
 
@@ -1337,7 +1562,7 @@ canvas.on('after:render', function (opt) {
 
     if (verticalGuide !== null || horizontalGuide !== null) {
         ctx.save();
-        ctx.strokeStyle = '#00bfff';
+        ctx.strokeStyle = '#ff2eb2';
         ctx.lineWidth = 1;
         ctx.setLineDash([4, 4]);
         if (verticalGuide !== null) { ctx.beginPath(); ctx.moveTo(verticalGuide, 0); ctx.lineTo(verticalGuide, canvas.height); ctx.stroke(); }
@@ -1353,7 +1578,7 @@ canvas.on('after:render', function (opt) {
         const centerY = (canvas.height / 2 - vpt[5]) / vpt[3];
 
         const radiusId = showEraserPreview ? 'eraser-size' : (showBlurPreview ? 'blur-brush-size' : 'clone-size');
-        const radiusColor = showEraserPreview ? '#ff4444' : '#00bfff';
+        const radiusColor = showEraserPreview ? '#e34850' : '#2680eb';
         const radius = parseInt(document.getElementById(radiusId).value, 10) / 2;
 
         ctx.beginPath();
@@ -1384,7 +1609,7 @@ canvas.on('after:render', function (opt) {
         const radius = parseInt(document.getElementById('clone-size').value, 10) / 2;
         ctx.beginPath();
         ctx.arc(sourceX, sourceY, radius, 0, 2 * Math.PI);
-        ctx.strokeStyle = 'rgba(0, 191, 255, 0.8)';
+        ctx.strokeStyle = 'rgba(38, 128, 235, 0.85)';
         ctx.lineWidth = 2 / vpt[0];
         ctx.setLineDash([4, 4]);
         ctx.stroke();
@@ -1402,7 +1627,7 @@ canvas.on('after:render', function (opt) {
 // ==========================================
 document.getElementById('tool-enhance').addEventListener('click', () => {
     const obj = canvas.getActiveObject();
-    if (!obj || obj.type !== 'image') return alert('Selecciona primero una capa de imagen (Foto).');
+    if (!obj || obj.type !== 'image') return showToast('Selecciona primero una capa de imagen.', 'error');
 
     const sampleSize = 100;
     const tempCanvas = obj.toCanvasElement({ multiplier: sampleSize / Math.max(obj.width, obj.height) });
@@ -1434,6 +1659,7 @@ document.getElementById('tool-enhance').addEventListener('click', () => {
     obj.applyFilters();
     canvas.renderAll();
     saveHistory();
+    showToast('Auto-mejora aplicada.', 'info');
 });
 
 // ==========================================
@@ -1441,7 +1667,7 @@ document.getElementById('tool-enhance').addEventListener('click', () => {
 // ==========================================
 document.getElementById('tool-upscale').addEventListener('click', () => {
     const obj = canvas.getActiveObject();
-    if (!obj || obj.type !== 'image') return alert('Selecciona una capa de imagen (Foto).');
+    if (!obj || obj.type !== 'image') return showToast('Selecciona primero una capa de imagen.', 'error');
 
     const originalEl = obj._element;
     const targetWidth = originalEl.width * 2;
@@ -1456,13 +1682,14 @@ document.getElementById('tool-upscale').addEventListener('click', () => {
     ctx.drawImage(originalEl, 0, 0, targetWidth, targetHeight);
 
     const zIndex = canvas.getObjects().indexOf(obj);
+    const baseName = obj.name || 'Foto';
     isHistoryProcessing = true;
 
     fabric.Image.fromURL(offscreenCanvas.toDataURL('image/png'), function (newImg) {
         newImg.set({
             left: obj.left, top: obj.top, angle: obj.angle,
             originX: obj.originX, originY: obj.originY,
-            name: obj.name.includes('(x2 Res)') ? obj.name : obj.name + ' (x2 Res)',
+            name: baseName.includes('(x2 Res)') ? baseName : `${baseName} (x2 Res)`,
             scaleX: obj.scaleX / 2, scaleY: obj.scaleY / 2
         });
         if (obj.filters && obj.filters.length > 0) {
@@ -1475,27 +1702,35 @@ document.getElementById('tool-upscale').addEventListener('click', () => {
         isHistoryProcessing = false;
         saveHistory();
         updateLayersPanel();
+        updateInfoBar();
         canvas.renderAll();
+        showToast(`Resolución duplicada a ${targetWidth} × ${targetHeight} px.`, 'info');
     });
 });
 
 // ==========================================
-// 15. BARRA DE INFORMACIÓN (TAMAÑOS)
+// 15. BARRA DE ESTADO E INFORMACIÓN
 // ==========================================
 const infoCanvasSize = document.getElementById('info-canvas-size');
 const infoLayerSize = document.getElementById('info-layer-size');
+const mobileCanvasSize = document.getElementById('mobile-canvas-size');
 
 function updateInfoBar() {
-    infoCanvasSize.textContent = `${Math.round(canvas.width)} x ${Math.round(canvas.height)} px`;
+    const sizeText = `${Math.round(canvas.width)} × ${Math.round(canvas.height)} px`;
+    if (infoCanvasSize) infoCanvasSize.textContent = sizeText;
+    if (mobileCanvasSize) mobileCanvasSize.textContent = `${Math.round(canvas.width)}×${Math.round(canvas.height)}`;
+
     const activeObj = canvas.getActiveObject();
-    if (activeObj && activeObj.name !== 'CropOverlay') {
-        infoLayerSize.textContent = `${Math.round(activeObj.width * activeObj.scaleX)} x ${Math.round(activeObj.height * activeObj.scaleY)} px`;
-    } else {
-        infoLayerSize.textContent = '-';
+    if (infoLayerSize) {
+        if (activeObj && activeObj.name !== 'CropOverlay') {
+            infoLayerSize.textContent = `${Math.round(activeObj.getScaledWidth())} × ${Math.round(activeObj.getScaledHeight())} px`;
+        } else {
+            infoLayerSize.textContent = '-';
+        }
     }
 }
 
-['selection:created', 'selection:updated', 'selection:cleared', 'object:scaling', 'object:modified', 'after:render']
+['selection:created', 'selection:updated', 'selection:cleared', 'object:scaling', 'object:modified']
     .forEach(ev => canvas.on(ev, updateInfoBar));
 updateInfoBar();
 
@@ -1510,7 +1745,7 @@ function updateCropRectFromInputs() {
 
     if (!cropRect) {
         cropRect = new fabric.Rect({
-            fill: 'rgba(0,191,255,0.2)', stroke: '#00bfff', strokeWidth: 2,
+            fill: 'rgba(38, 128, 235, 0.18)', stroke: '#2680eb', strokeWidth: 2,
             strokeDashArray: [5, 5], hasRotatingPoint: false, name: 'CropOverlay'
         });
         canvas.add(cropRect);
@@ -1531,7 +1766,7 @@ canvas.on('object:scaling', function (opt) {
 });
 
 // ==========================================
-// 17 y 18. FILTROS Y AJUSTES EN TIEMPO REAL
+// 17. FILTROS Y AJUSTES EN TIEMPO REAL
 // ==========================================
 function applyFiltersToActiveObject() {
     const obj = canvas.getActiveObject();
@@ -1593,10 +1828,10 @@ document.getElementById('btn-reset-filters').addEventListener('click', () => {
 
 document.getElementById('tool-filters').addEventListener('click', () => {
     const obj = canvas.getActiveObject();
-    if (!obj || obj.type !== 'image') return alert('Selecciona primero una capa de imagen (Foto).');
+    if (!obj || obj.type !== 'image') return showToast('Selecciona primero una capa de imagen.', 'error');
     closeAllTools();
     setActiveUI('tool-filters');
-    document.getElementById('tool-filters-bar').style.display = 'flex';
+    showContextBar('tool-filters-bar');
     syncSlidersFromActiveObject();
 });
 
@@ -1615,47 +1850,33 @@ document.getElementById('btn-filter-gray').addEventListener('click', () => apply
 document.getElementById('btn-filter-sepia').addEventListener('click', () => applyQuickFilter(fabric.Image.filters.Sepia));
 document.getElementById('btn-filter-invert').addEventListener('click', () => applyQuickFilter(fabric.Image.filters.Invert));
 
-document.getElementById('btn-flip-x').addEventListener('click', () => {
-    const obj = canvas.getActiveObject();
-    if (obj) { obj.set('flipX', !obj.flipX); canvas.renderAll(); saveHistory(); }
-});
-document.getElementById('btn-flip-y').addEventListener('click', () => {
-    const obj = canvas.getActiveObject();
-    if (obj) { obj.set('flipY', !obj.flipY); canvas.renderAll(); saveHistory(); }
-});
-document.getElementById('btn-rotate-90').addEventListener('click', () => {
-    const obj = canvas.getActiveObject();
-    if (obj) { obj.rotate((obj.angle || 0) + 90); canvas.renderAll(); saveHistory(); }
-});
-
 // ==========================================
-// 19. IA: ELIMINAR FONDO
+// 18. IA: ELIMINAR FONDO (CARGA DIFERIDA)
 // ==========================================
 let aiSegmenter = null;
 
 document.getElementById('tool-ai').addEventListener('click', async () => {
     const obj = canvas.getActiveObject();
-    if (!obj || obj.type !== 'image') return alert('Selecciona una capa de imagen (Foto) para quitarle el fondo.');
+    if (!obj || obj.type !== 'image') return showToast('Selecciona primero una capa de imagen para quitar el fondo.', 'error');
 
     const btnAi = document.getElementById('tool-ai');
-    const originalHtml = btnAi.innerHTML;
 
     try {
-        btnAi.innerHTML = '<span class="icon">⏳</span> Cargando Motor...';
-        btnAi.style.pointerEvents = 'none';
+        btnAi.classList.add('is-loading');
         document.body.style.cursor = 'wait';
+        showToast('Cargando motor de IA...', 'info', 0);
 
         if (!window.transformers) {
-            const module = await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.16.0');
+            const module = await import('[https://cdn.jsdelivr.net/npm/@xenova/transformers@2.16.0](https://cdn.jsdelivr.net/npm/@xenova/transformers@2.16.0)');
             module.env.allowLocalModels = false;
             window.transformers = module;
         }
         if (!aiSegmenter) {
-            btnAi.innerHTML = '<span class="icon">📦</span> Bajando Modelo...';
+            showToast('Descargando modelo MODNet (solo la primera vez)...', 'info', 0);
             aiSegmenter = await window.transformers.pipeline('image-segmentation', 'Xenova/modnet');
         }
 
-        btnAi.innerHTML = '<span class="icon">🧠</span> Recortando...';
+        showToast('Recortando fondo...', 'info', 0);
         const originalEl = obj._element;
         const tempC = document.createElement('canvas');
         tempC.width = originalEl.width;
@@ -1680,6 +1901,7 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
         ctx.putImageData(imgData, 0, 0);
 
         const zIndex = canvas.getObjects().indexOf(obj);
+        const baseName = obj.name || 'Foto';
         isHistoryProcessing = true;
 
         fabric.Image.fromURL(tempC.toDataURL('image/png'), function (newImg) {
@@ -1688,7 +1910,7 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
                 scaleX: obj.scaleX, scaleY: obj.scaleY,
                 angle: obj.angle,
                 originX: obj.originX, originY: obj.originY,
-                name: obj.name.includes('(Sin Fondo)') ? obj.name : obj.name + ' (Sin Fondo)'
+                name: baseName.includes('(Sin Fondo)') ? baseName : `${baseName} (Sin Fondo)`
             });
             if (obj.filters && obj.filters.length > 0) {
                 newImg.filters = [...obj.filters];
@@ -1700,20 +1922,22 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
             isHistoryProcessing = false;
             saveHistory();
             updateLayersPanel();
+            updateInfoBar();
             canvas.renderAll();
+            showToast('Fondo eliminado correctamente.', 'info');
         });
     } catch (error) {
         console.error('Error en IA:', error);
-        alert('Error al procesar con IA:\n\n' + error.message);
+        hideToast();
+        showToast('Error al procesar con IA: ' + error.message, 'error', 4500);
     } finally {
-        btnAi.innerHTML = originalHtml;
-        btnAi.style.pointerEvents = 'auto';
+        btnAi.classList.remove('is-loading');
         document.body.style.cursor = 'default';
     }
 });
 
 // ==========================================
-// 20. WELCOME
+// 19. PANTALLA DE BIENVENIDA
 // ==========================================
 const welcomeOverlay = document.getElementById('welcome-overlay');
 
@@ -1728,7 +1952,7 @@ document.getElementById('welcome-empty').addEventListener('click', () => {
         name: 'Capa Base',
         left: canvas.width / 2 - 100,
         top: canvas.height / 2 - 100,
-        fill: '#a8d8ea',
+        fill: '#2680eb',
         width: 200,
         height: 200
     });
@@ -1736,3 +1960,6 @@ document.getElementById('welcome-empty').addEventListener('click', () => {
     canvas.setActiveObject(rectBase);
     fitCanvasToScreen();
 });
+
+updateLayersPanel();
+syncSelectQuickButtons();

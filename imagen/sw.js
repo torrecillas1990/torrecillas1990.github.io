@@ -1,62 +1,94 @@
-const CACHE_NAME = 'prophoto-editor-v1';
+const CACHE_NAME = 'prophoto-editor-v2';
 
-const APP_SHELL = [
+const LOCAL_SHELL = [
     './',
     './index.html',
     './app.js',
     './manifest.json',
-    './recursos/favicon.ico',
+    './recursos/favicon.ico'
+];
+
+const EXTERNAL_ASSETS = [
     'https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js'
 ];
 
-// Instalación: precarga los archivos esenciales
+// Instalación: precarga archivos locales (obligatorio) y externos (tolerante a fallos)
 self.addEventListener('install', (event) => {
-    event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then((cache) => cache.addAll(APP_SHELL))
-            .then(() => self.skipWaiting())
-    );
+    event.waitUntil((async () => {
+        const cache = await caches.open(CACHE_NAME);
+        await cache.addAll(LOCAL_SHELL);
+        await Promise.allSettled(
+            EXTERNAL_ASSETS.map((url) => cache.add(new Request(url, { mode: 'cors' })))
+        );
+        await self.skipWaiting();
+    })());
 });
 
-// Activación: elimina cachés de versiones anteriores
+// Activación: elimina cachés antiguas
 self.addEventListener('activate', (event) => {
     event.waitUntil(
-        caches.keys().then((keys) =>
-            Promise.all(
-                keys
-                    .filter((key) => key !== CACHE_NAME)
-                    .map((key) => caches.delete(key))
-            )
-        ).then(() => self.clients.claim())
+        caches.keys()
+            .then((keys) => Promise.all(
+                keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+            ))
+            .then(() => self.clients.claim())
     );
 });
 
 // Intercepción de peticiones
 self.addEventListener('fetch', (event) => {
     const { request } = event;
-
-    // Ignorar peticiones que no sean GET o extensiones del navegador
     if (request.method !== 'GET' || !request.url.startsWith('http')) return;
 
-    // Dejar que Transformers.js gestione su propia caché para los modelos ONNX
-    if (request.url.includes('huggingface.co') || request.url.includes('cdn-lfs')) {
+    const url = new URL(request.url);
+
+    // Dejar que Transformers.js, ONNX WASM y Hugging Face gestionen su propia caché
+    if (
+        url.hostname.includes('huggingface.co') ||
+        url.hostname.includes('hf.co') ||
+        url.hostname.includes('cdn-lfs') ||
+        url.hostname.includes('cdn.jsdelivr.net')
+    ) {
         return;
     }
 
-    event.respondWith(
-        caches.match(request).then((cachedResponse) => {
-            const networkFetch = fetch(request)
-                .then((networkResponse) => {
-                    if (networkResponse && networkResponse.status === 200) {
-                        const copy = networkResponse.clone();
-                        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-                    }
-                    return networkResponse;
-                })
-                .catch(() => cachedResponse);
+    // 1. CDN de versión fija (Fabric.js 5.3.1): Cache-First
+    if (url.hostname === 'cdnjs.cloudflare.com') {
+        event.respondWith((async () => {
+            const cached = await caches.match(request);
+            if (cached) return cached;
+            try {
+                const networkResponse = await fetch(request);
+                if (networkResponse && networkResponse.ok) {
+                    const cache = await caches.open(CACHE_NAME);
+                    await cache.put(request, networkResponse.clone());
+                }
+                return networkResponse;
+            } catch {
+                return new Response('Librería no disponible sin conexión', { status: 503 });
+            }
+        })());
+        return;
+    }
 
-            // Devuelve caché al instante si existe; si no, espera a la red
-            return cachedResponse || networkFetch;
-        })
-    );
+    // 2. Archivos propios: Network-First con fallback a caché (evita desincronizar HTML y JS)
+    if (url.origin === self.location.origin) {
+        event.respondWith((async () => {
+            try {
+                const networkResponse = await fetch(request);
+                if (networkResponse && networkResponse.status === 200) {
+                    const cache = await caches.open(CACHE_NAME);
+                    await cache.put(request, networkResponse.clone());
+                }
+                return networkResponse;
+            } catch {
+                const cached = await caches.match(request);
+                if (cached) return cached;
+                if (request.mode === 'navigate') {
+                    return (await caches.match('./index.html')) || new Response('Sin conexión', { status: 503 });
+                }
+                return new Response('Recurso no disponible sin conexión', { status: 503 });
+            }
+        })());
+    }
 });

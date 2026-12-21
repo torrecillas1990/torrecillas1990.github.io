@@ -4,571 +4,1285 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>ProPhoto Editor</title>
-    
+
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#1e1e1e">
     <link rel="icon" type="image/x-icon" href="./recursos/favicon.ico">
-	
+
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="ProPhoto Editor">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="./recursos/apple-icon-180x180.png">
     <link rel="apple-touch-icon" sizes="152x152" href="./recursos/apple-icon-152x152.png">
     <link rel="apple-touch-icon" sizes="167x167" href="./recursos/apple-icon-167x167.png">
-	
-    <style>
-        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
-        body { 
-            margin: 0; 
-            color: white; 
-            display: flex; 
-            flex-direction: column; 
+    <style>
+        :root {
+            --bg-canvas: #141414;
+            --bg-panel: #232323;
+            --bg-bar: #2b2b2b;
+            --bg-input: #1b1b1b;
+            --bg-hover: #363636;
+            --border: #3a3a3a;
+            --border-subtle: #2f2f2f;
+            --text: #e6e6e6;
+            --text-muted: #9e9e9e;
+            --accent: #2680eb;
+            --accent-hover: #3b8ff3;
+            --danger: #d7373f;
+            --danger-bg: rgba(215, 55, 63, 0.16);
+            --radius: 6px;
+            --topbar-h: 44px;
+            --context-h: 42px;
+            --rail-w: 50px;
+            --dock-w: 276px;
+            --status-h: 26px;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
             height: 100vh;
-            height: 100dvh; /* Evita recortes con la barra del navegador móvil */
-            overflow: hidden; 
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+            background: var(--bg-canvas);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+            font-size: 12px;
             user-select: none;
             -webkit-user-select: none;
         }
-		
-        body, #workspace-container {
-            background-color: #0d0d0d;
+
+        body {
+            display: flex;
+            flex-direction: column;
         }
 
-        #workspace-container {
-            flex: 1; 
-            display: flex; 
-            justify-content: center; 
-            align-items: center; 
-            overflow: hidden;
-            position: relative;
-            touch-action: none; /* Evita scroll/pull-to-refresh al dibujar o hacer zoom */
+        input, textarea, select {
+            user-select: text;
+            -webkit-user-select: text;
+            font-family: inherit;
         }
 
-        #workspace { 
-            box-shadow: 0 0 25px rgba(0,0,0,0.85); 
-            transition: box-shadow 0.2s ease;
-            transform-origin: center center;
-            will-change: transform;
-            background-color: #1a1a1a;
-            background-image: 
-                linear-gradient(45deg, #262626 25%, transparent 25%), 
-                linear-gradient(-45deg, #262626 25%, transparent 25%), 
-                linear-gradient(45deg, transparent 75%, #262626 75%), 
-                linear-gradient(-45deg, transparent 75%, #262626 75%);
-            background-size: 20px 20px; 
-            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        /* Scrollbars discretos */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #4a4a4a; border-radius: 99px; }
+        ::-webkit-scrollbar-thumb:hover { background: #626262; }
+
+        /* Iconos SVG monocromos */
+        .ico {
+            width: 18px;
+            height: 18px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.7;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex-shrink: 0;
         }
-		
-        /* Overlay de Bienvenida */
+        .ico-sm {
+            width: 15px;
+            height: 15px;
+        }
+
+        /* Botones y controles base */
+        .btn {
+            height: 28px;
+            padding: 0 10px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            background: #333333;
+            color: var(--text);
+            font-size: 12px;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background 0.14s, border-color 0.14s, opacity 0.14s;
+        }
+        .btn:hover:not(:disabled) { background: #3f3f3f; border-color: #4d4d4d; }
+        .btn:active:not(:disabled) { background: #2c2c2c; }
+        .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+        .btn-icon { width: 28px; padding: 0; }
+        .btn-ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+        .btn-ghost:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); border-color: transparent; }
+
+        .btn-primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+        .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+        .btn-danger { background: var(--danger-bg); border-color: rgba(215, 55, 63, 0.45); color: #ff8a8f; }
+        .btn-danger:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+
+        .btn-toggle.active {
+            background: rgba(38, 128, 235, 0.24);
+            border-color: var(--accent);
+            color: #ffffff;
+        }
+
+        .btn-group {
+            display: inline-flex;
+            align-items: center;
+        }
+        .btn-group .btn { border-radius: 0; }
+        .btn-group .btn:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+        .btn-group .btn:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+        .btn-group .btn + .btn { margin-left: -1px; }
+
+        .field-select, .field-number {
+            height: 28px;
+            background: var(--bg-input);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 0 8px;
+            font-size: 12px;
+            outline: none;
+        }
+        .field-select:focus, .field-number:focus { border-color: var(--accent); }
+        .field-number { width: 72px; text-align: center; font-variant-numeric: tabular-nums; }
+
+        input[type="range"] {
+            accent-color: var(--accent);
+            cursor: pointer;
+            height: 4px;
+        }
+        input[type="color"] {
+            width: 28px;
+            height: 28px;
+            padding: 2px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            background: var(--bg-input);
+            cursor: pointer;
+        }
+
+        /* ==========================================
+           OVERLAY DE BIENVENIDA
+        ========================================== */
         #welcome-overlay {
             position: fixed;
             inset: 0;
-            background: rgba(0, 0, 0, 0.94);
+            background: rgba(14, 14, 14, 0.92);
+            backdrop-filter: blur(8px);
             z-index: 1000;
             display: flex;
-            flex-direction: column;
-            justify-content: center;
             align-items: center;
-            gap: 20px;
-            padding: 20px;
-            text-align: center;
-        }
-
-        .welcome-actions {
-            display: flex;
-            gap: 15px;
-            flex-wrap: wrap;
             justify-content: center;
+            padding: 20px;
+        }
+        .welcome-card {
             width: 100%;
             max-width: 420px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 28px 24px;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
         }
-
+        .welcome-logo {
+            width: 52px;
+            height: 52px;
+            margin: 0 auto 14px;
+            border-radius: 12px;
+            background: #001e36;
+            border: 2px solid #31a8ff;
+            color: #31a8ff;
+            font-size: 22px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            letter-spacing: -0.5px;
+        }
+        .welcome-card h1 {
+            margin: 0 0 8px;
+            font-size: 20px;
+            font-weight: 600;
+        }
+        .welcome-card p {
+            margin: 0 0 22px;
+            color: var(--text-muted);
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .welcome-actions {
+            display: flex;
+            gap: 10px;
+        }
         .welcome-btn {
-            flex: 1 1 160px;
-            padding: 15px 24px;
-            font-size: 16px;
-            background: #2b2b2b;
-            color: white;
-            border: 1px solid #555;
-            border-radius: 10px;
-            cursor: pointer;
-            transition: all 0.2s;
+            flex: 1;
+            height: 40px;
+            font-size: 13px;
         }
 
-        .welcome-btn:hover { background: #00bfff; border-color: #00bfff; color: #000; font-weight: bold; }
-        
-        /* Topbar */
-        #topbar { 
-            display: flex; 
-            justify-content: space-between; 
-            align-items: center; 
-            padding: 8px 10px; 
-            padding-top: max(8px, env(safe-area-inset-top));
-            background: #1f1f1f; 
-            border-bottom: 1px solid #383838; 
-            z-index: 100; 
+        /* ==========================================
+           BARRA SUPERIOR (TOPBAR)
+        ========================================== */
+        #topbar {
+            height: var(--topbar-h);
+            min-height: var(--topbar-h);
+            padding: 0 10px;
+            padding-top: env(safe-area-inset-top);
+            background: var(--bg-bar);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            z-index: 150;
+        }
+        .topbar-group {
+            display: flex;
+            align-items: center;
             gap: 6px;
         }
-        .toolbar-group { display: flex; gap: 6px; align-items: center; }
-        .btn { 
-            padding: 8px 12px; 
-            min-height: 38px;
-            background: #333; 
-            color: white; 
-            border: 1px solid #4d4d4d; 
-            border-radius: 6px; 
-            cursor: pointer; 
-            font-size: 13px; 
-            display: flex; 
-            align-items: center; 
+        .app-brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding-right: 4px;
+        }
+        .brand-badge {
+            width: 24px;
+            height: 24px;
+            border-radius: 5px;
+            background: #001e36;
+            border: 1.5px solid #31a8ff;
+            color: #31a8ff;
+            font-size: 11px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
             justify-content: center;
-            transition: background 0.15s, opacity 0.15s;
         }
-        .btn:hover:not(:disabled) { background: #444; }
-        .btn:disabled { opacity: 0.35; cursor: not-allowed; }
-        .btn-icon { font-size: 17px; min-width: 38px; padding: 6px; }
-		
-		.btn-toggle.active {
-			background: #264d73;
-			border-color: #00bfff;
-			color: #ffffff;
-		}
+        .brand-name {
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+        }
+        .topbar-sep {
+            width: 1px;
+            height: 20px;
+            background: var(--border);
+            margin: 0 2px;
+        }
 
-        #main-content { flex: 1; position: relative; display: flex; overflow: hidden; }
-        #mainCanvas { outline: 1px solid #333; }
-		
-        /* Paneles laterales */
-        .sidebar { 
-            position: absolute; 
-            top: 0; bottom: 0; 
-            width: 270px; 
-            background: rgba(30, 30, 30, 0.97); 
-            backdrop-filter: blur(12px); 
-            transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1); 
-            z-index: 120; 
-            display: flex; 
-            flex-direction: column; 
-            box-shadow: 0 0 25px rgba(0,0,0,0.65); 
-        }
-        #panel-tools { left: 0; transform: translateX(-100%); border-right: 1px solid #444; }
-        #panel-layers { right: 0; transform: translateX(100%); border-left: 1px solid #444; }
-        #panel-tools.open, #panel-layers.open { transform: translateX(0); }
-
-        .panel-header { 
-            padding: 14px 15px; 
-            background: #2a2a2a; 
-            font-weight: bold; 
-            font-size: 14px;
-            border-bottom: 1px solid #444; 
-            display: flex; 
-            justify-content: space-between; 
-            align-items: center; 
-        }
-        .close-btn { 
-            background: none; border: none; color: #aaa; 
-            font-size: 24px; line-height: 1; cursor: pointer; 
-            padding: 4px 8px;
-        }
-        .close-btn:hover { color: white; }
-		
-        /* Scrollbar */
-        ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-track { background: #1e1e1e; }
-        ::-webkit-scrollbar-thumb { background: #555; border-radius: 10px; }
-
-        /* Grid de Herramientas */
-        .tools-grid { 
-            display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; 
-            padding-bottom: max(20px, env(safe-area-inset-bottom));
-            overflow-y: auto; flex: 1; align-content: start; 
-            overscroll-behavior: contain;
-        }
-        .tool-item { 
-            padding: 14px 8px; background: #2a2a2a; border: 1px solid #444; 
-            border-radius: 8px; color: white; cursor: pointer; 
-            display: flex; flex-direction: column; align-items: center; 
-            gap: 6px; font-size: 12px; text-align: center;
-        }
-        .tool-item:hover { background: #353535; }
-        .tool-item.active { background: #264d73; border-color: #00bfff; }
-        .tool-item span.icon { font-size: 20px; }
-
-        /* Lista de Capas */
-        #layers-list { 
-            list-style: none; padding: 0; margin: 0; 
-            padding-bottom: max(20px, env(safe-area-inset-bottom));
-            overflow-y: auto; flex: 1; overscroll-behavior: contain;
-        }
-        .layer-item { 
-            padding: 10px; border-bottom: 1px solid #333; 
-            display: flex; align-items: center; justify-content: space-between; 
-            cursor: pointer; gap: 6px;
-        }
-        .layer-item:hover { background-color: #2a2a2a; }
-        .layer-item.active { background-color: #264d73; border-left: 4px solid #00bfff; }
-        .layer-name { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .layer-actions { display: flex; gap: 4px; flex-shrink: 0; }
-        .layer-actions button { 
-            background: #333; border: 1px solid #444; color: #ddd; 
-            cursor: pointer; padding: 6px 7px; font-size: 12px; border-radius: 4px;
-            min-width: 30px; min-height: 30px;
-        }
-        .layer-actions button:hover { color: white; background: #555; }
-        
-		.layers-toolbar {
-			padding: 8px 10px;
-			background: #242424;
-			border-bottom: 1px solid #383838;
-			display: flex;
-			gap: 6px;
-		}
-
-		.layer-rename-input {
-			flex: 1;
-			min-width: 0;
-			background: #1a1a1a;
-			color: #fff;
-			border: 1px solid #00bfff;
-			border-radius: 4px;
-			padding: 4px 6px;
-			font-size: 13px;
-			outline: none;
-		}
-		
-        /* Barras Flotantes Responsivas */
-        .floating-bar { 
-            display: none; 
-            position: absolute; 
-            bottom: max(16px, env(safe-area-inset-bottom)); 
-            left: 50%; 
-            transform: translateX(-50%); 
-            background: rgba(28, 28, 28, 0.96); 
-            backdrop-filter: blur(10px);
-            padding: 10px 14px; 
-            border-radius: 14px; 
-            border: 1px solid #555; 
-            z-index: 100; 
-            box-shadow: 0 6px 24px rgba(0,0,0,0.7); 
-            align-items: center; 
-            justify-content: center;
-            gap: 10px; 
-            max-width: calc(100vw - 20px);
-            max-height: 60dvh;
-            overflow-y: auto;
-            flex-wrap: wrap;
-        }
-        .floating-bar.panel-card {
-            flex-direction: column;
-            align-items: stretch;
-            width: 270px;
-            flex-wrap: nowrap;
-        }
-        .bar-divider { width: 1px; height: 20px; background: #555; }
-
-        .color-swatch { width: 26px; height: 26px; border-radius: 50%; cursor: pointer; border: 2px solid #555; transition: transform 0.1s; }
-        .color-swatch:hover { border-color: #fff; transform: scale(1.15); }
-		
-        /* Barra de Información */
-        #info-bar {
+        /* Dropdown Exportar */
+        .dropdown { position: relative; }
+        .dropdown-menu {
+            display: none;
             position: absolute;
-            top: 10px;
-            left: 10px;
-            background: rgba(20, 20, 20, 0.82);
-            border: 1px solid #3a3a3a;
-            color: #bbb;
-            padding: 5px 10px;
+            top: calc(100% + 6px);
+            right: 0;
+            min-width: 195px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 4px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+            z-index: 300;
+        }
+        .dropdown.open .dropdown-menu { display: block; }
+        .dropdown-item {
+            width: 100%;
+            background: transparent;
+            border: none;
+            color: var(--text);
+            padding: 8px 10px;
+            border-radius: 5px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            text-align: left;
+        }
+        .dropdown-item:hover { background: var(--accent); color: #ffffff; }
+        .dropdown-item .hint { font-size: 10px; color: var(--text-muted); }
+        .dropdown-item:hover .hint { color: rgba(255, 255, 255, 0.85); }
+
+        /* ==========================================
+           BARRA CONTEXTUAL DE HERRAMIENTA (OPTIONS BAR)
+        ========================================== */
+        #context-bar {
+            height: var(--context-h);
+            min-height: var(--context-h);
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            overflow-x: auto;
+            overflow-y: hidden;
+            z-index: 120;
+        }
+        .ctx-panel {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            white-space: nowrap;
+        }
+        .ctx-panel.active-bar { display: flex; }
+
+        .ctx-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text);
+        }
+        .ctx-divider {
+            width: 1px;
+            height: 18px;
+            background: var(--border);
+            flex-shrink: 0;
+        }
+        .ctx-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+        .ctx-val {
+            color: var(--text);
+            font-variant-numeric: tabular-nums;
+            min-width: 28px;
+            font-size: 11px;
+        }
+
+        .color-swatches {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .color-swatch {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 1.5px solid #555;
+            cursor: pointer;
+            transition: transform 0.12s, border-color 0.12s;
+            flex-shrink: 0;
+        }
+        .color-swatch:hover { transform: scale(1.15); border-color: #ffffff; }
+        .swatch-transparent {
+            background: repeating-conic-gradient(#555 0% 25%, #222 0% 50%) 50% / 8px 8px;
+            border-style: dashed;
+            border-color: #e34850;
+        }
+
+        #text-shadow-controls {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            padding: 0 8px;
+            height: 28px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+
+        /* ==========================================
+           ESPACIO PRINCIPAL (RAIL + LIENZO + DOCK)
+        ========================================== */
+        #main-content {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Rail Izquierdo de Herramientas (Escritorio) */
+        #panel-tools {
+            width: var(--rail-w);
+            min-width: var(--rail-w);
+            background: var(--bg-bar);
+            border-right: 1px solid var(--border);
+            padding: 8px 5px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            z-index: 100;
+        }
+        .tool-item {
+            width: 36px;
+            height: 36px;
+            border-radius: var(--radius);
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background 0.14s, color 0.14s, border-color 0.14s;
+        }
+        .tool-item:hover { background: var(--bg-hover); color: var(--text); }
+        .tool-item.active {
+            background: rgba(38, 128, 235, 0.24);
+            border-color: var(--accent);
+            color: #ffffff;
+        }
+        .tool-item.tool-ai-accent { color: #8ec5ff; }
+        .tool-item.tool-ai-accent:hover { background: rgba(38, 128, 235, 0.2); color: #ffffff; }
+        .tool-item.is-loading {
+            pointer-events: none;
+            opacity: 0.55;
+            animation: pulseTool 1s infinite ease-in-out;
+        }
+        @keyframes pulseTool {
+            0%, 100% { opacity: 0.45; }
+            50% { opacity: 0.9; }
+        }
+        .tool-label { display: none; font-size: 10px; line-height: 1; }
+        .tool-sep {
+            width: 24px;
+            height: 1px;
+            background: var(--border);
+            margin: 4px 0;
+            flex-shrink: 0;
+        }
+
+        /* Área de Trabajo / Lienzo */
+        #workspace-container {
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            background: var(--bg-canvas);
+            touch-action: none;
+        }
+
+        #workspace {
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75);
+            transition: box-shadow 0.2s ease;
+            transform-origin: center center;
+            will-change: transform;
+            background-color: #1c1c1c;
+            background-image:
+                linear-gradient(45deg, #272727 25%, transparent 25%),
+                linear-gradient(-45deg, #272727 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #272727 75%),
+                linear-gradient(-45deg, transparent 75%, #272727 75%);
+            background-size: 18px 18px;
+            background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+        }
+        #mainCanvas { outline: 1px solid #3a3a3a; }
+
+        /* Toast no intrusivo */
+        #status-toast {
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translate(-50%, -12px);
+            background: rgba(35, 35, 35, 0.96);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s, transform 0.2s;
+            z-index: 250;
+            max-width: calc(100% - 24px);
+            text-align: center;
+        }
+        #status-toast.visible { opacity: 1; transform: translate(-50%, 0); }
+        #status-toast.info { border-color: var(--accent); }
+        #status-toast.error { border-color: var(--danger); color: #ffb3b7; }
+
+        #mobile-info-pill {
+            display: none;
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            background: rgba(24, 24, 24, 0.85);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            padding: 4px 8px;
             border-radius: 6px;
             font-size: 11px;
-            font-family: monospace;
-            z-index: 40;
+            font-variant-numeric: tabular-nums;
+            gap: 6px;
             pointer-events: none;
-            display: flex;
-            gap: 12px;
-            flex-wrap: wrap;
-            max-width: calc(100vw - 20px);
+            z-index: 40;
         }
-        .info-item span { color: #00bfff; font-weight: bold; }
+        #mobile-info-pill strong { color: var(--text); font-weight: 600; }
 
-        /* Inputs de rango más cómodos en táctil */
-        input[type="range"] { accent-color: #00bfff; cursor: pointer; }
+        /* Dock Derecho: Gestor de Capas */
+        #mobile-sheet-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.55);
+            z-index: 200;
+        }
+        #mobile-sheet-backdrop.visible { display: block; }
 
-        @media (max-width: 640px) { 
-            .btn span.text { display: none; } 
-            .sidebar { width: 82vw; max-width: 300px; }
-            .bar-divider { display: none; }
-            .floating-bar { width: calc(100vw - 16px); border-radius: 14px; padding: 10px 12px; gap: 8px; }
-            .floating-bar.panel-card { width: calc(100vw - 24px); max-width: 320px; }
-            #info-bar { font-size: 10px; gap: 8px; padding: 4px 8px; }
+        #panel-layers {
+            width: var(--dock-w);
+            min-width: var(--dock-w);
+            background: var(--bg-panel);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            z-index: 110;
+            transition: width 0.2s ease, min-width 0.2s ease, opacity 0.15s ease;
+            overflow: hidden;
+        }
+        #panel-layers.collapsed {
+            width: 0;
+            min-width: 0;
+            border-left-color: transparent;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .sheet-handle {
+            display: none;
+            width: 38px;
+            height: 4px;
+            border-radius: 99px;
+            background: #555;
+            margin: 8px auto 2px;
+            flex-shrink: 0;
+        }
+        .panel-header {
+            height: 36px;
+            padding: 0 10px 0 12px;
+            background: var(--bg-bar);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+        .panel-header-title {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+        }
+        .layers-toolbar {
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        #layers-list {
+            list-style: none;
+            margin: 0;
+            padding: 4px 0;
+            flex: 1;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+        .layer-empty {
+            padding: 28px 14px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 12px;
+        }
+        .layer-item {
+            padding: 7px 8px 7px 10px;
+            border-bottom: 1px solid var(--border-subtle);
+            border-left: 3px solid transparent;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            cursor: pointer;
+            transition: background 0.12s;
+        }
+        .layer-item:hover { background: #2c2c2c; }
+        .layer-item.active {
+            background: rgba(38, 128, 235, 0.2);
+            border-left-color: var(--accent);
+        }
+        .layer-item.is-hidden .layer-name,
+        .layer-item.is-hidden .layer-type-dot { opacity: 0.42; }
+
+        .layer-type-dot {
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .layer-name {
+            flex: 1;
+            min-width: 0;
+            font-size: 12px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .layer-rename-input {
+            flex: 1;
+            min-width: 0;
+            height: 24px;
+            background: var(--bg-input);
+            color: #ffffff;
+            border: 1px solid var(--accent);
+            border-radius: 4px;
+            padding: 0 6px;
+            font-size: 12px;
+            outline: none;
+        }
+        .layer-actions {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            flex-shrink: 0;
+        }
+        .layer-actions button {
+            width: 24px;
+            height: 24px;
+            border: none;
+            border-radius: 4px;
+            background: transparent;
+            color: var(--text-muted);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+        }
+        .layer-actions button:hover { background: #3c3c3c; color: #ffffff; }
+        .layer-actions button.btn-del:hover { background: var(--danger); color: #ffffff; }
+
+        /* ==========================================
+           BARRA DE ESTADO INFERIOR (ESCRITORIO)
+        ========================================== */
+        #status-bar {
+            height: var(--status-h);
+            min-height: var(--status-h);
+            background: var(--bg-bar);
+            border-top: 1px solid var(--border);
+            padding: 0 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+            z-index: 120;
+        }
+        .status-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .status-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .status-item strong { color: var(--text); font-weight: 500; }
+        .status-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-muted);
+            border-radius: 4px;
+            padding: 1px 6px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        .status-btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border); }
+
+        /* ==========================================
+           LAYOUT ADAPTATIVO MÓVIL / TABLET (< 900px)
+        ========================================== */
+        @media (max-width: 899px) {
+            :root {
+                --topbar-h: 48px;
+                --rail-w: 100%;
+            }
+
+            .brand-name,
+            .topbar-sep,
+            .btn-label-desktop,
+            #status-bar {
+                display: none;
+            }
+
+            #mobile-info-pill { display: inline-flex; }
+
+            #main-content {
+                flex-direction: column;
+            }
+
+            #workspace-container {
+                order: 1;
+                flex: 1;
+            }
+
+            /* Barra contextual encima del dock inferior */
+            #context-bar {
+                position: fixed;
+                left: 8px;
+                right: 8px;
+                bottom: calc(66px + env(safe-area-inset-bottom));
+                height: auto;
+                min-height: 44px;
+                max-height: 36dvh;
+                padding: 8px 10px;
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                background: rgba(34, 34, 34, 0.96);
+                backdrop-filter: blur(12px);
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+                overflow-x: auto;
+                overflow-y: auto;
+                z-index: 160;
+            }
+            #context-bar.is-select-default:not(.has-selection) {
+                display: none;
+            }
+            .ctx-panel {
+                flex-wrap: wrap;
+                white-space: normal;
+            }
+            .ctx-divider { display: none; }
+
+            /* Dock inferior horizontal para el pulgar */
+            #panel-tools {
+                order: 2;
+                width: 100%;
+                min-width: 0;
+                height: calc(58px + env(safe-area-inset-bottom));
+                padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+                flex-direction: row;
+                align-items: center;
+                gap: 6px;
+                border-right: none;
+                border-top: 1px solid var(--border);
+                overflow-x: auto;
+                overflow-y: hidden;
+            }
+            .tool-item {
+                width: auto;
+                min-width: 54px;
+                height: 44px;
+                padding: 4px 8px;
+            }
+            .tool-label { display: block; }
+            .tool-sep {
+                width: 1px;
+                height: 26px;
+                margin: 0 2px;
+            }
+
+            /* Bottom Sheet de Capas */
+            #panel-layers {
+                position: fixed;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                width: 100%;
+                min-width: 0;
+                height: 56dvh;
+                max-height: 460px;
+                border-left: none;
+                border-top: 1px solid var(--border);
+                border-radius: 16px 16px 0 0;
+                box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.75);
+                transform: translateY(100%);
+                transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+                z-index: 220;
+                padding-bottom: env(safe-area-inset-bottom);
+            }
+            #panel-layers.open { transform: translateY(0); }
+            .sheet-handle { display: block; }
+
+            .layer-actions button {
+                width: 30px;
+                height: 30px;
+            }
         }
     </style>
 </head>
 <body>
+
+    <!-- PANTALLA DE BIENVENIDA -->
     <div id="welcome-overlay">
-        <h1 style="margin: 0; font-size: 28px;">ProPhoto Editor</h1>
-        <p style="margin: 0; color: #aaa; font-size: 14px;">Edición por capas, filtros e IA directamente en tu navegador</p>
-        <div class="welcome-actions">
-            <button id="welcome-import" class="welcome-btn">📁 Importar Imagen</button>
-            <button id="welcome-empty" class="welcome-btn">✨ Lienzo Vacío</button>
+        <div class="welcome-card">
+            <div class="welcome-logo">Ps</div>
+            <h1>ProPhoto Editor</h1>
+            <p>Edición fotográfica por capas, herramientas vectoriales, filtros en tiempo real y recorte con IA local.</p>
+            <div class="welcome-actions">
+                <button id="welcome-import" class="btn btn-primary welcome-btn">
+                    <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    Abrir imagen
+                </button>
+                <button id="welcome-empty" class="btn welcome-btn">
+                    <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                    Lienzo nuevo
+                </button>
+            </div>
         </div>
     </div>
-	
-    <div id="topbar">
-        <div class="toolbar-group">
-            <button id="btnToggleTools" class="btn btn-icon" title="Herramientas">🛠️</button>
-            <button id="btnResetView" class="btn btn-icon" title="Ajustar vista (Ctrl+0)">🔍</button>
-        </div>
-        <div class="toolbar-group">
-            <button id="btnUndo" class="btn btn-icon" title="Deshacer (Ctrl+Z)" disabled>↩️</button>
-            <button id="btnUpload" class="btn" title="Importar imagen"><span class="icon">📁</span><span class="text">&nbsp;Importar</span></button>
-            <button id="btnRedo" class="btn btn-icon" title="Rehacer (Ctrl+Y)" disabled>↪️</button>
+
+    <!-- BARRA SUPERIOR -->
+    <header id="topbar">
+        <div class="topbar-group">
+            <div class="app-brand">
+                <div class="brand-badge">Ps</div>
+                <span class="brand-name">ProPhoto</span>
+            </div>
+            <div class="topbar-sep"></div>
+            <button id="btnUpload" class="btn" title="Importar imagen">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span class="btn-label-desktop">Importar</span>
+            </button>
             <input type="file" id="fileInput" accept="image/*" style="display: none;">
         </div>
-        <div class="toolbar-group">
-            <button id="btnToggleLayers" class="btn btn-icon" title="Capas">📚</button>
-        </div>
-    </div>
 
-    <div id="main-content">
-        <div id="info-bar">
-            <div class="info-item">Lienzo: <span id="info-canvas-size">-</span></div>
-            <div class="info-item">Capa: <span id="info-layer-size">-</span></div>
-            <div class="info-item">Zoom: <span id="info-zoom">100%</span></div>
-        </div>
-	
-        <!-- Panel Izquierdo: Herramientas -->
-        <div id="panel-tools" class="sidebar">
-            <div class="panel-header"><span>Herramientas</span><button id="btnCloseTools" class="close-btn">×</button></div>
-            <div class="tools-grid">
-                <button id="btnExportPNG" class="btn" style="background: #28a745; border-color: #28a745;">💾 PNG</button>
-                <button id="btnExportJPG" class="btn" style="background: #007bff; border-color: #007bff;">💾 JPG</button>
-                <div class="tool-item active" id="tool-select"><span class="icon">👆</span> Seleccionar</div>
-                <div class="tool-item" id="tool-pan"><span class="icon">✋</span> Cámara</div>
-                <div class="tool-item" id="tool-color"><span class="icon">🎨</span> Color</div>
-                <div class="tool-item" id="tool-text"><span class="icon">T</span> Texto</div>
-                <div class="tool-item" id="tool-shapes"><span class="icon">🔼</span> Formas</div>
-                <div class="tool-item" id="tool-filters"><span class="icon">🌟</span> Ajustes</div>
-                <div class="tool-item" id="tool-clone"><span class="icon">👯</span> Clonar</div>
-                <div class="tool-item" id="tool-eraser"><span class="icon">🧽</span> Borrador</div>
-                <div class="tool-item" id="tool-blur-brush"><span class="icon">💧</span> Suavizar</div>
-                <div class="tool-item" id="tool-lasso"><span class="icon">🖍️</span> Lazo</div>
-                <div class="tool-item" id="tool-crop"><span class="icon">✂️</span> Lienzo</div>
-                <div class="tool-item" id="tool-ai"><span class="icon">🪄</span> Fondo IA</div>
-                <div class="tool-item" id="tool-enhance" style="grid-column: 1 / -1; background: linear-gradient(135deg, #2b4c7e, #1a3050); border-color: #00bfff;"><span class="icon">✨</span> Auto-Mejorar Calidad</div>
-                <div class="tool-item" id="tool-upscale" style="grid-column: 1 / -1; background: linear-gradient(135deg, #5c2b7e, #361a50); border-color: #a044ff;"><span class="icon">🔍</span> Duplicar Resolución (x2)</div>
+        <div class="topbar-group">
+            <div class="btn-group">
+                <button id="btnUndo" class="btn btn-icon" title="Deshacer (Ctrl+Z)" disabled>
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+                </button>
+                <button id="btnRedo" class="btn btn-icon" title="Rehacer (Ctrl+Y)" disabled>
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>
+                </button>
             </div>
+            <button id="btnResetView" class="btn btn-icon" title="Ajustar lienzo (Ctrl+0)">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            </button>
         </div>
 
-        <div id="workspace-container">
-            <div id="workspace"><canvas id="mainCanvas"></canvas></div>
+        <div class="topbar-group">
+            <div class="dropdown" id="export-dropdown">
+                <button id="btnExportMenu" class="btn btn-primary" title="Exportar proyecto">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span class="btn-label-desktop">Exportar</span>
+                </button>
+                <div class="dropdown-menu">
+                    <button id="btnExportPNG" class="dropdown-item">
+                        <span>Exportar PNG</span>
+                        <span class="hint">Transparente</span>
+                    </button>
+                    <button id="btnExportJPG" class="dropdown-item">
+                        <span>Exportar JPG</span>
+                        <span class="hint">Fondo blanco</span>
+                    </button>
+                </div>
+            </div>
+            <button id="btnToggleLayers" class="btn btn-toggle active" title="Mostrar / ocultar Capas">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                <span class="btn-label-desktop">Capas</span>
+                <span id="layers-count-badge" style="font-size: 10px; opacity: 0.85;">0</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- BARRA DE OPCIONES CONTEXTUAL -->
+    <section id="context-bar" class="has-active-bar is-select-default" aria-label="Opciones de herramienta">
+
+        <!-- 1. Seleccionar / Transformación rápida -->
+        <div id="tool-select-bar" class="ctx-panel active-bar">
+            <span class="ctx-title">Seleccionar</span>
+            <div class="ctx-divider"></div>
+            <div class="btn-group">
+                <button id="btn-flip-x" class="btn" title="Voltear horizontal" disabled>
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M8 7l-5 5 5 5V7z"/><path d="M16 7l5 5-5 5V7z"/></svg>
+                    Voltear H
+                </button>
+                <button id="btn-flip-y" class="btn" title="Voltear vertical" disabled>
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M3 12h18"/><path d="M7 8l5-5 5 5H7z"/><path d="M7 16l5 5 5-5H7z"/></svg>
+                    Voltear V
+                </button>
+                <button id="btn-rotate-90" class="btn" title="Rotar 90°" disabled>
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                    90°
+                </button>
+            </div>
+            <div class="ctx-divider"></div>
+            <button id="btn-quick-duplicate" class="btn" title="Duplicar capa (Ctrl+D)" disabled>
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                Duplicar
+            </button>
+            <button id="btn-quick-delete" class="btn btn-danger" title="Eliminar capa (Supr)" disabled>
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            </button>
         </div>
 
-        <!-- Panel Derecho: Capas -->
-		<div id="panel-layers" class="sidebar">
-			<div class="panel-header">
-				<span>Gestor de Capas</span>
-				<button id="btnCloseLayers" class="close-btn">×</button>
-			</div>
-			<div class="layers-toolbar">
-				<button id="btnDuplicateLayer" class="btn" style="flex: 1; min-height: 32px; font-size: 12px;" title="Duplicar capa activa (Ctrl+D)" disabled>
-					📄 Duplicar capa activa
-				</button>
-			</div>
-			<ul id="layers-list"></ul>
-		</div>
-        
-        <!-- BARRAS FLOTANTES -->
-        <div id="tool-color-bar" class="floating-bar panel-card">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <span id="color-status" style="font-size: 13px; font-weight: bold; color: #00bfff;">🎨 Panel de Color</span>
-                <button id="btn-close-color" class="close-btn" style="padding: 0;">×</button>
+        <!-- 2. Cámara / Mano -->
+        <div id="tool-pan-bar" class="ctx-panel">
+            <span class="ctx-title">Cámara</span>
+            <div class="ctx-divider"></div>
+            <div class="btn-group">
+                <button id="btn-zoom-out" class="btn btn-icon" title="Alejar">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+                </button>
+                <button id="btn-zoom-100" class="btn" title="Zoom 100% (Ctrl+1)">
+                    <span id="pan-zoom-val" style="font-variant-numeric: tabular-nums;">100%</span>
+                </button>
+                <button id="btn-zoom-in" class="btn btn-icon" title="Acercar">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+                </button>
             </div>
-            <div style="display: flex; gap: 10px; align-items: center;">
-                <input type="color" id="global-color-picker" value="#00bfff" style="flex: 1; height: 38px; border: none; cursor: pointer; border-radius: 5px; background: none;">
-                <button id="btn-eyedropper" class="btn" style="font-size: 12px; background: #444;" title="Capturar color">💧 Pipeta</button>
+            <button id="btn-zoom-fit" class="btn">Ajustar</button>
+            <span class="ctx-label">Arrastra para mover · Espacio temporal</span>
+        </div>
+
+        <!-- 3. Color y Pipeta -->
+        <div id="tool-color-bar" class="ctx-panel">
+            <span id="color-status" class="ctx-title">Color</span>
+            <div class="ctx-divider"></div>
+            <input type="color" id="global-color-picker" value="#2680eb" title="Selector de color">
+            <button id="btn-eyedropper" class="btn" title="Capturar color del lienzo">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>
+                Pipeta
+            </button>
+            <div class="color-swatches">
+                <div class="color-swatch" style="background: #ffffff;" data-color="#ffffff" title="Blanco"></div>
+                <div class="color-swatch" style="background: #000000;" data-color="#000000" title="Negro"></div>
+                <div class="color-swatch" style="background: #e34850;" data-color="#e34850" title="Rojo"></div>
+                <div class="color-swatch" style="background: #2d9d78;" data-color="#2d9d78" title="Verde"></div>
+                <div class="color-swatch" style="background: #2680eb;" data-color="#2680eb" title="Azul"></div>
+                <div class="color-swatch" style="background: #f2c94c;" data-color="#f2c94c" title="Amarillo"></div>
+                <div class="color-swatch" style="background: #b046d4;" data-color="#b046d4" title="Magenta"></div>
+                <div class="color-swatch swatch-transparent" data-color="transparent" title="Transparente"></div>
             </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
-                <div class="color-swatch" style="background: #ffffff;" data-color="#ffffff"></div>
-                <div class="color-swatch" style="background: #000000;" data-color="#000000"></div>
-                <div class="color-swatch" style="background: #ff0000;" data-color="#ff0000"></div>
-                <div class="color-swatch" style="background: #00ff00;" data-color="#00ff00"></div>
-                <div class="color-swatch" style="background: #0000ff;" data-color="#0000ff"></div>
-                <div class="color-swatch" style="background: #ffff00;" data-color="#ffff00"></div>
-                <div class="color-swatch" style="background: #ff00ff;" data-color="#ff00ff"></div>
-                <div class="color-swatch" style="background: transparent; border: 2px dashed #ff4444;" data-color="transparent" title="Transparente"></div>
-            </div>
-            <select id="color-apply-target" class="btn" style="background: #222; width: 100%;">
-                <option value="fill">Modificar: Relleno</option>
-                <option value="stroke">Modificar: Contorno</option>
+            <select id="color-apply-target" class="field-select">
+                <option value="fill">Aplicar a: Relleno</option>
+                <option value="stroke">Aplicar a: Contorno</option>
             </select>
+            <button id="btn-close-color" class="btn btn-ghost btn-icon bar-close-btn" title="Cerrar">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
         </div>
 
-        <div id="tool-shapes-bar" class="floating-bar panel-card">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <span style="font-size: 13px; font-weight: bold; color: #00bfff;">🔼 Añadir Forma</span>
-                <button id="btn-close-shapes" class="close-btn" style="padding: 0;">×</button>
-            </div>
-            <select id="shape-type" class="btn" style="background: #222; width: 100%;">
+        <!-- 4. Formas Vectoriales -->
+        <div id="tool-shapes-bar" class="ctx-panel">
+            <span class="ctx-title">Formas</span>
+            <div class="ctx-divider"></div>
+            <select id="shape-type" class="field-select">
                 <option value="square">Cuadrado</option>
                 <option value="rectangle">Rectángulo</option>
                 <option value="circle">Círculo</option>
                 <option value="triangle">Triángulo</option>
                 <option value="star">Estrella</option>
             </select>
-            <select id="shape-fill-type" class="btn" style="background: #222; width: 100%;">
+            <select id="shape-fill-type" class="field-select">
                 <option value="fill">Relleno</option>
-                <option value="outline">Solo Contorno</option>
+                <option value="outline">Solo contorno</option>
             </select>
-            <label id="shape-stroke-container" style="font-size: 12px; display:none; justify-content:space-between; align-items:center;">Grosor: <input type="range" id="shape-stroke-width" min="1" max="30" value="5" style="width: 130px;"></label>
-            <button id="btn-add-shape" class="btn" style="background: #28a745; width: 100%;">+ Insertar</button>
+            <label id="shape-stroke-container" class="ctx-label" style="display: none;">
+                Grosor
+                <input type="range" id="shape-stroke-width" min="1" max="30" value="5" style="width: 85px;">
+            </label>
+            <button id="btn-add-shape" class="btn btn-primary">+ Insertar</button>
+            <button id="btn-close-shapes" class="btn btn-ghost btn-icon bar-close-btn" title="Cerrar">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
         </div>
 
-        <div id="tool-text-bar" class="floating-bar panel-card">
-			<div style="display: flex; justify-content: space-between; align-items: center;">
-				<span style="font-size: 13px; font-weight: bold; color: #00bfff;">T Herramienta de Texto</span>
-				<button id="btn-close-text" class="close-btn" style="padding: 0;">×</button>
-			</div>
+        <!-- 5. Herramienta de Texto -->
+        <div id="tool-text-bar" class="ctx-panel">
+            <span class="ctx-title">Texto</span>
+            <div class="ctx-divider"></div>
+            <select id="text-font-family" class="field-select" style="max-width: 140px;">
+                <option value="sans-serif">Sans-Serif</option>
+                <option value="Georgia, serif">Georgia</option>
+                <option value="'Times New Roman', serif">Times New Roman</option>
+                <option value="'Courier New', monospace">Courier New</option>
+                <option value="Impact, sans-serif">Impact</option>
+                <option value="'Trebuchet MS', sans-serif">Trebuchet MS</option>
+                <option value="'Comic Sans MS', cursive">Manuscrita</option>
+            </select>
 
-			<!-- Selector de Fuente -->
-			<select id="text-font-family" class="btn" style="background: #222; width: 100%;">
-				<option value="sans-serif" style="font-family: sans-serif;">Sans-Serif (Moderna)</option>
-				<option value="Georgia, serif" style="font-family: Georgia, serif;">Georgia (Elegante)</option>
-				<option value="'Times New Roman', serif" style="font-family: 'Times New Roman', serif;">Times New Roman</option>
-				<option value="'Courier New', monospace" style="font-family: 'Courier New', monospace;">Courier New (Máquina)</option>
-				<option value="Impact, sans-serif" style="font-family: Impact, sans-serif;">Impact (Titular)</option>
-				<option value="'Trebuchet MS', sans-serif" style="font-family: 'Trebuchet MS', sans-serif;">Trebuchet MS</option>
-				<option value="'Comic Sans MS', cursive" style="font-family: 'Comic Sans MS', cursive;">Manuscrita</option>
-			</select>
+            <label class="ctx-label">
+                Tam.
+                <input type="range" id="text-font-size" min="12" max="200" value="60" style="width: 80px;">
+                <span id="text-size-val" class="ctx-val">60px</span>
+            </label>
 
-			<!-- Tamaño de fuente -->
-			<label style="font-size: 12px; display: flex; justify-content: space-between; align-items: center;">
-				Tamaño: <span id="text-size-val" style="color: #00bfff; font-weight: bold;">60px</span>
-				<input type="range" id="text-font-size" min="12" max="200" value="60" style="width: 120px;">
-			</label>
-
-			<!-- Negrita, Cursiva y Sombra -->
-			<div style="display: flex; gap: 6px;">
-				<button id="btn-text-bold" class="btn btn-toggle active" style="flex: 1; font-weight: bold;" title="Negrita">B</button>
-				<button id="btn-text-italic" class="btn btn-toggle" style="flex: 1; font-style: italic;" title="Cursiva">I</button>
-				<button id="btn-text-shadow" class="btn btn-toggle" style="flex: 1;" title="Activar/Desactivar Sombra">🌑 Sombra</button>
-			</div>
-			
-			<!-- Alineación de texto -->
-			<div style="display: flex; gap: 6px;">
-				<button class="btn btn-toggle text-align-btn" data-align="left" style="flex: 1;" title="Alinear a la izquierda">⬅️</button>
-				<button class="btn btn-toggle text-align-btn active" data-align="center" style="flex: 1;" title="Centrar">↔️</button>
-				<button class="btn btn-toggle text-align-btn" data-align="right" style="flex: 1;" title="Alinear a la derecha">➡️</button>
-			</div>
-
-			<!-- Espaciado entre letras y líneas -->
-			<label style="font-size: 12px; display: flex; justify-content: space-between; align-items: center;">
-				Letras: <span id="text-char-spacing-val" style="color: #00bfff; font-weight: bold;">0</span>
-				<input type="range" id="text-char-spacing" min="-100" max="500" step="10" value="0" style="width: 120px;">
-			</label>
-			<label style="font-size: 12px; display: flex; justify-content: space-between; align-items: center;">
-				Líneas: <span id="text-line-height-val" style="color: #00bfff; font-weight: bold;">1.16</span>
-				<input type="range" id="text-line-height" min="0.7" max="2.5" step="0.05" value="1.16" style="width: 120px;">
-			</label>
-
-			<!-- Controles de Sombra (visibles solo si está activa) -->
-			<div id="text-shadow-controls" style="display: none; flex-direction: column; gap: 8px; padding: 8px; background: #222; border-radius: 6px; border: 1px solid #444;">
-				<div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px;">
-					<span>Color sombra:</span>
-					<input type="color" id="text-shadow-color" value="#000000" style="width: 44px; height: 26px; border: none; background: none; cursor: pointer;">
-				</div>
-				<label style="font-size: 11px; display: flex; justify-content: space-between; align-items: center;">
-					Difuminado: <input type="range" id="text-shadow-blur" min="0" max="30" value="8" style="width: 125px;">
-				</label>
-				<label style="font-size: 11px; display: flex; justify-content: space-between; align-items: center;">
-					Desplazamiento: <input type="range" id="text-shadow-offset" min="0" max="25" value="4" style="width: 115px;">
-				</label>
-			</div>
-
-			<!-- Estilo Relleno / Contorno -->
-			<select id="text-fill-type" class="btn" style="background: #222; width: 100%;">
-				<option value="fill">Normal (Relleno)</option>
-				<option value="outline">Solo Contorno</option>
-			</select>
-			<label id="text-stroke-container" style="font-size: 12px; display: none; justify-content: space-between; align-items: center;">
-				Grosor contorno: <input type="range" id="text-stroke-width" min="1" max="15" value="2" style="width: 115px;">
-			</label>
-
-			<button id="btn-add-text" class="btn" style="background: #28a745; width: 100%;">+ Insertar Nuevo Texto</button>
-		</div>
-
-        <div id="tool-filters-bar" class="floating-bar panel-card">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <span style="font-size: 13px; font-weight: bold; color: #00bfff;">🌟 Ajustes Fotográficos</span>
-                <button id="btn-close-filters" class="close-btn" style="padding: 0;">×</button>
+            <div class="btn-group">
+                <button id="btn-text-bold" class="btn btn-toggle active" style="width: 28px; padding: 0; font-weight: 700;" title="Negrita">B</button>
+                <button id="btn-text-italic" class="btn btn-toggle" style="width: 28px; padding: 0; font-style: italic;" title="Cursiva">I</button>
+                <button id="btn-text-shadow" class="btn btn-toggle" title="Sombra">Sombra</button>
             </div>
-            <div style="display: flex; gap: 5px;">
-                <button id="btn-filter-gray" class="btn" style="flex:1; font-size:11px; padding:6px;">B/N</button>
-                <button id="btn-filter-sepia" class="btn" style="flex:1; font-size:11px; padding:6px;">Sepia</button>
-                <button id="btn-filter-invert" class="btn" style="flex:1; font-size:11px; padding:6px;">Invertir</button>
+
+            <div class="btn-group">
+                <button class="btn btn-toggle text-align-btn" data-align="left" style="width: 28px; padding: 0;" title="Izquierda">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="17" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="17" y1="18" x2="3" y2="18"/></svg>
+                </button>
+                <button class="btn btn-toggle text-align-btn active" data-align="center" style="width: 28px; padding: 0;" title="Centrar">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="10" x2="6" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="18" y1="18" x2="6" y2="18"/></svg>
+                </button>
+                <button class="btn btn-toggle text-align-btn" data-align="right" style="width: 28px; padding: 0;" title="Derecha">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="21" y1="10" x2="7" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="21" y1="18" x2="7" y2="18"/></svg>
+                </button>
             </div>
-            <label style="font-size: 12px; display:flex; justify-content:space-between; align-items:center;">Brillo: <input type="range" id="filter-brightness" min="-0.5" max="0.5" step="0.02" value="0" style="width: 145px;"></label>
-            <label style="font-size: 12px; display:flex; justify-content:space-between; align-items:center;">Contraste: <input type="range" id="filter-contrast" min="-0.5" max="0.5" step="0.02" value="0" style="width: 145px;"></label>
-            <label style="font-size: 12px; display:flex; justify-content:space-between; align-items:center;">Saturación: <input type="range" id="filter-saturation" min="-1" max="1" step="0.05" value="0" style="width: 145px;"></label>
-            <label style="font-size: 12px; display:flex; justify-content:space-between; align-items:center;">Opacidad: <input type="range" id="filter-opacity" min="0" max="1" step="0.05" value="1" style="width: 145px;"></label>
-            <label style="font-size: 12px; display:flex; justify-content:space-between; align-items:center;">Difuminar: <input type="range" id="filter-blur" min="0" max="1" step="0.02" value="0" style="width: 145px;"></label>
-            <button id="btn-reset-filters" class="btn" style="background: #a03030; width: 100%; font-size: 12px;">Borrar Ajustes</button>
-            <div style="display: flex; gap: 5px; border-top: 1px solid #444; padding-top: 10px;">
-                <button id="btn-flip-x" class="btn" style="flex:1; font-size:11px;">Voltear H</button>
-                <button id="btn-flip-y" class="btn" style="flex:1; font-size:11px;">Voltear V</button>
-                <button id="btn-rotate-90" class="btn" style="flex:1; font-size:11px;">Rotar 90°</button>
+
+            <label class="ctx-label">
+                Letras
+                <input type="range" id="text-char-spacing" min="-100" max="500" step="10" value="0" style="width: 70px;">
+                <span id="text-char-spacing-val" class="ctx-val">0</span>
+            </label>
+
+            <label class="ctx-label">
+                Interl.
+                <input type="range" id="text-line-height" min="0.7" max="2.5" step="0.05" value="1.16" style="width: 65px;">
+                <span id="text-line-height-val" class="ctx-val">1.16</span>
+            </label>
+
+            <div id="text-shadow-controls">
+                <input type="color" id="text-shadow-color" value="#000000" title="Color sombra" style="width: 22px; height: 22px;">
+                <label class="ctx-label">Blur <input type="range" id="text-shadow-blur" min="0" max="30" value="8" style="width: 60px;"></label>
+                <label class="ctx-label">Dist <input type="range" id="text-shadow-offset" min="0" max="25" value="4" style="width: 55px;"></label>
             </div>
+
+            <select id="text-fill-type" class="field-select">
+                <option value="fill">Relleno</option>
+                <option value="outline">Contorno</option>
+            </select>
+            <label id="text-stroke-container" class="ctx-label" style="display: none;">
+                Grosor <input type="range" id="text-stroke-width" min="1" max="15" value="2" style="width: 65px;">
+            </label>
+
+            <button id="btn-add-text" class="btn btn-primary">+ Nuevo texto</button>
+            <button id="btn-close-text" class="btn btn-ghost btn-icon bar-close-btn" title="Cerrar">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
         </div>
 
-        <div id="tool-options-bar" class="floating-bar">
-            <span id="clone-status" style="font-size: 13px; font-weight: bold; color: #00bfff;">🎯 Fija el Origen</span>
-            <div class="bar-divider"></div>
-            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Grosor: <input type="range" id="clone-size" min="5" max="150" value="30" style="width: 75px;"></label>
-            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Dureza: <input type="range" id="clone-hardness" min="0" max="100" value="50" style="width: 75px;"></label>
-            <button id="btn-reset-clone" class="btn" style="padding: 6px 10px; font-size: 12px; background: #444;">Resetear</button>
-            <button id="btn-close-tool" class="btn" style="padding: 6px 10px; font-size: 12px; background: #a03030;">Terminar</button>
+        <!-- 6. Ajustes Fotográficos -->
+        <div id="tool-filters-bar" class="ctx-panel">
+            <span class="ctx-title">Ajustes</span>
+            <div class="ctx-divider"></div>
+            <div class="btn-group">
+                <button id="btn-filter-gray" class="btn">B/N</button>
+                <button id="btn-filter-sepia" class="btn">Sepia</button>
+                <button id="btn-filter-invert" class="btn">Invertir</button>
+            </div>
+            <div class="ctx-divider"></div>
+            <label class="ctx-label">Brillo <input type="range" id="filter-brightness" min="-0.5" max="0.5" step="0.02" value="0" style="width: 78px;"></label>
+            <label class="ctx-label">Contraste <input type="range" id="filter-contrast" min="-0.5" max="0.5" step="0.02" value="0" style="width: 78px;"></label>
+            <label class="ctx-label">Saturación <input type="range" id="filter-saturation" min="-1" max="1" step="0.05" value="0" style="width: 78px;"></label>
+            <label class="ctx-label">Opacidad <input type="range" id="filter-opacity" min="0" max="1" step="0.05" value="1" style="width: 72px;"></label>
+            <label class="ctx-label">Difuminar <input type="range" id="filter-blur" min="0" max="1" step="0.02" value="0" style="width: 72px;"></label>
+            <button id="btn-reset-filters" class="btn btn-danger">Resetear</button>
+            <button id="btn-close-filters" class="btn btn-ghost btn-icon bar-close-btn" title="Cerrar">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
         </div>
 
-        <div id="tool-crop-bar" class="floating-bar">
-            <span style="font-size: 13px; font-weight: bold; color: #00bfff;">✂️ Lienzo:</span>
-            <input type="number" id="crop-width" placeholder="Ancho" style="width: 70px; background: #222; color: white; border: 1px solid #555; padding: 6px; border-radius: 5px; font-size: 12px; text-align: center;">
-            <span style="font-size: 12px; color: #aaa;">x</span>
-            <input type="number" id="crop-height" placeholder="Alto" style="width: 70px; background: #222; color: white; border: 1px solid #555; padding: 6px; border-radius: 5px; font-size: 12px; text-align: center;">
-            <button id="btn-apply-crop" class="btn" style="padding: 6px 12px; font-size: 12px; background: #28a745;">Aplicar</button>
-            <button id="btn-cancel-crop" class="btn" style="padding: 6px 12px; font-size: 12px; background: #a03030;">Cancelar</button>
+        <!-- 7. Tampón de Clonar -->
+        <div id="tool-options-bar" class="ctx-panel">
+            <span id="clone-status" class="ctx-title">Clonar · Fija el origen</span>
+            <div class="ctx-divider"></div>
+            <label class="ctx-label">Grosor <input type="range" id="clone-size" min="5" max="150" value="30" style="width: 90px;"></label>
+            <label class="ctx-label">Dureza <input type="range" id="clone-hardness" min="0" max="100" value="50" style="width: 85px;"></label>
+            <button id="btn-reset-clone" class="btn">Nuevo origen</button>
+            <button id="btn-close-tool" class="btn btn-danger bar-close-btn">Terminar</button>
         </div>
 
-        <div id="tool-lasso-bar" class="floating-bar">
-            <span id="lasso-status" style="font-size: 13px; font-weight: bold; color: #00bfff;">🖍️ Dibuja el área</span>
-            <select id="lasso-mode" class="btn" style="background: #222; padding: 6px;">
+        <!-- 8. Recortar Lienzo -->
+        <div id="tool-crop-bar" class="ctx-panel">
+            <span class="ctx-title">Lienzo</span>
+            <div class="ctx-divider"></div>
+            <label class="ctx-label">Ancho <input type="number" id="crop-width" class="field-number" placeholder="px"></label>
+            <label class="ctx-label">Alto <input type="number" id="crop-height" class="field-number" placeholder="px"></label>
+            <button id="btn-apply-crop" class="btn btn-primary">Aplicar</button>
+            <button id="btn-cancel-crop" class="btn btn-danger bar-close-btn">Cancelar</button>
+        </div>
+
+        <!-- 9. Lazo -->
+        <div id="tool-lasso-bar" class="ctx-panel">
+            <span id="lasso-status" class="ctx-title">Lazo · Dibuja el área</span>
+            <div class="ctx-divider"></div>
+            <select id="lasso-mode" class="field-select">
                 <option value="keep">Mantener selección</option>
                 <option value="invert">Eliminar selección</option>
             </select>
-            <button id="btn-cancel-lasso" class="btn" style="padding: 6px 12px; font-size: 12px; background: #a03030;">Cancelar</button>
+            <button id="btn-cancel-lasso" class="btn btn-danger bar-close-btn">Cancelar</button>
         </div>
 
-        <div id="tool-eraser-bar" class="floating-bar">
-            <span style="font-size: 13px; font-weight: bold; color: #ff4444;">🧽 Borrador</span>
-            <div class="bar-divider"></div>
-            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Grosor: <input type="range" id="eraser-size" min="5" max="150" value="30" style="width: 75px;"></label>
-            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Dureza: <input type="range" id="eraser-hardness" min="0" max="100" value="50" style="width: 75px;"></label>
-            <button id="btn-cancel-eraser" class="btn" style="padding: 6px 12px; font-size: 12px; background: #a03030;">Terminar</button>
+        <!-- 10. Borrador -->
+        <div id="tool-eraser-bar" class="ctx-panel">
+            <span class="ctx-title" style="color: #ff8a8f;">Borrador</span>
+            <div class="ctx-divider"></div>
+            <label class="ctx-label">Grosor <input type="range" id="eraser-size" min="5" max="150" value="30" style="width: 90px;"></label>
+            <label class="ctx-label">Dureza <input type="range" id="eraser-hardness" min="0" max="100" value="50" style="width: 85px;"></label>
+            <button id="btn-cancel-eraser" class="btn btn-danger bar-close-btn">Terminar</button>
         </div>
 
-        <div id="tool-blur-brush-bar" class="floating-bar">
-            <span style="font-size: 13px; font-weight: bold; color: #00bfff;">💧 Suavizar</span>
-            <div class="bar-divider"></div>
-            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Grosor: <input type="range" id="blur-brush-size" min="5" max="150" value="30" style="width: 75px;"></label>
-            <label style="font-size: 12px; display:flex; align-items:center; gap:5px;">Fuerza: <input type="range" id="blur-brush-intensity" min="1" max="20" value="5" style="width: 75px;"></label>
-            <button id="btn-cancel-blur-brush" class="btn" style="padding: 6px 12px; font-size: 12px; background: #a03030;">Terminar</button>
+        <!-- 11. Pincel Suavizar -->
+        <div id="tool-blur-brush-bar" class="ctx-panel">
+            <span class="ctx-title">Suavizar</span>
+            <div class="ctx-divider"></div>
+            <label class="ctx-label">Grosor <input type="range" id="blur-brush-size" min="5" max="150" value="30" style="width: 90px;"></label>
+            <label class="ctx-label">Fuerza <input type="range" id="blur-brush-intensity" min="1" max="20" value="5" style="width: 80px;"></label>
+            <button id="btn-cancel-blur-brush" class="btn btn-danger bar-close-btn">Terminar</button>
         </div>
-    </div>
 
-    <script type="module">
-        import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.16.0';
-        env.allowLocalModels = false;
-        window.transformers = { pipeline };
-    </script>
+    </section>
+
+    <!-- ESPACIO PRINCIPAL -->
+    <main id="main-content">
+
+        <!-- RAIL DE HERRAMIENTAS (IZQUIERDA EN ESCRITORIO / DOCK INFERIOR EN MÓVIL) -->
+        <nav id="panel-tools" aria-label="Herramientas">
+            <button class="tool-item active" id="tool-select" title="Seleccionar / Mover (V)">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/><path d="M13 13l6 6"/></svg>
+                <span class="tool-label">Mover</span>
+            </button>
+            <button class="tool-item" id="tool-pan" title="Cámara / Mano (H)">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+                <span class="tool-label">Cámara</span>
+            </button>
+            <button class="tool-item" id="tool-crop" title="Recortar lienzo (C)">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg>
+                <span class="tool-label">Lienzo</span>
+            </button>
+
+            <div class="tool-sep"></div>
+
+            <button class="tool-item" id="tool-lasso" title="Lazo de recorte (L)">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"/><circle cx="5" cy="16" r="2"/></svg>
+                <span class="tool-label">Lazo</span>
+            </button>
+            <button class="tool-item" id="tool-clone" title="Tampón de clonar (S)">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-6 0c0 2 1 2 1 3.5V13"/></svg>
+                <span class="tool-label">Clonar</span>
+            </button>
+            <button class="tool-item" id="tool-eraser" title="Borrador (E)">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M20 20H7L3 16c-.6-.6-.6-1.5 0-2.1l10-10c.6-.6 1.5-.6 2.1 0l6 6c.6.6.6 1.5 0 2.1L13 20"/><path d="M6 11l7 7"/></svg>
+                <span class="tool-label">Borrar</span>
+            </button>
+            <button class="tool-item" id="tool-blur-brush" title="Suavizar / Difuminar (R)">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+                <span class="tool-label">Suavizar</span>
+            </button>
+
+            <div class="tool-sep"></div>
+
+            <button class="tool-item" id="tool-text" title="Texto (T)">
+                <svg class="ico" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+                <span class="tool-label">Texto</span>
+            </button>
+            <button class="tool-item" id="tool-shapes" title="Formas vectoriales (U)">
+                <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><circle cx="17" cy="17" r="4"/><polygon points="17 3 21 10 13 10 17 3"/></svg>
+                <span class="tool-label">Formas</span>
+            </button>
+            <button class="tool-item" id="tool-color" title="Color y Pipeta (I)">
+                <svg class="ico" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                <span class="tool-label">Color</span>
+            </button>
+            <button class="tool-item" id="tool-filters" title="Ajustes fotográficos (A)">
+                <svg class="ico" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                <span class="tool-label">Ajustes</span>
+            </button>
+
+            <div class="tool-sep"></div>
+
+            <button class="tool-item tool-ai-accent" id="tool-ai" title="Eliminar fondo con IA">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M15 4V2"/><path d="M15 16v-2"/><path d="M8 9h2"/><path d="M20 9h2"/><path d="M17.8 11.8L19 13"/><path d="M15 9h.01"/><path d="M17.8 6.2L19 5"/><path d="M3 21l9-9"/><path d="M12.2 6.2L11 5"/></svg>
+                <span class="tool-label">Fondo IA</span>
+            </button>
+            <button class="tool-item tool-ai-accent" id="tool-enhance" title="Auto-mejorar contraste y color">
+                <svg class="ico" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <span class="tool-label">Mejorar</span>
+            </button>
+            <button class="tool-item tool-ai-accent" id="tool-upscale" title="Duplicar resolución (x2)">
+                <svg class="ico" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                <span class="tool-label">x2 Res</span>
+            </button>
+        </nav>
+
+        <!-- LIENZO -->
+        <div id="workspace-container">
+            <div id="mobile-info-pill">
+                <strong id="mobile-canvas-size">-</strong>
+                <span>·</span>
+                <span id="mobile-zoom">100%</span>
+            </div>
+            <div id="status-toast" role="status" aria-live="polite"></div>
+            <div id="workspace"><canvas id="mainCanvas"></canvas></div>
+        </div>
+
+        <!-- BACKDROP BOTTOM SHEET MÓVIL -->
+        <div id="mobile-sheet-backdrop"></div>
+
+        <!-- DOCK DERECHO (ESCRITORIO) / BOTTOM SHEET (MÓVIL): CAPAS -->
+        <aside id="panel-layers" aria-label="Gestor de capas">
+            <div class="sheet-handle"></div>
+            <div class="panel-header">
+                <span class="panel-header-title">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                    Capas
+                </span>
+                <button id="btnCloseLayers" class="btn btn-ghost btn-icon" style="width: 24px; height: 24px;" title="Ocultar panel">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="layers-toolbar">
+                <button id="btnDuplicateLayer" class="btn" style="flex: 1;" title="Duplicar capa activa (Ctrl+D)" disabled>
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    Duplicar capa
+                </button>
+            </div>
+            <ul id="layers-list"></ul>
+        </aside>
+
+    </main>
+
+    <!-- BARRA DE ESTADO INFERIOR (ESCRITORIO) -->
+    <footer id="status-bar">
+        <div class="status-group">
+            <div class="status-item">
+                <button id="btn-status-zoom-out" class="status-btn" title="Alejar">-</button>
+                <strong id="info-zoom" style="min-width: 38px; text-align: center;">100%</strong>
+                <button id="btn-status-zoom-in" class="status-btn" title="Acercar">+</button>
+                <button id="btn-status-zoom-fit" class="status-btn" title="Ajustar a pantalla (Ctrl+0)">Ajustar</button>
+            </div>
+            <span style="color: #444;">|</span>
+            <div class="status-item">Lienzo: <strong id="info-canvas-size">-</strong></div>
+            <span style="color: #444;">|</span>
+            <div class="status-item">Capa: <strong id="info-layer-size">-</strong></div>
+        </div>
+        <div class="status-group">
+            <div class="status-item">XY: <strong id="info-coords" style="min-width: 64px; text-align: right;">0, 0</strong></div>
+        </div>
+    </footer>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
     <script src="app.js"></script>
 </body>
