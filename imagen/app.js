@@ -116,6 +116,8 @@ const fileDropdown = document.getElementById('file-dropdown');
 const btnFileMenu = document.getElementById('btnFileMenu');
 const exportDropdown = document.getElementById('export-dropdown');
 const btnExportMenu = document.getElementById('btnExportMenu');
+const viewDropdown = document.getElementById('view-dropdown');
+const btnViewMenu = document.getElementById('btnViewMenu');
 
 let toastTimer = null;
 function showToast(message, type = 'info', duration = 2600) {
@@ -246,6 +248,7 @@ function setLayersPanelState(open) {
         mobileBackdrop.classList.remove('visible');
         btnToggleLayers.classList.toggle('active', open);
         setTimeout(() => canvas.calcOffset(), 220);
+		resizeWorkspaceOverlays();
     } else {
         panelLayers.classList.remove('collapsed');
         panelLayers.classList.toggle('open', open);
@@ -268,7 +271,15 @@ mobileBackdrop.addEventListener('click', () => setLayersPanelState(false));
 function closeAllDropdowns() {
     fileDropdown.classList.remove('open');
     exportDropdown.classList.remove('open');
+    if (viewDropdown) viewDropdown.classList.remove('open');
 }
+
+btnViewMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = !viewDropdown.classList.contains('open');
+    closeAllDropdowns();
+    viewDropdown.classList.toggle('open', open);
+});
 
 btnFileMenu.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1020,7 +1031,8 @@ async function writeAutosaveRecord() {
             height: snap.height,
             backgroundColor: snap.backgroundColor,
             json: snap.json,
-            assets: assetsBlobs
+            assets: assetsBlobs,
+			guides: userGuides.map(g => ({ axis: g.axis, pos: g.pos }))
         };
 
         const db = await openAutosaveDB();
@@ -1086,7 +1098,8 @@ async function saveProPhotoProject() {
             height: snap.height,
             backgroundColor: snap.backgroundColor,
             json: snap.json,
-            assets: serializedAssets
+            assets: serializedAssets,
+			guides: userGuides.map(g => ({ axis: g.axis, pos: g.pos }))
         };
 
         const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
@@ -1168,6 +1181,7 @@ function loadProjectPayload(payload, toastMsg = 'Proyecto cargado.') {
 
         resetToSelectTool();
         canvas.renderAll();
+		restoreSavedGuides(payload.guides);
         fitCanvasToScreen();
         updateLayersPanel();
         updateInfoBar();
@@ -1251,6 +1265,7 @@ newDocBgType.addEventListener('change', () => {
 });
 
 function createNewDocument() {
+	clearAllGuides(true);
     const w = Math.min(8192, Math.max(16, parseInt(newDocWidthInput.value, 10) || 1080));
     const h = Math.min(8192, Math.max(16, parseInt(newDocHeightInput.value, 10) || 1080));
     if (isIOS && (w > MAX_IOS_CANVAS_DIM || h > MAX_IOS_CANVAS_DIM)) {
@@ -1284,6 +1299,7 @@ function createNewDocument() {
     resetToSelectTool();
     canvas.renderAll();
     fitCanvasToScreen();
+	renderWorkspaceOverlays();
     updateLayersPanel();
     updateInfoBar();
     syncSelectQuickButtons();
@@ -2345,13 +2361,21 @@ window.addEventListener('keydown', function (e) {
         else if (key === '0') { fitCanvasToScreen(); e.preventDefault(); }
         else if (key === '1') { setZoom(1); e.preventDefault(); }
         else if (e.key === '+' || e.key === '=') { zoomBy(1.15); e.preventDefault(); }
+		else if (e.key === "'" || e.code === 'Quote') { toggleGrid(); e.preventDefault(); }
+        else if (e.key === ';') { toggleGuides(); e.preventDefault(); }
         else if (e.key === '-') { zoomBy(1 / 1.15); e.preventDefault(); }
         return;
     }
 
     if (e.key === '[' && stepActiveBrushSize(-5)) { e.preventDefault(); return; }
     if (e.key === ']' && stepActiveBrushSize(5)) { e.preventDefault(); return; }
-
+	
+	if (e.shiftKey && !e.altKey && key === 'r') {
+        toggleRulers();
+        e.preventDefault();
+        return;
+    }
+	
     if (!e.altKey && TOOL_SHORTCUTS[key]) {
         const el = document.getElementById(TOOL_SHORTCUTS[key]);
         if (el) el.click();
@@ -2505,6 +2529,7 @@ function showContextBar(barId) {
         contextBar.classList.remove('has-active-bar', 'is-select-default');
     }
     canvas.calcOffset();
+	syncGuidesInteractivity();
 }
 
 function releaseCloneSnapshot() {
@@ -2531,6 +2556,7 @@ function closeAllTools() {
         o.evented = !locked;
     });
     canvas.renderAll();
+	syncGuidesInteractivity();
 }
 
 function resetToSelectTool() {
@@ -2645,6 +2671,7 @@ function refreshBrushCursorSize() {
 }
 
 container.addEventListener('pointermove', (e) => {
+	if (e.pointerType !== 'touch') updateRulerCursor(e.clientX, e.clientY);
     if (e.pointerType === 'touch') {
         hideBrushCursor();
         return;
@@ -2656,7 +2683,10 @@ container.addEventListener('pointermove', (e) => {
     }
 });
 
-container.addEventListener('pointerleave', hideBrushCursor);
+container.addEventListener('pointerleave', () => {
+    hideBrushCursor();
+    clearRulerCursor();
+});
 
 // ==========================================
 // 7. HERRAMIENTAS: PINCEL, CLONAR, CROP, LAZO, BORRADOR, SUAVIZAR
@@ -3135,6 +3165,7 @@ function updateCamera() {
     if (panZoomVal) panZoomVal.textContent = pct;
     canvas.calcOffset();
     refreshBrushCursorSize();
+	renderWorkspaceOverlays();
 }
 
 function zoomAtClientPoint(newZoom, clientX, clientY) {
@@ -3192,6 +3223,7 @@ window.addEventListener('resize', () => {
         panelLayers.classList.remove('collapsed');
         btnToggleLayers.classList.toggle('active', panelLayers.classList.contains('open'));
     }
+	resizeWorkspaceOverlays();
 });
 
 container.addEventListener('wheel', function (e) {
@@ -3447,38 +3479,228 @@ canvas.on('mouse:up', function () {
 });
 
 // ==========================================
-// 11. MOTOR DE TRAZOS Y MÁSCARAS (SIN BASE64 INTERMEDIO)
+// 11. MOTOR DE TRAZOS Y MÁSCARAS POR BOUNDING BOX (OPTIMIZADO iOS)
 // ==========================================
-function captureLayerAndPathCanvases(targetLayer, path) {
-    const originalVpt = canvas.viewportTransform.slice();
-    const originalBg = canvas.backgroundColor;
-    canvas.backgroundColor = 'transparent';
-    canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
-    const visibilityMap = new Map();
-    canvas.getObjects().forEach(obj => {
-        visibilityMap.set(obj, obj.visible);
-        obj.visible = false;
-    });
-
-    let imgCanvas = null;
-    let pathCanvas = null;
-    try {
-        if (targetLayer) {
-            targetLayer.visible = true;
-            imgCanvas = canvas.toCanvasElement(1);
-            targetLayer.visible = false;
-        }
-        path.visible = true;
-        canvas.add(path);
-        pathCanvas = canvas.toCanvasElement(1);
-        canvas.remove(path);
-    } finally {
-        canvas.backgroundColor = originalBg;
-        canvas.getObjects().forEach(obj => obj.visible = visibilityMap.get(obj));
-        canvas.setViewportTransform(originalVpt);
-        canvas.renderAll();
+function getObjectSceneBox(obj, extraPad = 0) {
+    obj.setCoords();
+    const br = obj.getBoundingRect(true, true);
+    let shadowPad = 0;
+    if (obj.shadow) {
+        const s = obj.shadow;
+        const maxScale = Math.max(Math.abs(obj.scaleX || 1), Math.abs(obj.scaleY || 1));
+        shadowPad = Math.ceil(
+            (Math.max(Math.abs(s.offsetX || 0), Math.abs(s.offsetY || 0)) + (s.blur || 0) * 2) * maxScale
+        );
     }
-    return { imgCanvas, pathCanvas };
+    const pad = Math.ceil(extraPad) + shadowPad;
+    const left = Math.floor(br.left - pad);
+    const top = Math.floor(br.top - pad);
+    const right = Math.ceil(br.left + br.width + pad);
+    const bottom = Math.ceil(br.top + br.height + pad);
+    return {
+        left,
+        top,
+        width: Math.max(1, right - left),
+        height: Math.max(1, bottom - top)
+    };
+}
+
+function intersectBoxes(a, b) {
+    const left = Math.max(a.left, b.left);
+    const top = Math.max(a.top, b.top);
+    const right = Math.min(a.left + a.width, b.left + b.width);
+    const bottom = Math.min(a.top + a.height, b.top + b.height);
+    if (right <= left || bottom <= top) return null;
+    return {
+        left,
+        top,
+        width: right - left,
+        height: bottom - top
+    };
+}
+
+function computeRasterDimensions(obj, box) {
+    const maxDim = isIOS ? 2048 : 3072;
+    let desired = 1;
+
+    if (obj && obj.type === 'image') {
+        const minScale = Math.min(Math.abs(obj.scaleX || 1), Math.abs(obj.scaleY || 1));
+        desired = minScale < 1 ? Math.min(2, 1 / Math.max(minScale, 0.25)) : 1;
+        if (isIOS) desired = Math.min(desired, 1.5);
+    } else {
+        desired = isIOS ? 1.5 : 2;
+    }
+
+    const limitScale = maxDim / Math.max(box.width, box.height, 1);
+    const mult = Math.min(desired, limitScale);
+    return {
+        pixelW: Math.max(1, Math.round(box.width * mult)),
+        pixelH: Math.max(1, Math.round(box.height * mult))
+    };
+}
+
+function renderObjectToBox(obj, box, pixelW, pixelH, options = {}) {
+    const c = document.createElement('canvas');
+    c.width = pixelW;
+    c.height = pixelH;
+    const ctx = c.getContext('2d');
+    if (!ctx) {
+        releaseCanvas(c);
+        return null;
+    }
+
+    const sx = pixelW / box.width;
+    const sy = pixelH / box.height;
+
+    const prevVisible = obj.visible;
+    const prevOpacity = obj.opacity;
+    const prevBlend = obj.globalCompositeOperation;
+    const prevCaching = obj.objectCaching;
+
+    try {
+        obj.visible = true;
+        if (options.forceOpaque) obj.opacity = 1;
+        if (options.forceSourceOver) obj.globalCompositeOperation = 'source-over';
+        if (options.disableCaching) obj.objectCaching = false;
+
+        ctx.save();
+        if (options.filter) ctx.filter = options.filter;
+        ctx.setTransform(sx, 0, 0, sy, -box.left * sx, -box.top * sy);
+        obj.render(ctx);
+        ctx.restore();
+    } finally {
+        obj.visible = prevVisible;
+        obj.opacity = prevOpacity;
+        obj.globalCompositeOperation = prevBlend;
+        obj.objectCaching = prevCaching;
+    }
+    return c;
+}
+
+function computeAlignedDirtySlice(layerBox, dirtyBox, pixelW, pixelH) {
+    const sx = pixelW / layerBox.width;
+    const sy = pixelH / layerBox.height;
+    const dx = Math.max(0, Math.floor((dirtyBox.left - layerBox.left) * sx));
+    const dy = Math.max(0, Math.floor((dirtyBox.top - layerBox.top) * sy));
+    const dx2 = Math.min(pixelW, Math.ceil((dirtyBox.left + dirtyBox.width - layerBox.left) * sx));
+    const dy2 = Math.min(pixelH, Math.ceil((dirtyBox.top + dirtyBox.height - layerBox.top) * sy));
+    const dw = dx2 - dx;
+    const dh = dy2 - dy;
+    if (dw <= 0 || dh <= 0) return null;
+
+    return {
+        dx, dy, dw, dh, sx, sy,
+        alignedBox: {
+            left: layerBox.left + dx / sx,
+            top: layerBox.top + dy / sy,
+            width: dw / sx,
+            height: dh / sy
+        }
+    };
+}
+
+function trimTransparentCanvas(srcCanvas, box) {
+    const w = srcCanvas.width;
+    const h = srcCanvas.height;
+    const ctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return { canvas: srcCanvas, box, empty: false };
+
+    const data = ctx.getImageData(0, 0, w, h).data;
+    let minX = w, minY = h, maxX = -1, maxY = -1;
+
+    for (let y = 0; y < h; y++) {
+        const rowOffset = y * w * 4;
+        for (let x = 0; x < w; x++) {
+            if (data[rowOffset + x * 4 + 3] > 0) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+
+    if (maxX < minX || maxY < minY) {
+        releaseCanvas(srcCanvas);
+        return { canvas: null, box, empty: true };
+    }
+
+    minX = Math.max(0, minX - 1);
+    minY = Math.max(0, minY - 1);
+    maxX = Math.min(w - 1, maxX + 1);
+    maxY = Math.min(h - 1, maxY + 1);
+
+    const trimW = maxX - minX + 1;
+    const trimH = maxY - minY + 1;
+
+    if (trimW >= w - 4 && trimH >= h - 4) {
+        return { canvas: srcCanvas, box, empty: false };
+    }
+
+    const sx = box.width / w;
+    const sy = box.height / h;
+    const trimmedC = document.createElement('canvas');
+    trimmedC.width = trimW;
+    trimmedC.height = trimH;
+    const tCtx = trimmedC.getContext('2d');
+    if (!tCtx) {
+        releaseCanvas(trimmedC);
+        return { canvas: srcCanvas, box, empty: false };
+    }
+
+    tCtx.drawImage(srcCanvas, minX, minY, trimW, trimH, 0, 0, trimW, trimH);
+    releaseCanvas(srcCanvas);
+
+    return {
+        canvas: trimmedC,
+        box: {
+            left: box.left + minX * sx,
+            top: box.top + minY * sy,
+            width: trimW * sx,
+            height: trimH * sy
+        },
+        empty: false
+    };
+}
+
+function replaceLayerWithRaster(targetLayer, outCanvas, outBox, onAfterInsert) {
+    const props = {
+        left: outBox.left + outBox.width / 2,
+        top: outBox.top + outBox.height / 2,
+        originX: 'center',
+        originY: 'center',
+        scaleX: outBox.width / outCanvas.width,
+        scaleY: outBox.height / outCanvas.height,
+        angle: 0,
+        flipX: false,
+        flipY: false,
+        name: targetLayer.name,
+        opacity: targetLayer.opacity,
+        globalCompositeOperation: targetLayer.globalCompositeOperation
+    };
+
+    canvasToFabricImage(
+        outCanvas,
+        props,
+        (finalImg) => {
+            const zIndex = canvas.getObjects().indexOf(targetLayer);
+            canvas.remove(targetLayer);
+            canvas.insertAt(finalImg, Math.max(0, zIndex), false);
+            canvas.setActiveObject(finalImg);
+            if (onAfterInsert) onAfterInsert(finalImg);
+            isMaskProcessing = false;
+            saveHistory();
+            updateLayersPanel();
+            updateInfoBar();
+            syncPropertiesPanel();
+            canvas.renderAll();
+        },
+        () => {
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            showToast('No se pudo aplicar el trazo (memoria insuficiente).', 'error');
+        }
+    );
 }
 
 canvas.on('path:created', function (opt) {
@@ -3533,6 +3755,11 @@ canvas.on('path:created', function (opt) {
                     updateLayersPanel();
                     updateInfoBar();
                     canvas.renderAll();
+                },
+                () => {
+                    isMaskProcessing = false;
+                    canvas.isDrawingMode = true;
+                    showToast('Memoria insuficiente para el pincel suave.', 'error');
                 }
             );
         }
@@ -3544,26 +3771,54 @@ canvas.on('path:created', function (opt) {
             updateLayersPanel();
             saveHistory();
         } else {
-            if (!cloneImageSnapshot) return;
+            if (!cloneImageSnapshot) {
+                canvas.remove(path);
+                return;
+            }
+            const blurPx = Math.max(0, (100 - hardness) / 4);
+            const blurPad = Math.ceil(blurPx * 3 + 4);
+            const canvasBox = { left: 0, top: 0, width: canvas.width, height: canvas.height };
+            const pathBox = getObjectSceneBox(path, Math.ceil((path.strokeWidth || 0) * 0.25) + blurPad);
+            const cloneBox = intersectBoxes(canvasBox, pathBox);
+
             isMaskProcessing = true;
             canvas.remove(path);
+            if (!cloneBox) {
+                isMaskProcessing = false;
+                canvas.isDrawingMode = true;
+                return;
+            }
+
             path.set({ stroke: 'black', opacity: 1, fill: 'transparent' });
-
-            const { pathCanvas } = captureLayerAndPathCanvases(null, path);
             const tempC = document.createElement('canvas');
-            tempC.width = canvas.width;
-            tempC.height = canvas.height;
+            tempC.width = cloneBox.width;
+            tempC.height = cloneBox.height;
             const ctx = tempC.getContext('2d');
-            ctx.drawImage(cloneImageSnapshot, cloneDeltaX, cloneDeltaY, tempC.width, tempC.height);
+            if (!ctx) {
+                releaseCanvas(tempC);
+                isMaskProcessing = false;
+                canvas.isDrawingMode = true;
+                return showToast('Memoria insuficiente para clonar.', 'error');
+            }
 
-            const blurPx = Math.max(0, (100 - hardness) / 4);
-            const maskC = document.createElement('canvas');
-            maskC.width = canvas.width;
-            maskC.height = canvas.height;
-            const mCtx = maskC.getContext('2d');
-            if (blurPx > 0) mCtx.filter = `blur(${blurPx}px)`;
-            mCtx.drawImage(pathCanvas, 0, 0, maskC.width, maskC.height);
-            releaseCanvas(pathCanvas);
+            ctx.drawImage(
+                cloneImageSnapshot,
+                cloneDeltaX - cloneBox.left,
+                cloneDeltaY - cloneBox.top,
+                canvas.width,
+                canvas.height
+            );
+
+            const maskC = renderObjectToBox(path, cloneBox, tempC.width, tempC.height, {
+                disableCaching: true,
+                filter: blurPx > 0 ? `blur(${blurPx.toFixed(2)}px)` : null
+            });
+            if (!maskC) {
+                releaseCanvas(tempC);
+                isMaskProcessing = false;
+                canvas.isDrawingMode = true;
+                return showToast('Memoria insuficiente para la máscara de clonación.', 'error');
+            }
 
             ctx.globalCompositeOperation = 'destination-in';
             ctx.drawImage(maskC, 0, 0);
@@ -3571,7 +3826,13 @@ canvas.on('path:created', function (opt) {
 
             canvasToFabricImage(
                 tempC,
-                { left: 0, top: 0, name: 'Clonación Suave' },
+                {
+                    left: cloneBox.left + cloneBox.width / 2,
+                    top: cloneBox.top + cloneBox.height / 2,
+                    originX: 'center',
+                    originY: 'center',
+                    name: 'Clonación Suave'
+                },
                 (finalImg) => {
                     canvas.add(finalImg);
                     canvas.setActiveObject(finalImg);
@@ -3579,156 +3840,905 @@ canvas.on('path:created', function (opt) {
                     isMaskProcessing = false;
                     saveHistory();
                     updateLayersPanel();
+                    updateInfoBar();
+                    syncPropertiesPanel();
                     canvas.renderAll();
+                },
+                () => {
+                    isMaskProcessing = false;
+                    canvas.isDrawingMode = true;
+                    showToast('Memoria insuficiente para la clonación suave.', 'error');
                 }
             );
         }
-    } else if (isLassoMode || isEraserMode) {
-        const targetLayer = isLassoMode ? lassoTarget : eraserTarget;
-        if (!targetLayer) return;
+    } else if (isEraserMode) {
+        const targetLayer = eraserTarget;
+        if (!targetLayer) {
+            canvas.remove(path);
+            return;
+        }
+
+        const hardnessEl = document.getElementById('eraser-hardness');
+        const hardness = hardnessEl ? parseInt(hardnessEl.value, 10) : 100;
+        const blurPx = Math.max(0, (100 - hardness) / 4);
+        const blurPad = blurPx > 0 ? Math.ceil(blurPx * 3 + 4) : 2;
+
+        const layerBox = getObjectSceneBox(targetLayer);
+        const pathBox = getObjectSceneBox(path, Math.ceil((path.strokeWidth || 0) * 0.25) + blurPad);
+        const dirtyBox = intersectBoxes(layerBox, pathBox);
 
         isMaskProcessing = true;
         canvas.remove(path);
-        if (isLassoMode) path.set({ fill: 'black', stroke: 'transparent' });
-        if (isEraserMode) path.set({ stroke: 'black', opacity: 1, fill: 'transparent' });
-
-        const { imgCanvas, pathCanvas } = captureLayerAndPathCanvases(targetLayer, path);
-
-        const tempC = document.createElement('canvas');
-        tempC.width = canvas.width;
-        tempC.height = canvas.height;
-        const ctx = tempC.getContext('2d');
-        ctx.drawImage(imgCanvas, 0, 0, tempC.width, tempC.height);
-        releaseCanvas(imgCanvas);
-
-        const hardnessEl = document.getElementById(isEraserMode ? 'eraser-hardness' : 'clone-hardness');
-        const hardness = hardnessEl ? parseInt(hardnessEl.value, 10) : 100;
-        const blurPx = isEraserMode ? Math.max(0, (100 - hardness) / 4) : 0;
-
-        const maskC = document.createElement('canvas');
-        maskC.width = canvas.width;
-        maskC.height = canvas.height;
-        const mCtx = maskC.getContext('2d');
-        if (blurPx > 0) mCtx.filter = `blur(${blurPx}px)`;
-        mCtx.drawImage(pathCanvas, 0, 0, maskC.width, maskC.height);
-        releaseCanvas(pathCanvas);
-
-        if (isEraserMode) ctx.globalCompositeOperation = 'destination-out';
-        else {
-            const mode = document.getElementById('lasso-mode').value;
-            ctx.globalCompositeOperation = (mode === 'invert') ? 'destination-out' : 'destination-in';
+        if (!dirtyBox) {
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            return;
         }
-        ctx.drawImage(maskC, 0, 0);
+
+        path.set({ stroke: 'black', opacity: 1, fill: 'transparent' });
+        const { pixelW, pixelH } = computeRasterDimensions(targetLayer, layerBox);
+        const tempC = renderObjectToBox(targetLayer, layerBox, pixelW, pixelH, {
+            forceOpaque: true,
+            forceSourceOver: true,
+            disableCaching: true
+        });
+        if (!tempC) {
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            return showToast('Memoria insuficiente para borrar.', 'error');
+        }
+
+        const slice = computeAlignedDirtySlice(layerBox, dirtyBox, pixelW, pixelH);
+        if (!slice) {
+            releaseCanvas(tempC);
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            return;
+        }
+
+        const maskFilter = blurPx > 0 ? `blur(${(blurPx * slice.sx).toFixed(2)}px)` : null;
+        const maskC = renderObjectToBox(path, slice.alignedBox, slice.dw, slice.dh, {
+            disableCaching: true,
+            filter: maskFilter
+        });
+        if (!maskC) {
+            releaseCanvas(tempC);
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            return showToast('Memoria insuficiente para la máscara del borrador.', 'error');
+        }
+
+        const ctx = tempC.getContext('2d');
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.drawImage(maskC, slice.dx, slice.dy);
         releaseCanvas(maskC);
 
-        canvasToFabricImage(
-            tempC,
-            {
-                left: 0,
-                top: 0,
-                name: targetLayer.name,
-                opacity: targetLayer.opacity,
-                globalCompositeOperation: targetLayer.globalCompositeOperation
-            },
-            (finalImg) => {
-                const zIndex = canvas.getObjects().indexOf(targetLayer);
+        const trimmed = trimTransparentCanvas(tempC, layerBox);
+        if (trimmed.empty) {
+            canvas.remove(targetLayer);
+            canvas.discardActiveObject();
+            resetToSelectTool();
+            isMaskProcessing = false;
+            saveHistory();
+            updateLayersPanel();
+            updateInfoBar();
+            syncPropertiesPanel();
+            canvas.renderAll();
+            showToast('La capa quedó vacía y fue eliminada.', 'info');
+            return;
+        }
+
+        replaceLayerWithRaster(targetLayer, trimmed.canvas, trimmed.box, (finalImg) => {
+            eraserTarget = finalImg;
+            canvas.isDrawingMode = true;
+        });
+    } else if (isLassoMode) {
+        const targetLayer = lassoTarget;
+        if (!targetLayer) {
+            canvas.remove(path);
+            return;
+        }
+
+        const mode = document.getElementById('lasso-mode').value;
+        isMaskProcessing = true;
+        canvas.remove(path);
+        path.set({ fill: 'black', stroke: 'transparent', strokeWidth: 0 });
+
+        const layerBox = getObjectSceneBox(targetLayer);
+        const pathBox = getObjectSceneBox(path, 2);
+        const intersectBox = intersectBoxes(layerBox, pathBox);
+
+        if (!intersectBox) {
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            showToast('La selección del lazo no toca la capa activa.', 'error');
+            return;
+        }
+
+        const workBox = (mode === 'keep') ? intersectBox : layerBox;
+        const { pixelW, pixelH } = computeRasterDimensions(targetLayer, workBox);
+        const tempC = renderObjectToBox(targetLayer, workBox, pixelW, pixelH, {
+            forceOpaque: true,
+            forceSourceOver: true,
+            disableCaching: true
+        });
+        if (!tempC) {
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            return showToast('Memoria insuficiente para recortar con lazo.', 'error');
+        }
+
+        const ctx = tempC.getContext('2d');
+
+        if (mode === 'keep') {
+            const maskC = renderObjectToBox(path, workBox, pixelW, pixelH, { disableCaching: true });
+            if (!maskC) {
+                releaseCanvas(tempC);
+                isMaskProcessing = false;
+                canvas.isDrawingMode = true;
+                return showToast('Memoria insuficiente para la máscara del lazo.', 'error');
+            }
+            ctx.globalCompositeOperation = 'destination-in';
+            ctx.drawImage(maskC, 0, 0);
+            releaseCanvas(maskC);
+        } else {
+            const slice = computeAlignedDirtySlice(layerBox, intersectBox, pixelW, pixelH);
+            if (slice) {
+                const maskC = renderObjectToBox(path, slice.alignedBox, slice.dw, slice.dh, { disableCaching: true });
+                if (!maskC) {
+                    releaseCanvas(tempC);
+                    isMaskProcessing = false;
+                    canvas.isDrawingMode = true;
+                    return showToast('Memoria insuficiente para la máscara del lazo.', 'error');
+                }
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.drawImage(maskC, slice.dx, slice.dy);
+                releaseCanvas(maskC);
+            }
+        }
+
+        const trimmed = trimTransparentCanvas(tempC, workBox);
+        if (trimmed.empty) {
+            if (mode === 'keep') {
+                isMaskProcessing = false;
+                canvas.isDrawingMode = true;
+                showToast('El área seleccionada del lazo está vacía.', 'error');
+            } else {
                 canvas.remove(targetLayer);
-                canvas.insertAt(finalImg, Math.max(0, zIndex), false);
-                canvas.setActiveObject(finalImg);
-                if (isLassoMode) resetToSelectTool();
-                else if (isEraserMode) { eraserTarget = finalImg; canvas.isDrawingMode = true; }
+                canvas.discardActiveObject();
+                resetToSelectTool();
                 isMaskProcessing = false;
                 saveHistory();
                 updateLayersPanel();
+                updateInfoBar();
+                syncPropertiesPanel();
                 canvas.renderAll();
+                showToast('La capa quedó vacía tras eliminar la selección.', 'info');
             }
-        );
+            return;
+        }
+
+        replaceLayerWithRaster(targetLayer, trimmed.canvas, trimmed.box, () => {
+            resetToSelectTool();
+        });
     } else if (isBlurBrushMode) {
         const targetLayer = blurBrushTarget;
-        if (!targetLayer) return;
+        if (!targetLayer) {
+            canvas.remove(path);
+            return;
+        }
+
+        const intensity = parseInt(document.getElementById('blur-brush-intensity').value, 10) || 5;
+        const blurPad = Math.ceil(intensity * 3 + 4);
+
+        const layerBox = getObjectSceneBox(targetLayer);
+        const pathBox = getObjectSceneBox(path, Math.ceil((path.strokeWidth || 0) * 0.25) + blurPad);
+        const dirtyBox = intersectBoxes(layerBox, pathBox);
 
         isMaskProcessing = true;
         canvas.remove(path);
+        if (!dirtyBox) {
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            return;
+        }
+
         path.set({ stroke: 'black', opacity: 1, fill: 'transparent' });
+        const { pixelW, pixelH } = computeRasterDimensions(targetLayer, layerBox);
+        const tempC = renderObjectToBox(targetLayer, layerBox, pixelW, pixelH, {
+            forceOpaque: true,
+            forceSourceOver: true,
+            disableCaching: true
+        });
+        if (!tempC) {
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            return showToast('Memoria insuficiente para suavizar.', 'error');
+        }
 
-        const { imgCanvas, pathCanvas } = captureLayerAndPathCanvases(targetLayer, path);
-
-        const tempC = document.createElement('canvas');
-        tempC.width = canvas.width;
-        tempC.height = canvas.height;
-        const ctx = tempC.getContext('2d');
-        ctx.drawImage(imgCanvas, 0, 0, tempC.width, tempC.height);
+        const slice = computeAlignedDirtySlice(layerBox, dirtyBox, pixelW, pixelH);
+        if (!slice) {
+            releaseCanvas(tempC);
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            return;
+        }
 
         const blurC = document.createElement('canvas');
-        blurC.width = canvas.width;
-        blurC.height = canvas.height;
+        blurC.width = slice.dw;
+        blurC.height = slice.dh;
         const blurCtx = blurC.getContext('2d');
-        const intensity = parseInt(document.getElementById('blur-brush-intensity').value, 10);
-        blurCtx.filter = `blur(${intensity}px)`;
-        blurCtx.drawImage(imgCanvas, 0, 0, blurC.width, blurC.height);
-        releaseCanvas(imgCanvas);
+        if (!blurCtx) {
+            releaseCanvas(tempC);
+            releaseCanvas(blurC);
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            return showToast('Memoria insuficiente para el desenfoque.', 'error');
+        }
 
+        blurCtx.filter = `blur(${(intensity * slice.sx).toFixed(2)}px)`;
+        blurCtx.drawImage(tempC, slice.dx, slice.dy, slice.dw, slice.dh, 0, 0, slice.dw, slice.dh);
         blurCtx.filter = 'none';
-        blurCtx.globalCompositeOperation = 'destination-in';
-        blurCtx.drawImage(pathCanvas, 0, 0, blurC.width, blurC.height);
-        releaseCanvas(pathCanvas);
 
+        const maskC = renderObjectToBox(path, slice.alignedBox, slice.dw, slice.dh, { disableCaching: true });
+        if (!maskC) {
+            releaseCanvas(tempC);
+            releaseCanvas(blurC);
+            isMaskProcessing = false;
+            canvas.isDrawingMode = true;
+            return showToast('Memoria insuficiente para la máscara de suavizado.', 'error');
+        }
+
+        blurCtx.globalCompositeOperation = 'destination-in';
+        blurCtx.drawImage(maskC, 0, 0);
+        releaseCanvas(maskC);
+
+        const ctx = tempC.getContext('2d');
         ctx.globalCompositeOperation = 'source-over';
-        ctx.drawImage(blurC, 0, 0);
+        ctx.drawImage(blurC, slice.dx, slice.dy);
         releaseCanvas(blurC);
 
-        canvasToFabricImage(
-            tempC,
-            {
-                left: 0,
-                top: 0,
-                name: targetLayer.name,
-                opacity: targetLayer.opacity,
-                globalCompositeOperation: targetLayer.globalCompositeOperation
-            },
-            (finalImg) => {
-                const zIndex = canvas.getObjects().indexOf(targetLayer);
-                canvas.remove(targetLayer);
-                canvas.insertAt(finalImg, Math.max(0, zIndex), false);
-                canvas.setActiveObject(finalImg);
-                blurBrushTarget = finalImg;
-                canvas.isDrawingMode = true;
-                isMaskProcessing = false;
-                saveHistory();
-                updateLayersPanel();
-                canvas.renderAll();
-            }
-        );
+        replaceLayerWithRaster(targetLayer, tempC, layerBox, (finalImg) => {
+            blurBrushTarget = finalImg;
+            canvas.isDrawingMode = true;
+        });
     }
 });
 
 // ==========================================
-// 12. GUÍAS MAGNÉTICAS Y PREVIEW AL AJUSTAR SLIDERS
+// 12. REGLAS, CUADRÍCULA, GUÍAS ARRASTRABLES E IMÁN MAGNÉTICO
 // ==========================================
-const snapZone = 10;
+const RULER_SIZE = 20;
+const gridOverlayCanvas = document.getElementById('grid-overlay');
+const guidesLayerEl = document.getElementById('guides-layer');
+const guideDragBadge = document.getElementById('guide-drag-badge');
+const rulerTopCanvas = document.getElementById('ruler-top');
+const rulerLeftCanvas = document.getElementById('ruler-left');
+const rulerCornerBtn = document.getElementById('ruler-corner');
+
+const btnToggleRulers = document.getElementById('btnToggleRulers');
+const btnToggleGrid = document.getElementById('btnToggleGrid');
+const btnToggleGuides = document.getElementById('btnToggleGuides');
+const btnToggleSnap = document.getElementById('btnToggleSnap');
+const btnToggleLockGuides = document.getElementById('btnToggleLockGuides');
+const gridSizeSelect = document.getElementById('grid-size-select');
+
+let showRulers = isDesktopViewport();
+let showGrid = false;
+let showGuides = true;
+let snapEnabled = true;
+let lockGuides = false;
+let gridSize = 50;
+
+let userGuides = []; // [{ id, axis: 'h'|'v', pos: number, el }]
+let nextGuideSeq = 0;
+let rulerCursorClientX = null;
+let rulerCursorClientY = null;
 let verticalGuide = null;
 let horizontalGuide = null;
 
+function getWorkspaceTransformMetrics() {
+    const cRect = container.getBoundingClientRect();
+    const wRect = workspace.getBoundingClientRect();
+    if (!cRect.width || !cRect.height || !wRect.width || !canvas.width) return null;
+    const scale = wRect.width / canvas.width;
+    return {
+        cRect,
+        wRect,
+        scale,
+        originX: wRect.left - cRect.left,
+        originY: wRect.top - cRect.top
+    };
+}
+
+function syncViewMenuUI() {
+    container.classList.toggle('has-rulers', showRulers);
+    container.classList.toggle('has-grid', showGrid);
+    container.classList.toggle('has-guides', showGuides);
+
+    if (btnToggleRulers) btnToggleRulers.classList.toggle('is-on', showRulers);
+    if (btnToggleGrid) btnToggleGrid.classList.toggle('is-on', showGrid);
+    if (btnToggleGuides) btnToggleGuides.classList.toggle('is-on', showGuides);
+    if (btnToggleSnap) btnToggleSnap.classList.toggle('is-on', snapEnabled);
+    if (btnToggleLockGuides) btnToggleLockGuides.classList.toggle('is-on', lockGuides);
+
+    syncGuidesInteractivity();
+}
+
+function syncGuidesInteractivity() {
+    if (!guidesLayerEl) return;
+    const blockGuides = lockGuides || isPanMode || isSpacePanning || isCropMode ||
+        isBrushMode || isEraserMode || isCloneMode || isBlurBrushMode || isLassoMode || isEyedropperMode;
+    guidesLayerEl.classList.toggle('guides-passthrough', blockGuides);
+}
+
+function chooseRulerStep(scale) {
+    const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+    const minMajorPx = 68;
+    for (const s of steps) {
+        if (s * scale >= minMajorPx) return s;
+    }
+    return 5000;
+}
+
+function resizeOverlayCanvasHiDPI(el, cssW, cssH) {
+    if (!el || cssW <= 0 || cssH <= 0) return null;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (el.width !== targetW || el.height !== targetH) {
+        el.width = targetW;
+        el.height = targetH;
+    }
+    const ctx = el.getContext('2d');
+    if (!ctx) return null;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return ctx;
+}
+
+function drawRulers(metrics) {
+    if (!showRulers || !metrics) return;
+    const { cRect, scale, originX, originY } = metrics;
+    const majorStep = chooseRulerStep(scale);
+    const subDivs = (majorStep % 5 === 0) ? 5 : 4;
+    const minorStep = majorStep / subDivs;
+
+    // --- REGLA SUPERIOR ---
+    const topW = Math.max(1, cRect.width - RULER_SIZE);
+    const topCtx = resizeOverlayCanvasHiDPI(rulerTopCanvas, topW, RULER_SIZE);
+    if (topCtx) {
+        topCtx.clearRect(0, 0, topW, RULER_SIZE);
+        topCtx.fillStyle = '#252525';
+        topCtx.fillRect(0, 0, topW, RULER_SIZE);
+
+        // Franja del rango activo del lienzo [0 .. canvas.width]
+        const docX0 = originX - RULER_SIZE;
+        const docX1 = originX + canvas.width * scale - RULER_SIZE;
+        topCtx.fillStyle = '#303030';
+        topCtx.fillRect(docX0, 0, docX1 - docX0, RULER_SIZE);
+
+        const minCoord = Math.floor((RULER_SIZE - originX) / scale / minorStep) * minorStep;
+        const maxCoord = Math.ceil((cRect.width - originX) / scale / minorStep) * minorStep;
+
+        topCtx.strokeStyle = '#6e6e6e';
+        topCtx.fillStyle = '#a8a8a8';
+        topCtx.font = '9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        topCtx.textBaseline = 'top';
+        topCtx.lineWidth = 1;
+
+        for (let val = minCoord; val <= maxCoord; val += minorStep) {
+            const roundedVal = Math.round(val * 1000) / 1000;
+            const x = Math.round(originX + roundedVal * scale - RULER_SIZE) + 0.5;
+            if (x < -1 || x > topW + 1) continue;
+
+            const isMajor = Math.abs(roundedVal % majorStep) < 0.001 || Math.abs(Math.abs(roundedVal % majorStep) - majorStep) < 0.001;
+            const isHalf = !isMajor && Math.abs((roundedVal * 2) % majorStep) < 0.001;
+            const tickH = isMajor ? 18 : (isHalf ? 9 : 5);
+
+            topCtx.beginPath();
+            topCtx.moveTo(x, RULER_SIZE);
+            topCtx.lineTo(x, RULER_SIZE - tickH);
+            topCtx.stroke();
+
+            if (isMajor) {
+                topCtx.fillText(String(Math.round(roundedVal)), x + 3, 2);
+            }
+        }
+
+        if (rulerCursorClientX !== null) {
+            const cx = Math.round(rulerCursorClientX - cRect.left - RULER_SIZE) + 0.5;
+            if (cx >= 0 && cx <= topW) {
+                topCtx.strokeStyle = '#2680eb';
+                topCtx.beginPath();
+                topCtx.moveTo(cx, 0);
+                topCtx.lineTo(cx, RULER_SIZE);
+                topCtx.stroke();
+            }
+        }
+    }
+
+    // --- REGLA IZQUIERDA ---
+    const leftH = Math.max(1, cRect.height - RULER_SIZE);
+    const leftCtx = resizeOverlayCanvasHiDPI(rulerLeftCanvas, RULER_SIZE, leftH);
+    if (leftCtx) {
+        leftCtx.clearRect(0, 0, RULER_SIZE, leftH);
+        leftCtx.fillStyle = '#252525';
+        leftCtx.fillRect(0, 0, RULER_SIZE, leftH);
+
+        const docY0 = originY - RULER_SIZE;
+        const docY1 = originY + canvas.height * scale - RULER_SIZE;
+        leftCtx.fillStyle = '#303030';
+        leftCtx.fillRect(0, docY0, RULER_SIZE, docY1 - docY0);
+
+        const minCoord = Math.floor((RULER_SIZE - originY) / scale / minorStep) * minorStep;
+        const maxCoord = Math.ceil((cRect.height - originY) / scale / minorStep) * minorStep;
+
+        leftCtx.strokeStyle = '#6e6e6e';
+        leftCtx.fillStyle = '#a8a8a8';
+        leftCtx.font = '9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        leftCtx.textBaseline = 'top';
+        leftCtx.lineWidth = 1;
+
+        for (let val = minCoord; val <= maxCoord; val += minorStep) {
+            const roundedVal = Math.round(val * 1000) / 1000;
+            const y = Math.round(originY + roundedVal * scale - RULER_SIZE) + 0.5;
+            if (y < -1 || y > leftH + 1) continue;
+
+            const isMajor = Math.abs(roundedVal % majorStep) < 0.001 || Math.abs(Math.abs(roundedVal % majorStep) - majorStep) < 0.001;
+            const isHalf = !isMajor && Math.abs((roundedVal * 2) % majorStep) < 0.001;
+            const tickW = isMajor ? 18 : (isHalf ? 9 : 5);
+
+            leftCtx.beginPath();
+            leftCtx.moveTo(RULER_SIZE, y);
+            leftCtx.lineTo(RULER_SIZE - tickW, y);
+            leftCtx.stroke();
+
+            if (isMajor) {
+                leftCtx.save();
+                leftCtx.translate(2, y + 3);
+                leftCtx.rotate(-Math.PI / 2);
+                leftCtx.textAlign = 'right';
+                leftCtx.fillText(String(Math.round(roundedVal)), 0, 0);
+                leftCtx.restore();
+            }
+        }
+
+        if (rulerCursorClientY !== null) {
+            const cy = Math.round(rulerCursorClientY - cRect.top - RULER_SIZE) + 0.5;
+            if (cy >= 0 && cy <= leftH) {
+                leftCtx.strokeStyle = '#2680eb';
+                leftCtx.beginPath();
+                leftCtx.moveTo(0, cy);
+                leftCtx.lineTo(RULER_SIZE, cy);
+                leftCtx.stroke();
+            }
+        }
+    }
+}
+
+function drawGridOverlay(metrics) {
+    if (!showGrid || !metrics) return;
+    const { cRect, wRect, scale, originX, originY } = metrics;
+    const ctx = resizeOverlayCanvasHiDPI(gridOverlayCanvas, cRect.width, cRect.height);
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, cRect.width, cRect.height);
+
+    const clipLeft = Math.max(0, originX);
+    const clipTop = Math.max(0, originY);
+    const clipRight = Math.min(cRect.width, originX + wRect.width);
+    const clipBottom = Math.min(cRect.height, originY + wRect.height);
+    if (clipRight <= clipLeft || clipBottom <= clipTop) return;
+
+    let step = gridSize;
+    while (step * scale < 10) step *= 2;
+    const subDiv = (step % 5 === 0) ? 5 : 4;
+    const showMinor = (step / subDiv) * scale >= 9;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clipLeft, clipTop, clipRight - clipLeft, clipBottom - clipTop);
+    ctx.clip();
+    ctx.lineWidth = 1;
+
+    if (showMinor) {
+        const minor = step / subDiv;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.beginPath();
+        for (let x = minor; x < canvas.width; x += minor) {
+            if (Math.abs(x % step) < 0.001) continue;
+            const sx = Math.round(originX + x * scale) + 0.5;
+            if (sx >= clipLeft && sx <= clipRight) {
+                ctx.moveTo(sx, clipTop);
+                ctx.lineTo(sx, clipBottom);
+            }
+        }
+        for (let y = minor; y < canvas.height; y += minor) {
+            if (Math.abs(y % step) < 0.001) continue;
+            const sy = Math.round(originY + y * scale) + 0.5;
+            if (sy >= clipTop && sy <= clipBottom) {
+                ctx.moveTo(clipLeft, sy);
+                ctx.lineTo(clipRight, sy);
+            }
+        }
+        ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(0, 191, 255, 0.24)';
+    ctx.beginPath();
+    for (let x = step; x < canvas.width; x += step) {
+        const sx = Math.round(originX + x * scale) + 0.5;
+        if (sx >= clipLeft && sx <= clipRight) {
+            ctx.moveTo(sx, clipTop);
+            ctx.lineTo(sx, clipBottom);
+        }
+    }
+    for (let y = step; y < canvas.height; y += step) {
+        const sy = Math.round(originY + y * scale) + 0.5;
+        if (sy >= clipTop && sy <= clipBottom) {
+            ctx.moveTo(clipLeft, sy);
+            ctx.lineTo(clipRight, sy);
+        }
+    }
+    ctx.stroke();
+    ctx.restore();
+}
+
+function positionSingleGuide(guide, metrics) {
+    if (!guide.el || !metrics) return;
+    if (guide.axis === 'h') {
+        const y = Math.round(metrics.originY + guide.pos * metrics.scale);
+        guide.el.style.top = `${y}px`;
+        guide.el.style.left = '';
+    } else {
+        const x = Math.round(metrics.originX + guide.pos * metrics.scale);
+        guide.el.style.left = `${x}px`;
+        guide.el.style.top = '';
+    }
+}
+
+function updateUserGuidesPositions(metrics) {
+    if (!metrics) return;
+    for (const g of userGuides) {
+        positionSingleGuide(g, metrics);
+    }
+}
+
+function renderWorkspaceOverlays() {
+    const metrics = getWorkspaceTransformMetrics();
+    if (!metrics) return;
+    drawRulers(metrics);
+    drawGridOverlay(metrics);
+    updateUserGuidesPositions(metrics);
+}
+
+function resizeWorkspaceOverlays() {
+    renderWorkspaceOverlays();
+}
+
+function updateRulerCursor(clientX, clientY) {
+    rulerCursorClientX = clientX;
+    rulerCursorClientY = clientY;
+    if (showRulers) drawRulers(getWorkspaceTransformMetrics());
+}
+
+function clearRulerCursor() {
+    rulerCursorClientX = null;
+    rulerCursorClientY = null;
+    if (showRulers) drawRulers(getWorkspaceTransformMetrics());
+}
+
+function showGuideDragBadge(text, clientX, clientY, willDelete = false) {
+    const cRect = container.getBoundingClientRect();
+    const x = Math.min(cRect.width - 110, Math.max(26, clientX - cRect.left + 14));
+    const y = Math.min(cRect.height - 28, Math.max(26, clientY - cRect.top + 14));
+    guideDragBadge.textContent = text;
+    guideDragBadge.classList.toggle('will-delete', willDelete);
+    guideDragBadge.style.display = 'block';
+    guideDragBadge.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+}
+
+function hideGuideDragBadge() {
+    guideDragBadge.style.display = 'none';
+}
+
+function removeGuide(guide) {
+    const idx = userGuides.indexOf(guide);
+    if (idx > -1) userGuides.splice(idx, 1);
+    if (guide.el && guide.el.parentNode) guide.el.parentNode.removeChild(guide.el);
+}
+
+function startDraggingGuide(guide, pointerEvent, captureTarget, isNew = false) {
+    const metrics = getWorkspaceTransformMetrics();
+    if (!metrics) return;
+
+    try { captureTarget.setPointerCapture(pointerEvent.pointerId); } catch {}
+    guide.el.classList.add('is-dragging');
+
+    let willDelete = false;
+
+    const updateFromClient = (clientX, clientY, shiftKey) => {
+        const m = getWorkspaceTransformMetrics();
+        if (!m) return;
+        const localX = clientX - m.cRect.left;
+        const localY = clientY - m.cRect.top;
+
+        const deleteLimit = showRulers ? RULER_SIZE : 4;
+        willDelete = guide.axis === 'h'
+            ? (localY <= deleteLimit || localY >= m.cRect.height - 2)
+            : (localX <= deleteLimit || localX >= m.cRect.width - 2);
+
+        let rawPos = guide.axis === 'h'
+            ? (localY - m.originY) / m.scale
+            : (localX - m.originX) / m.scale;
+
+        if (shiftKey && showGrid) {
+            rawPos = Math.round(rawPos / gridSize) * gridSize;
+        } else {
+            rawPos = Math.round(rawPos);
+        }
+
+        guide.pos = rawPos;
+        guide.el.classList.toggle('will-delete', willDelete);
+        positionSingleGuide(guide, m);
+
+        const label = willDelete
+            ? (isNew ? 'Soltar para cancelar' : 'Soltar para eliminar')
+            : `${guide.axis === 'h' ? 'Y' : 'X'}: ${guide.pos} px`;
+        showGuideDragBadge(label, clientX, clientY, willDelete);
+        updateRulerCursor(clientX, clientY);
+    };
+
+    updateFromClient(pointerEvent.clientX, pointerEvent.clientY, pointerEvent.shiftKey);
+
+    const onMove = (ev) => {
+        ev.preventDefault();
+        updateFromClient(ev.clientX, ev.clientY, ev.shiftKey);
+    };
+
+    const onEnd = () => {
+        captureTarget.removeEventListener('pointermove', onMove);
+        captureTarget.removeEventListener('pointerup', onEnd);
+        captureTarget.removeEventListener('pointercancel', onEnd);
+        guide.el.classList.remove('is-dragging', 'will-delete');
+        hideGuideDragBadge();
+
+        if (willDelete) {
+            removeGuide(guide);
+            if (!isNew) showToast('Guía eliminada.', 'info', 1400);
+        }
+        scheduleAutosave();
+    };
+
+    captureTarget.addEventListener('pointermove', onMove);
+    captureTarget.addEventListener('pointerup', onEnd);
+    captureTarget.addEventListener('pointercancel', onEnd);
+}
+
+function createGuide(axis, pos) {
+    const el = document.createElement('div');
+    el.className = `user-guide axis-${axis}`;
+    el.title = 'Arrastra para mover · Clic derecho o arrastra a la regla para eliminar';
+
+    const guide = { id: `g${++nextGuideSeq}`, axis, pos: Math.round(pos), el };
+
+    el.addEventListener('pointerdown', (e) => {
+        if (lockGuides || e.button === 2) return;
+        e.preventDefault();
+        e.stopPropagation();
+        startDraggingGuide(guide, e, el, false);
+    });
+
+    el.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (lockGuides) return showToast('Las guías están bloqueadas.', 'error');
+        removeGuide(guide);
+        showToast('Guía eliminada.', 'info', 1400);
+        scheduleAutosave();
+    });
+
+    guidesLayerEl.appendChild(el);
+    userGuides.push(guide);
+    positionSingleGuide(guide, getWorkspaceTransformMetrics());
+    return guide;
+}
+
+function clearAllGuides(silent = false) {
+    userGuides.slice().forEach(removeGuide);
+    if (!silent) {
+        showToast('Todas las guías eliminadas.', 'info', 1600);
+        scheduleAutosave();
+    }
+}
+
+function restoreSavedGuides(savedList) {
+    clearAllGuides(true);
+    if (!Array.isArray(savedList)) return;
+    savedList.forEach(item => {
+        if ((item.axis === 'h' || item.axis === 'v') && Number.isFinite(item.pos)) {
+            createGuide(item.axis, item.pos);
+        }
+    });
+    renderWorkspaceOverlays();
+}
+
+// Arrastrar desde las reglas para crear nuevas guías
+rulerTopCanvas.addEventListener('pointerdown', (e) => {
+    if (e.button === 2) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!showGuides) { showGuides = true; syncViewMenuUI(); }
+    const guide = createGuide('h', 0);
+    startDraggingGuide(guide, e, rulerTopCanvas, true);
+});
+
+rulerLeftCanvas.addEventListener('pointerdown', (e) => {
+    if (e.button === 2) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!showGuides) { showGuides = true; syncViewMenuUI(); }
+    const guide = createGuide('v', 0);
+    startDraggingGuide(guide, e, rulerLeftCanvas, true);
+});
+
+// Controles de menú Ver
+function toggleRulers() {
+    showRulers = !showRulers;
+    syncViewMenuUI();
+    renderWorkspaceOverlays();
+    showToast(showRulers ? 'Reglas activadas.' : 'Reglas ocultas.', 'info', 1400);
+}
+
+function toggleGrid() {
+    showGrid = !showGrid;
+    syncViewMenuUI();
+    renderWorkspaceOverlays();
+    showToast(showGrid ? `Cuadrícula visible (${gridSize} px).` : 'Cuadrícula oculta.', 'info', 1400);
+}
+
+function toggleGuides() {
+    showGuides = !showGuides;
+    syncViewMenuUI();
+    renderWorkspaceOverlays();
+    showToast(showGuides ? 'Guías visibles.' : 'Guías ocultas.', 'info', 1400);
+}
+
+rulerCornerBtn.addEventListener('click', toggleGuides);
+btnToggleRulers.addEventListener('click', () => { closeAllDropdowns(); toggleRulers(); });
+btnToggleGrid.addEventListener('click', () => { closeAllDropdowns(); toggleGrid(); });
+btnToggleGuides.addEventListener('click', () => { closeAllDropdowns(); toggleGuides(); });
+btnToggleSnap.addEventListener('click', () => {
+    closeAllDropdowns();
+    snapEnabled = !snapEnabled;
+    syncViewMenuUI();
+    showToast(snapEnabled ? 'Ajuste magnético activado.' : 'Ajuste magnético desactivado.', 'info', 1400);
+});
+btnToggleLockGuides.addEventListener('click', () => {
+    closeAllDropdowns();
+    lockGuides = !lockGuides;
+    syncViewMenuUI();
+    showToast(lockGuides ? 'Guías bloqueadas.' : 'Guías desbloqueadas.', 'info', 1400);
+});
+gridSizeSelect.addEventListener('click', (e) => e.stopPropagation());
+gridSizeSelect.addEventListener('change', () => {
+    gridSize = parseInt(gridSizeSelect.value, 10) || 50;
+    if (!showGrid) showGrid = true;
+    syncViewMenuUI();
+    renderWorkspaceOverlays();
+});
+document.getElementById('btnAddGuideH').addEventListener('click', () => {
+    closeAllDropdowns();
+    if (!showGuides) { showGuides = true; syncViewMenuUI(); }
+    createGuide('h', Math.round(canvas.height / 2));
+    scheduleAutosave();
+    showToast(`Guía horizontal en Y = ${Math.round(canvas.height / 2)} px.`, 'info', 1600);
+});
+document.getElementById('btnAddGuideV').addEventListener('click', () => {
+    closeAllDropdowns();
+    if (!showGuides) { showGuides = true; syncViewMenuUI(); }
+    createGuide('v', Math.round(canvas.width / 2));
+    scheduleAutosave();
+    showToast(`Guía vertical en X = ${Math.round(canvas.width / 2)} px.`, 'info', 1600);
+});
+document.getElementById('btnClearGuides').addEventListener('click', () => {
+    closeAllDropdowns();
+    clearAllGuides(false);
+});
+
+function clearSnappedGuideHighlights() {
+    for (const g of userGuides) {
+        if (g.el) g.el.classList.remove('is-snapped');
+    }
+}
+
+// --- IMÁN MAGNÉTICO AL MOVER CAPAS (LIENZO + GUÍAS DE USUARIO + CUADRÍCULA) ---
 canvas.on('object:moving', function (opt) {
     const obj = opt.target;
-    const canvasW = canvas.width, canvasH = canvas.height;
-    const centerX = canvasW / 2, centerY = canvasH / 2;
+    verticalGuide = null;
+    horizontalGuide = null;
+    clearSnappedGuideHighlights();
+
+    if (!snapEnabled || (opt.e && opt.e.ctrlKey)) return;
+
+    const threshold = Math.min(20, Math.max(4, 9 / Math.max(currentZoom, 0.25)));
+    const canvasW = canvas.width;
+    const canvasH = canvas.height;
     const objCenter = obj.getCenterPoint();
-    const objLeft = objCenter.x - (obj.getScaledWidth() / 2);
-    const objRight = objCenter.x + (obj.getScaledWidth() / 2);
-    const objTop = objCenter.y - (obj.getScaledHeight() / 2);
-    const objBottom = objCenter.y + (obj.getScaledHeight() / 2);
+    const halfW = obj.getScaledWidth() / 2;
+    const halfH = obj.getScaledHeight() / 2;
 
-    verticalGuide = null; horizontalGuide = null;
+    const xPoints = [objCenter.x - halfW, objCenter.x, objCenter.x + halfW];
+    const yPoints = [objCenter.y - halfH, objCenter.y, objCenter.y + halfH];
 
-    if (Math.abs(objCenter.x - centerX) < snapZone) { obj.set({ left: obj.left - (objCenter.x - centerX) }); verticalGuide = centerX; }
-    else if (Math.abs(objLeft) < snapZone) { obj.set({ left: obj.left - objLeft }); verticalGuide = 0; }
-    else if (Math.abs(objRight - canvasW) < snapZone) { obj.set({ left: obj.left - (objRight - canvasW) }); verticalGuide = canvasW; }
+    const xTargets = [
+        { pos: 0, guide: null },
+        { pos: canvasW / 2, guide: null },
+        { pos: canvasW, guide: null }
+    ];
+    const yTargets = [
+        { pos: 0, guide: null },
+        { pos: canvasH / 2, guide: null },
+        { pos: canvasH, guide: null }
+    ];
 
-    if (Math.abs(objCenter.y - centerY) < snapZone) { obj.set({ top: obj.top - (objCenter.y - centerY) }); horizontalGuide = centerY; }
-    else if (Math.abs(objTop) < snapZone) { obj.set({ top: obj.top - objTop }); horizontalGuide = 0; }
-    else if (Math.abs(objBottom - canvasH) < snapZone) { obj.set({ top: obj.top - (objBottom - canvasH) }); horizontalGuide = canvasH; }
+    if (showGuides) {
+        for (const g of userGuides) {
+            if (g.axis === 'v') xTargets.push({ pos: g.pos, guide: g });
+            else yTargets.push({ pos: g.pos, guide: g });
+        }
+    }
+
+    if (showGrid) {
+        [xPoints[0], xPoints[2]].forEach(p => {
+            xTargets.push({ pos: Math.round(p / gridSize) * gridSize, guide: null, isGrid: true });
+        });
+        [yPoints[0], yPoints[2]].forEach(p => {
+            yTargets.push({ pos: Math.round(p / gridSize) * gridSize, guide: null, isGrid: true });
+        });
+    }
+
+    let bestX = null;
+    for (const px of xPoints) {
+        for (const t of xTargets) {
+            const dist = Math.abs(px - t.pos);
+            if (dist < threshold && (!bestX || dist < bestX.dist)) {
+                bestX = { dist, delta: t.pos - px, target: t };
+            }
+        }
+    }
+
+    let bestY = null;
+    for (const py of yPoints) {
+        for (const t of yTargets) {
+            const dist = Math.abs(py - t.pos);
+            if (dist < threshold && (!bestY || dist < bestY.dist)) {
+                bestY = { dist, delta: t.pos - py, target: t };
+            }
+        }
+    }
+
+    if (bestX) {
+        obj.set({ left: obj.left + bestX.delta });
+        if (bestX.target.guide) {
+            bestX.target.guide.el.classList.add('is-snapped');
+        } else if (!bestX.target.isGrid) {
+            verticalGuide = bestX.target.pos;
+        }
+    }
+
+    if (bestY) {
+        obj.set({ top: obj.top + bestY.delta });
+        if (bestY.target.guide) {
+            bestY.target.guide.el.classList.add('is-snapped');
+        } else if (!bestY.target.isGrid) {
+            horizontalGuide = bestY.target.pos;
+        }
+    }
 });
+
+canvas.on('mouse:up', clearSnappedGuideHighlights);
+canvas.on('object:modified', clearSnappedGuideHighlights);
 
 canvas.on('after:render', function (opt) {
     const ctx = opt.ctx;
@@ -3795,6 +4805,11 @@ canvas.on('after:render', function (opt) {
     }
     ctx.restore();
 });
+
+function initWorkspaceGuidesSystem() {
+    syncViewMenuUI();
+    renderWorkspaceOverlays();
+}
 
 // ==========================================
 // 13. MOTOR DE AUTO-MEJORA INTELIGENTE
@@ -4329,4 +5344,5 @@ document.getElementById('welcome-discard-autosave').addEventListener('click', as
         welcomeRestoreMeta.textContent = `${saved.projectName || 'Sin título'} · ${saved.width}×${saved.height} px · ${layersTxt} · ${formatRelativeTime(saved.updatedAt)}`;
         welcomeRestoreWrap.classList.add('visible');
     }
+	initWorkspaceGuidesSystem();
 })();
