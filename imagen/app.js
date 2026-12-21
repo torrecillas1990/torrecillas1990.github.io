@@ -114,8 +114,6 @@ saveHistory();
 // 4. SISTEMA DE CAPAS
 // ==========================================
 const layersList = document.getElementById('layers-list');
-
-const layersList = document.getElementById('layers-list');
 const btnDuplicateLayer = document.getElementById('btnDuplicateLayer');
 
 function startRenameLayer(obj, nameSpan) {
@@ -411,13 +409,15 @@ window.addEventListener('keydown', function (e) {
     const activeObj = canvas.getActiveObject();
     const isEditingText = activeObj && activeObj.type === 'i-text' && activeObj.isEditing;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || isEditingText) return;
-
-    if (e.ctrlKey || e.metaKey) {
-        if (e.key === 'z' || e.key === 'Z') { e.shiftKey ? redo() : undo(); e.preventDefault(); }
-        else if (e.key === 'y' || e.key === 'Y') { redo(); e.preventDefault(); }
-        else if (e.key === '0') { fitCanvasToScreen(); e.preventDefault(); }
+	
+	if (e.ctrlKey || e.metaKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'z') { e.shiftKey ? redo() : undo(); e.preventDefault(); }
+        else if (key === 'y') { redo(); e.preventDefault(); }
+        else if (key === '0') { fitCanvasToScreen(); e.preventDefault(); }
+        else if (key === 'd') { duplicateActiveLayer(); e.preventDefault(); }
         return;
-    } else if (e.key === 'd' || e.key === 'D') { duplicateActiveLayer(); e.preventDefault(); }
+    }
 
     if (e.code === 'Space' && !isSpacePanning) {
         isSpacePanning = true;
