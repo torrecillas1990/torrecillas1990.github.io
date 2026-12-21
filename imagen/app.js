@@ -18,19 +18,48 @@ fabric.Object.prototype.set({
     padding: isTouchDevice ? 8 : 4
 });
 
-// Iconos SVG reutilizables para elementos dinámicos (capas)
+const SERIALIZED_PROPS = [
+    'name',
+    'globalCompositeOperation',
+    'locked',
+    'selectable',
+    'evented',
+    'hasControls',
+    'lockMovementX',
+    'lockMovementY',
+    'lockScalingX',
+    'lockScalingY',
+    'lockRotation'
+];
+
+const BLEND_MODE_LABELS = {
+    'source-over': 'Normal',
+    'multiply': 'Multiplicar',
+    'screen': 'Trama',
+    'overlay': 'Superponer',
+    'darken': 'Oscurecer',
+    'lighten': 'Aclarar',
+    'color-dodge': 'Sobreexponer',
+    'color-burn': 'Subexponer',
+    'hard-light': 'Luz fuerte',
+    'soft-light': 'Luz suave',
+    'difference': 'Diferencia',
+    'exclusion': 'Exclusión',
+    'hue': 'Tono',
+    'saturation': 'Saturación',
+    'color': 'Color',
+    'luminosity': 'Luminosidad'
+};
+
 const ICONS = {
-    image: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
-    text: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
-    shape: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>',
-    path: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>',
-    rename: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
-    merge: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><line x1="4" y1="20" x2="20" y2="20"/></svg>',
+    grip: '<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>',
+    lock: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+    unlock: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>',
     eye: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
     eyeOff: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
-    up: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>',
-    down: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>',
-    trash: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>'
+    image: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+    text: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
+    shape: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>'
 };
 
 const panelLayers = document.getElementById('panel-layers');
@@ -67,6 +96,48 @@ function toHexColor(color, fallback = '#2680eb') {
         return fallback;
     }
 }
+
+function hexToRgba(hex, alpha = 1) {
+    const clean = toHexColor(hex, '#2680eb').replace('#', '');
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function isEditableSingleLayer(obj) {
+    return !!obj && obj.name !== 'CropOverlay' && obj.type !== 'activeSelection';
+}
+
+function guardUnlocked(obj) {
+    if (obj && obj.locked) {
+        showToast('La capa está bloqueada. Desbloquéala desde el panel de Capas.', 'error');
+        return false;
+    }
+    return true;
+}
+
+// Pestañas del Dock (Capas / Propiedades)
+const tabBtnLayers = document.getElementById('tab-btn-layers');
+const tabBtnProps = document.getElementById('tab-btn-props');
+const tabPaneLayers = document.getElementById('tab-pane-layers');
+const tabPaneProps = document.getElementById('tab-pane-props');
+
+function switchDockTab(tab) {
+    const isLayers = tab === 'layers';
+    tabBtnLayers.classList.toggle('active', isLayers);
+    tabBtnLayers.setAttribute('aria-selected', String(isLayers));
+    tabPaneLayers.classList.toggle('active', isLayers);
+
+    tabBtnProps.classList.toggle('active', !isLayers);
+    tabBtnProps.setAttribute('aria-selected', String(!isLayers));
+    tabPaneProps.classList.toggle('active', !isLayers);
+
+    if (!isLayers) syncPropertiesPanel();
+}
+
+tabBtnLayers.addEventListener('click', () => switchDockTab('layers'));
+tabBtnProps.addEventListener('click', () => switchDockTab('props'));
 
 // Panel de capas adaptativo (Dock en escritorio / Bottom Sheet en móvil)
 function setLayersPanelState(open) {
@@ -140,7 +211,7 @@ function saveHistory() {
     canvasHistory.push(JSON.stringify({
         width: canvas.width,
         height: canvas.height,
-        json: canvas.toJSON(['name'])
+        json: canvas.toJSON(SERIALIZED_PROPS)
     }));
     if (canvasHistory.length > MAX_HISTORY) {
         canvasHistory.shift();
@@ -160,6 +231,8 @@ function loadHistoryState(step) {
         updateLayersPanel();
         updateInfoBar();
         syncSelectQuickButtons();
+        syncPropertiesPanel();
+        syncSlidersFromActiveObject();
         isHistoryProcessing = false;
         updateHistoryButtons();
     });
@@ -169,31 +242,145 @@ function undo() {
     if (historyStep > 0) {
         historyStep--;
         loadHistoryState(historyStep);
+        return true;
     }
+    return false;
 }
 
 function redo() {
     if (historyStep < canvasHistory.length - 1) {
         historyStep++;
         loadHistoryState(historyStep);
+        return true;
     }
+    return false;
 }
 
 saveHistory();
 
 // ==========================================
-// 4. SISTEMA DE CAPAS
+// 4. GESTOR DE CAPAS PRO
 // ==========================================
 const layersList = document.getElementById('layers-list');
-const btnDuplicateLayer = document.getElementById('btnDuplicateLayer');
 const layersCountBadge = document.getElementById('layers-count-badge');
+const layerBlendSelect = document.getElementById('layer-blend-mode');
+const layerOpacitySlider = document.getElementById('layer-opacity');
+const layerOpacityVal = document.getElementById('layer-opacity-val');
 
-function getLayerTypeIcon(obj) {
-    if (obj.type === 'image') return ICONS.image;
-    if (obj.type === 'i-text' || obj.type === 'text') return ICONS.text;
-    if (obj.type === 'path') return ICONS.path;
-    return ICONS.shape;
+const btnRenameLayer = document.getElementById('btnRenameLayer');
+const btnDuplicateLayer = document.getElementById('btnDuplicateLayer');
+const btnMergeLayerDown = document.getElementById('btnMergeLayerDown');
+const btnDeleteLayer = document.getElementById('btnDeleteLayer');
+
+function setLayerLocked(obj, locked) {
+    if (!obj) return;
+    obj.set({
+        locked: !!locked,
+        selectable: !locked,
+        evented: !locked,
+        hasControls: !locked,
+        lockMovementX: !!locked,
+        lockMovementY: !!locked,
+        lockScalingX: !!locked,
+        lockScalingY: !!locked,
+        lockRotation: !!locked
+    });
+    if (locked && canvas.getActiveObject() === obj) {
+        obj.setCoords();
+    }
+    canvas.renderAll();
+    updateLayersPanel();
+    syncSelectQuickButtons();
+    syncPropertiesPanel();
+    saveHistory();
 }
+
+function renderLayerThumbnail(obj, thumbCanvas) {
+    const ctx = thumbCanvas.getContext('2d');
+    const size = thumbCanvas.width;
+    ctx.clearRect(0, 0, size, size);
+    try {
+        const sw = Math.max(obj.getScaledWidth(), 1);
+        const sh = Math.max(obj.getScaledHeight(), 1);
+        const mult = Math.min(1, size / Math.max(sw, sh));
+        const prevOpacity = obj.opacity;
+        const prevVisible = obj.visible;
+        obj.opacity = 1;
+        obj.visible = true;
+        const el = obj.toCanvasElement({ multiplier: mult });
+        obj.opacity = prevOpacity;
+        obj.visible = prevVisible;
+
+        if (!el || !el.width || !el.height) return false;
+        const pad = 4;
+        const avail = size - pad * 2;
+        const scale = Math.min(avail / el.width, avail / el.height);
+        const dw = el.width * scale;
+        const dh = el.height * scale;
+        ctx.drawImage(el, (size - dw) / 2, (size - dh) / 2, dw, dh);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function syncLayerHeaderControls() {
+    const activeObj = canvas.getActiveObject();
+    const valid = isEditableSingleLayer(activeObj);
+    const objects = canvas.getObjects().filter(o => o.name !== 'CropOverlay');
+    const activeIdx = valid ? objects.indexOf(activeObj) : -1;
+    const isLocked = valid && !!activeObj.locked;
+
+    layerBlendSelect.disabled = !valid || isLocked;
+    layerOpacitySlider.disabled = !valid || isLocked;
+
+    if (valid) {
+        layerBlendSelect.value = activeObj.globalCompositeOperation || 'source-over';
+        const opPct = Math.round((activeObj.opacity ?? 1) * 100);
+        layerOpacitySlider.value = opPct;
+        layerOpacityVal.textContent = `${opPct}%`;
+    } else {
+        layerBlendSelect.value = 'source-over';
+        layerOpacitySlider.value = 100;
+        layerOpacityVal.textContent = '100%';
+    }
+
+    btnRenameLayer.disabled = !valid;
+    btnDuplicateLayer.disabled = !valid;
+    btnMergeLayerDown.disabled = !valid || isLocked || activeIdx <= 0 || !!(objects[activeIdx - 1] && objects[activeIdx - 1].locked);
+    btnDeleteLayer.disabled = !valid || isLocked;
+}
+
+layerBlendSelect.addEventListener('change', () => {
+    const obj = canvas.getActiveObject();
+    if (!isEditableSingleLayer(obj) || !guardUnlocked(obj)) return;
+    obj.set('globalCompositeOperation', layerBlendSelect.value);
+    canvas.renderAll();
+    updateLayersPanel();
+    saveHistory();
+});
+
+layerOpacitySlider.addEventListener('input', () => {
+    const obj = canvas.getActiveObject();
+    if (!isEditableSingleLayer(obj) || obj.locked) return;
+    const val = parseInt(layerOpacitySlider.value, 10);
+    layerOpacityVal.textContent = `${val}%`;
+    obj.set('opacity', val / 100);
+    const filterOpacityEl = document.getElementById('filter-opacity');
+    const filterOpacityValEl = document.getElementById('filter-opacity-val');
+    if (filterOpacityEl && obj.type === 'image') {
+        filterOpacityEl.value = (val / 100).toFixed(2);
+        if (filterOpacityValEl) filterOpacityValEl.textContent = `${val}%`;
+    }
+    canvas.renderAll();
+});
+
+layerOpacitySlider.addEventListener('change', () => {
+    const obj = canvas.getActiveObject();
+    if (!isEditableSingleLayer(obj) || obj.locked) return;
+    updateLayersPanel();
+    saveHistory();
+});
 
 function startRenameLayer(obj, nameSpan) {
     const currentName = nameSpan.textContent;
@@ -234,33 +421,132 @@ function startRenameLayer(obj, nameSpan) {
 
 function duplicateActiveLayer() {
     const activeObj = canvas.getActiveObject();
-    if (!activeObj || activeObj.name === 'CropOverlay' || activeObj.type === 'activeSelection') return;
+    if (!isEditableSingleLayer(activeObj)) return;
 
     activeObj.clone((cloned) => {
         const baseName = activeObj.name || activeObj.type;
         cloned.set({
             left: activeObj.left + 20,
             top: activeObj.top + 20,
-            name: baseName.includes('(copia)') ? baseName : `${baseName} (copia)`
+            name: baseName.includes('(copia)') ? baseName : `${baseName} (copia)`,
+            locked: false,
+            selectable: true,
+            evented: true,
+            hasControls: true,
+            lockMovementX: false,
+            lockMovementY: false,
+            lockScalingX: false,
+            lockScalingY: false,
+            lockRotation: false
         });
 
         const zIndex = canvas.getObjects().indexOf(activeObj);
         canvas.insertAt(cloned, zIndex + 1, false);
         canvas.setActiveObject(cloned);
         canvas.renderAll();
-    }, ['name']);
+    }, ['name', 'globalCompositeOperation']);
 }
 
+btnRenameLayer.addEventListener('click', () => {
+    const activeObj = canvas.getActiveObject();
+    if (!isEditableSingleLayer(activeObj)) return;
+    const activeLi = layersList.querySelector('.layer-item.active');
+    const nameSpan = activeLi && activeLi.querySelector('.layer-name');
+    if (nameSpan) startRenameLayer(activeObj, nameSpan);
+});
+
 btnDuplicateLayer.addEventListener('click', duplicateActiveLayer);
+btnMergeLayerDown.addEventListener('click', () => {
+    const activeObj = canvas.getActiveObject();
+    if (isEditableSingleLayer(activeObj)) mergeLayerDown(activeObj);
+});
+btnDeleteLayer.addEventListener('click', () => {
+    const activeObj = canvas.getActiveObject();
+    if (!isEditableSingleLayer(activeObj) || !guardUnlocked(activeObj)) return;
+    canvas.remove(activeObj);
+    canvas.discardActiveObject();
+    canvas.renderAll();
+});
+
+// Drag & Drop de capas con Pointer Events
+function attachLayerDragReorder(handle, li) {
+    handle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        handle.setPointerCapture(e.pointerId);
+
+        const startY = e.clientY;
+        let moved = false;
+        let dropTargetLi = null;
+        let dropPosition = null;
+
+        li.classList.add('is-dragging');
+
+        const clearIndicators = () => {
+            layersList.querySelectorAll('.layer-item').forEach(el => {
+                el.classList.remove('drag-over-top', 'drag-over-bottom');
+            });
+        };
+
+        const onMove = (ev) => {
+            if (Math.abs(ev.clientY - startY) > 4) moved = true;
+            if (!moved) return;
+
+            clearIndicators();
+            dropTargetLi = null;
+            dropPosition = null;
+
+            const items = Array.from(layersList.querySelectorAll('.layer-item'));
+            for (const item of items) {
+                if (item === li) continue;
+                const rect = item.getBoundingClientRect();
+                if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+                    dropTargetLi = item;
+                    dropPosition = ev.clientY < (rect.top + rect.height / 2) ? 'top' : 'bottom';
+                    item.classList.add(dropPosition === 'top' ? 'drag-over-top' : 'drag-over-bottom');
+                    break;
+                }
+            }
+        };
+
+        const onEnd = () => {
+            handle.removeEventListener('pointermove', onMove);
+            handle.removeEventListener('pointerup', onEnd);
+            handle.removeEventListener('pointercancel', onEnd);
+            li.classList.remove('is-dragging');
+            clearIndicators();
+
+            if (!moved || !dropTargetLi || !dropPosition) return;
+
+            const items = Array.from(layersList.querySelectorAll('.layer-item')).filter(el => el !== li);
+            const targetIdx = items.indexOf(dropTargetLi);
+            if (targetIdx === -1) return;
+
+            const insertIdx = dropPosition === 'top' ? targetIdx : targetIdx + 1;
+            items.splice(insertIdx, 0, li);
+
+            const bottomToTop = items.slice().reverse().map(el => el._fabricObj).filter(Boolean);
+            bottomToTop.forEach((obj, idx) => canvas.moveTo(obj, idx));
+            if (cropRect) cropRect.bringToFront();
+
+            canvas.renderAll();
+            updateLayersPanel();
+            saveHistory();
+        };
+
+        handle.addEventListener('pointermove', onMove);
+        handle.addEventListener('pointerup', onEnd);
+        handle.addEventListener('pointercancel', onEnd);
+    });
+}
 
 function updateLayersPanel() {
     layersList.innerHTML = '';
     const objects = canvas.getObjects().filter(o => o.name !== 'CropOverlay');
     const activeObject = canvas.getActiveObject();
-    const canDuplicate = !!activeObject && activeObject.name !== 'CropOverlay' && activeObject.type !== 'activeSelection';
 
-    btnDuplicateLayer.disabled = !canDuplicate;
     if (layersCountBadge) layersCountBadge.textContent = objects.length;
+    syncLayerHeaderControls();
 
     if (objects.length === 0) {
         layersList.innerHTML = '<li class="layer-empty">Sin capas en el lienzo</li>';
@@ -271,20 +557,40 @@ function updateLayersPanel() {
         const obj = objects[i];
         const li = document.createElement('li');
         li.className = 'layer-item';
+        li._fabricObj = obj;
         if (obj === activeObject) li.classList.add('active');
         if (!obj.visible) li.classList.add('is-hidden');
 
         li.addEventListener('click', (e) => {
-            if (!e.target.closest('button') && e.target.tagName !== 'INPUT') {
+            if (!e.target.closest('button') && !e.target.closest('.layer-drag-handle') && e.target.tagName !== 'INPUT') {
                 canvas.setActiveObject(obj);
                 canvas.renderAll();
-                if (!isDesktopViewport()) setLayersPanelState(false);
+                updateLayersPanel();
+                syncSelectQuickButtons();
+                syncPropertiesPanel();
             }
         });
 
-        const typeIcon = document.createElement('span');
-        typeIcon.className = 'layer-type-dot';
-        typeIcon.innerHTML = getLayerTypeIcon(obj);
+        const dragHandle = document.createElement('span');
+        dragHandle.className = 'layer-drag-handle';
+        dragHandle.title = 'Arrastrar para reordenar';
+        dragHandle.innerHTML = ICONS.grip;
+        attachLayerDragReorder(dragHandle, li);
+
+        const thumbWrap = document.createElement('div');
+        thumbWrap.className = 'layer-thumb-wrap';
+        const thumbCanvas = document.createElement('canvas');
+        thumbCanvas.className = 'layer-thumb';
+        thumbCanvas.width = 64;
+        thumbCanvas.height = 64;
+        if (renderLayerThumbnail(obj, thumbCanvas)) {
+            thumbWrap.appendChild(thumbCanvas);
+        } else {
+            thumbWrap.innerHTML = obj.type === 'image' ? ICONS.image : (obj.type === 'i-text' ? ICONS.text : ICONS.shape);
+        }
+
+        const metaDiv = document.createElement('div');
+        metaDiv.className = 'layer-meta';
 
         const nameSpan = document.createElement('span');
         nameSpan.className = 'layer-name';
@@ -295,24 +601,25 @@ function updateLayersPanel() {
             startRenameLayer(obj, nameSpan);
         });
 
+        const subMeta = document.createElement('span');
+        subMeta.className = 'layer-submeta';
+        const blendName = BLEND_MODE_LABELS[obj.globalCompositeOperation || 'source-over'] || 'Normal';
+        const opPct = Math.round((obj.opacity ?? 1) * 100);
+        subMeta.textContent = `${blendName} · ${opPct}%${obj.locked ? ' · Bloq.' : ''}`;
+
+        metaDiv.append(nameSpan, subMeta);
+
         const actionsDiv = document.createElement('div');
         actionsDiv.className = 'layer-actions';
 
-        const btnRename = document.createElement('button');
-        btnRename.innerHTML = ICONS.rename;
-        btnRename.title = 'Renombrar capa';
-        btnRename.onclick = (e) => {
+        const btnLock = document.createElement('button');
+        btnLock.className = obj.locked ? 'is-locked' : '';
+        btnLock.innerHTML = obj.locked ? ICONS.lock : ICONS.unlock;
+        btnLock.title = obj.locked ? 'Desbloquear capa' : 'Bloquear capa';
+        btnLock.onclick = (e) => {
             e.stopPropagation();
-            startRenameLayer(obj, nameSpan);
+            setLayerLocked(obj, !obj.locked);
         };
-
-        if (i > 0) {
-            const btnMerge = document.createElement('button');
-            btnMerge.innerHTML = ICONS.merge;
-            btnMerge.title = 'Fusionar con la capa inferior';
-            btnMerge.onclick = (e) => { e.stopPropagation(); mergeLayerDown(obj); };
-            actionsDiv.appendChild(btnMerge);
-        }
 
         const btnVisibility = document.createElement('button');
         btnVisibility.innerHTML = obj.visible ? ICONS.eye : ICONS.eyeOff;
@@ -325,51 +632,21 @@ function updateLayersPanel() {
             saveHistory();
         };
 
-        const btnUp = document.createElement('button');
-        btnUp.innerHTML = ICONS.up;
-        btnUp.title = 'Subir capa';
-        btnUp.onclick = (e) => {
-            e.stopPropagation();
-            canvas.bringForward(obj);
-            canvas.renderAll();
-            updateLayersPanel();
-            saveHistory();
-        };
-
-        const btnDown = document.createElement('button');
-        btnDown.innerHTML = ICONS.down;
-        btnDown.title = 'Bajar capa';
-        btnDown.onclick = (e) => {
-            e.stopPropagation();
-            canvas.sendBackwards(obj);
-            canvas.renderAll();
-            updateLayersPanel();
-            saveHistory();
-        };
-
-        const btnDelete = document.createElement('button');
-        btnDelete.className = 'btn-del';
-        btnDelete.innerHTML = ICONS.trash;
-        btnDelete.title = 'Eliminar capa';
-        btnDelete.onclick = (e) => {
-            e.stopPropagation();
-            canvas.remove(obj);
-            canvas.discardActiveObject();
-            canvas.renderAll();
-        };
-
-        actionsDiv.append(btnRename, btnVisibility, btnUp, btnDown, btnDelete);
-        li.append(typeIcon, nameSpan, actionsDiv);
+        actionsDiv.append(btnLock, btnVisibility);
+        li.append(dragHandle, thumbWrap, metaDiv, actionsDiv);
         layersList.appendChild(li);
     }
 }
 
 function mergeLayerDown(topObj) {
-    const objects = canvas.getObjects();
+    const objects = canvas.getObjects().filter(o => o.name !== 'CropOverlay');
     const topIdx = objects.indexOf(topObj);
     if (topIdx <= 0) return;
 
     const bottomObj = objects[topIdx - 1];
+    if (topObj.locked || bottomObj.locked) {
+        return showToast('Desbloquea ambas capas antes de fusionarlas.', 'error');
+    }
     if (!topObj.visible && !bottomObj.visible) {
         return showToast('Ambas capas están ocultas; muestra al menos una para fusionar.', 'error');
     }
@@ -416,18 +693,205 @@ function mergeLayerDown(topObj) {
         });
         mergedImg.scale(0.5);
 
+        const realInsertIdx = canvas.getObjects().indexOf(bottomObj);
         canvas.remove(topObj);
         canvas.remove(bottomObj);
-        canvas.insertAt(mergedImg, topIdx - 1, false);
+        canvas.insertAt(mergedImg, Math.max(0, realInsertIdx), false);
         canvas.setActiveObject(mergedImg);
 
         isHistoryProcessing = false;
         saveHistory();
         updateLayersPanel();
         updateInfoBar();
+        syncPropertiesPanel();
         canvas.renderAll();
     });
 }
+
+// ==========================================
+// 4B. PESTAÑA DE PROPIEDADES NUMÉRICAS Y ALINEACIÓN
+// ==========================================
+const propsEmpty = document.getElementById('props-empty');
+const propsContent = document.getElementById('props-content');
+const propsLockBanner = document.getElementById('props-lock-banner');
+const propsLayerMeta = document.getElementById('props-layer-meta');
+const propX = document.getElementById('prop-x');
+const propY = document.getElementById('prop-y');
+const propW = document.getElementById('prop-w');
+const propH = document.getElementById('prop-h');
+const btnPropLockRatio = document.getElementById('btn-prop-lock-ratio');
+const propAngle = document.getElementById('prop-angle');
+const propAngleSlider = document.getElementById('prop-angle-slider');
+const propAlignBtns = document.querySelectorAll('.prop-align-btn');
+const btnPropFitCanvas = document.getElementById('btn-prop-fit-canvas');
+const btnPropResetTransform = document.getElementById('btn-prop-reset-transform');
+
+function syncPropertiesPanel() {
+    const obj = canvas.getActiveObject();
+    const valid = isEditableSingleLayer(obj);
+
+    propsEmpty.style.display = valid ? 'none' : 'block';
+    propsContent.style.display = valid ? 'flex' : 'none';
+    if (!valid) return;
+
+    const locked = !!obj.locked;
+    propsLockBanner.classList.toggle('visible', locked);
+    propsLayerMeta.textContent = obj.type === 'image' ? 'Imagen' : (obj.type === 'i-text' ? 'Texto' : 'Vector');
+
+    const br = obj.getBoundingRect(true, true);
+    const angle = Math.round(((obj.angle || 0) + 180) % 360 - 180);
+
+    if (document.activeElement !== propX) propX.value = Math.round(br.left);
+    if (document.activeElement !== propY) propY.value = Math.round(br.top);
+    if (document.activeElement !== propW) propW.value = Math.round(obj.getScaledWidth());
+    if (document.activeElement !== propH) propH.value = Math.round(obj.getScaledHeight());
+    if (document.activeElement !== propAngle) propAngle.value = Math.round(obj.angle || 0);
+    if (document.activeElement !== propAngleSlider) propAngleSlider.value = Math.max(-180, Math.min(180, angle));
+
+    [propX, propY, propW, propH, propAngle, propAngleSlider, btnPropFitCanvas, btnPropResetTransform].forEach(el => {
+        el.disabled = locked;
+    });
+    propAlignBtns.forEach(btn => btn.disabled = locked);
+}
+
+document.getElementById('btn-props-unlock').addEventListener('click', () => {
+    const obj = canvas.getActiveObject();
+    if (isEditableSingleLayer(obj)) setLayerLocked(obj, false);
+});
+
+btnPropLockRatio.addEventListener('click', () => btnPropLockRatio.classList.toggle('active'));
+
+function applyNumericPosition(axis, val, save = false) {
+    const obj = canvas.getActiveObject();
+    if (!isEditableSingleLayer(obj) || obj.locked || Number.isNaN(val)) return;
+    const br = obj.getBoundingRect(true, true);
+    if (axis === 'x') obj.set('left', obj.left + (val - br.left));
+    else obj.set('top', obj.top + (val - br.top));
+    obj.setCoords();
+    canvas.renderAll();
+    updateInfoBar();
+    if (save) saveHistory();
+}
+
+propX.addEventListener('input', () => applyNumericPosition('x', parseFloat(propX.value), false));
+propX.addEventListener('change', () => applyNumericPosition('x', parseFloat(propX.value), true));
+propY.addEventListener('input', () => applyNumericPosition('y', parseFloat(propY.value), false));
+propY.addEventListener('change', () => applyNumericPosition('y', parseFloat(propY.value), true));
+
+function applyNumericSize(dim, val, save = false) {
+    const obj = canvas.getActiveObject();
+    if (!isEditableSingleLayer(obj) || obj.locked || Number.isNaN(val) || val < 1) return;
+
+    const lockRatio = btnPropLockRatio.classList.contains('active');
+    const baseW = Math.max(obj.width || 1, 1);
+    const baseH = Math.max(obj.height || 1, 1);
+
+    if (dim === 'w') {
+        const prevScaleX = obj.scaleX || 1;
+        const newScaleX = Math.max(0.01, val / baseW);
+        if (lockRatio) {
+            const factor = newScaleX / prevScaleX;
+            obj.set({ scaleX: newScaleX, scaleY: Math.max(0.01, (obj.scaleY || 1) * factor) });
+            propH.value = Math.round(obj.getScaledHeight());
+        } else {
+            obj.set('scaleX', newScaleX);
+        }
+    } else {
+        const prevScaleY = obj.scaleY || 1;
+        const newScaleY = Math.max(0.01, val / baseH);
+        if (lockRatio) {
+            const factor = newScaleY / prevScaleY;
+            obj.set({ scaleY: newScaleY, scaleX: Math.max(0.01, (obj.scaleX || 1) * factor) });
+            propW.value = Math.round(obj.getScaledWidth());
+        } else {
+            obj.set('scaleY', newScaleY);
+        }
+    }
+
+    obj.setCoords();
+    canvas.renderAll();
+    updateInfoBar();
+    if (save) {
+        updateLayersPanel();
+        saveHistory();
+    }
+}
+
+propW.addEventListener('input', () => applyNumericSize('w', parseFloat(propW.value), false));
+propW.addEventListener('change', () => applyNumericSize('w', parseFloat(propW.value), true));
+propH.addEventListener('input', () => applyNumericSize('h', parseFloat(propH.value), false));
+propH.addEventListener('change', () => applyNumericSize('h', parseFloat(propH.value), true));
+
+function applyNumericAngle(deg, save = false) {
+    const obj = canvas.getActiveObject();
+    if (!isEditableSingleLayer(obj) || obj.locked || Number.isNaN(deg)) return;
+    obj.rotate(deg);
+    obj.setCoords();
+    propAngle.value = Math.round(deg);
+    propAngleSlider.value = Math.max(-180, Math.min(180, Math.round(deg)));
+    canvas.renderAll();
+    if (save) {
+        syncPropertiesPanel();
+        saveHistory();
+    }
+}
+
+propAngleSlider.addEventListener('input', () => applyNumericAngle(parseFloat(propAngleSlider.value), false));
+propAngleSlider.addEventListener('change', () => applyNumericAngle(parseFloat(propAngleSlider.value), true));
+propAngle.addEventListener('input', () => applyNumericAngle(parseFloat(propAngle.value), false));
+propAngle.addEventListener('change', () => applyNumericAngle(parseFloat(propAngle.value), true));
+
+propAlignBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+        const obj = canvas.getActiveObject();
+        if (!isEditableSingleLayer(obj) || !guardUnlocked(obj)) return;
+        const br = obj.getBoundingRect(true, true);
+        const mode = btn.dataset.align;
+
+        if (mode === 'left') obj.set('left', obj.left - br.left);
+        else if (mode === 'center-h') obj.set('left', obj.left + (canvas.width - br.width) / 2 - br.left);
+        else if (mode === 'right') obj.set('left', obj.left + (canvas.width - br.width) - br.left);
+        else if (mode === 'top') obj.set('top', obj.top - br.top);
+        else if (mode === 'center-v') obj.set('top', obj.top + (canvas.height - br.height) / 2 - br.top);
+        else if (mode === 'bottom') obj.set('top', obj.top + (canvas.height - br.height) - br.top);
+
+        obj.setCoords();
+        canvas.renderAll();
+        syncPropertiesPanel();
+        saveHistory();
+    });
+});
+
+btnPropFitCanvas.addEventListener('click', () => {
+    const obj = canvas.getActiveObject();
+    if (!isEditableSingleLayer(obj) || !guardUnlocked(obj)) return;
+    const scale = Math.min(canvas.width / Math.max(obj.width, 1), canvas.height / Math.max(obj.height, 1));
+    obj.set({ scaleX: scale, scaleY: scale, angle: 0 });
+    obj.setCoords();
+    const br = obj.getBoundingRect(true, true);
+    obj.set({
+        left: obj.left + (canvas.width - br.width) / 2 - br.left,
+        top: obj.top + (canvas.height - br.height) / 2 - br.top
+    });
+    obj.setCoords();
+    canvas.renderAll();
+    updateInfoBar();
+    updateLayersPanel();
+    syncPropertiesPanel();
+    saveHistory();
+});
+
+btnPropResetTransform.addEventListener('click', () => {
+    const obj = canvas.getActiveObject();
+    if (!isEditableSingleLayer(obj) || !guardUnlocked(obj)) return;
+    obj.set({ scaleX: 1, scaleY: 1, angle: 0, flipX: false, flipY: false });
+    obj.setCoords();
+    canvas.renderAll();
+    updateInfoBar();
+    updateLayersPanel();
+    syncPropertiesPanel();
+    saveHistory();
+});
 
 // ==========================================
 // 5. IMPORTAR, EXPORTAR Y EVENTOS GLOBALES
@@ -504,7 +968,7 @@ function exportCanvas(format) {
 document.getElementById('btnExportPNG').addEventListener('click', () => exportCanvas('png'));
 document.getElementById('btnExportJPG').addEventListener('click', () => exportCanvas('jpeg'));
 
-// Drag & Drop en toda el área de trabajo
+// Drag & Drop de imágenes en el área de trabajo
 ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(ev =>
     container.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); })
 );
@@ -527,6 +991,7 @@ const TOOL_SHORTCUTS = {
     h: 'tool-pan',
     c: 'tool-crop',
     l: 'tool-lasso',
+    b: 'tool-brush',
     s: 'tool-clone',
     e: 'tool-eraser',
     r: 'tool-blur-brush',
@@ -535,6 +1000,24 @@ const TOOL_SHORTCUTS = {
     i: 'tool-color',
     a: 'tool-filters'
 };
+
+function stepActiveBrushSize(delta) {
+    let slider = null;
+    if (isBrushMode) slider = document.getElementById('brush-size');
+    else if (isEraserMode) slider = document.getElementById('eraser-size');
+    else if (isCloneMode) slider = document.getElementById('clone-size');
+    else if (isBlurBrushMode) slider = document.getElementById('blur-brush-size');
+    if (!slider) return false;
+
+    const min = parseInt(slider.min, 10) || 1;
+    const max = parseInt(slider.max, 10) || 150;
+    const next = Math.min(max, Math.max(min, parseInt(slider.value, 10) + delta));
+    slider.value = next;
+    slider.dispatchEvent(new Event('input'));
+    slider.dispatchEvent(new Event('change'));
+    refreshBrushCursorSize();
+    return true;
+}
 
 window.addEventListener('keydown', function (e) {
     const activeObj = canvas.getActiveObject();
@@ -554,6 +1037,9 @@ window.addEventListener('keydown', function (e) {
         return;
     }
 
+    if (e.key === '[' && stepActiveBrushSize(-5)) { e.preventDefault(); return; }
+    if (e.key === ']' && stepActiveBrushSize(5)) { e.preventDefault(); return; }
+
     if (!e.altKey && TOOL_SHORTCUTS[key]) {
         const el = document.getElementById(TOOL_SHORTCUTS[key]);
         if (el) el.click();
@@ -565,9 +1051,11 @@ window.addEventListener('keydown', function (e) {
         isSpacePanning = true;
         canvas.defaultCursor = 'grab';
         canvas.selection = false;
+        hideBrushCursor();
         e.preventDefault();
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
         if (activeObj && activeObj.name !== 'CropOverlay') {
+            if (!guardUnlocked(activeObj)) return e.preventDefault();
             canvas.remove(activeObj);
             canvas.discardActiveObject();
             canvas.renderAll();
@@ -578,6 +1066,7 @@ window.addEventListener('keydown', function (e) {
         canvas.discardActiveObject();
         canvas.renderAll();
     } else if (activeObj && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        if (activeObj.locked) return e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         if (e.key === 'ArrowUp') activeObj.top -= step;
         if (e.key === 'ArrowDown') activeObj.top += step;
@@ -585,6 +1074,7 @@ window.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowRight') activeObj.left += step;
         activeObj.setCoords();
         canvas.renderAll();
+        syncPropertiesPanel();
         arrowNudgeDirty = true;
         e.preventDefault();
     }
@@ -604,7 +1094,7 @@ window.addEventListener('keyup', function (e) {
     }
 });
 
-// Botones rápidos de selección (barra contextual de Seleccionar)
+// Botones rápidos de selección
 const btnFlipX = document.getElementById('btn-flip-x');
 const btnFlipY = document.getElementById('btn-flip-y');
 const btnRotate90 = document.getElementById('btn-rotate-90');
@@ -614,53 +1104,70 @@ const btnQuickDelete = document.getElementById('btn-quick-delete');
 function syncSelectQuickButtons() {
     const obj = canvas.getActiveObject();
     const hasValid = !!obj && obj.name !== 'CropOverlay';
+    const isLocked = hasValid && !!obj.locked;
     const canDup = hasValid && obj.type !== 'activeSelection';
 
-    btnFlipX.disabled = !hasValid;
-    btnFlipY.disabled = !hasValid;
-    btnRotate90.disabled = !hasValid;
+    btnFlipX.disabled = !hasValid || isLocked;
+    btnFlipY.disabled = !hasValid || isLocked;
+    btnRotate90.disabled = !hasValid || isLocked;
     btnQuickDuplicate.disabled = !canDup;
-    btnQuickDelete.disabled = !hasValid;
+    btnQuickDelete.disabled = !hasValid || isLocked;
 
     contextBar.classList.toggle('has-selection', hasValid);
 }
 
 btnFlipX.addEventListener('click', () => {
     const obj = canvas.getActiveObject();
-    if (obj) { obj.set('flipX', !obj.flipX); canvas.renderAll(); saveHistory(); }
+    if (obj && guardUnlocked(obj)) { obj.set('flipX', !obj.flipX); canvas.renderAll(); updateLayersPanel(); saveHistory(); }
 });
 btnFlipY.addEventListener('click', () => {
     const obj = canvas.getActiveObject();
-    if (obj) { obj.set('flipY', !obj.flipY); canvas.renderAll(); saveHistory(); }
+    if (obj && guardUnlocked(obj)) { obj.set('flipY', !obj.flipY); canvas.renderAll(); updateLayersPanel(); saveHistory(); }
 });
 btnRotate90.addEventListener('click', () => {
     const obj = canvas.getActiveObject();
-    if (obj) { obj.rotate((obj.angle || 0) + 90); canvas.renderAll(); saveHistory(); }
+    if (obj && guardUnlocked(obj)) { obj.rotate((obj.angle || 0) + 90); canvas.renderAll(); syncPropertiesPanel(); updateLayersPanel(); saveHistory(); }
 });
 btnQuickDuplicate.addEventListener('click', duplicateActiveLayer);
 btnQuickDelete.addEventListener('click', () => {
     const obj = canvas.getActiveObject();
-    if (obj && obj.name !== 'CropOverlay') {
+    if (obj && obj.name !== 'CropOverlay' && guardUnlocked(obj)) {
         canvas.remove(obj);
         canvas.discardActiveObject();
         canvas.renderAll();
     }
 });
 
-canvas.on('object:added', (e) => { if (e.target && e.target.name === 'CropOverlay') return; updateLayersPanel(); updateInfoBar(); syncSelectQuickButtons(); saveHistory(); });
-canvas.on('object:removed', (e) => { if (e.target && e.target.name === 'CropOverlay') return; updateLayersPanel(); updateInfoBar(); syncSelectQuickButtons(); saveHistory(); });
-canvas.on('object:modified', (e) => { if (e.target && e.target.name === 'CropOverlay') return; updateLayersPanel(); updateInfoBar(); syncSelectQuickButtons(); saveHistory(); });
-canvas.on('selection:created', () => { updateLayersPanel(); syncSelectQuickButtons(); });
-canvas.on('selection:updated', () => { updateLayersPanel(); syncSelectQuickButtons(); });
-canvas.on('selection:cleared', () => { updateLayersPanel(); syncSelectQuickButtons(); });
+function isTemporaryDrawingPath(obj) {
+    return obj && obj.type === 'path' && (isBrushMode || isCloneMode || isLassoMode || isEraserMode || isBlurBrushMode);
+}
+
+canvas.on('object:added', (e) => {
+    if ((e.target && e.target.name === 'CropOverlay') || isTemporaryDrawingPath(e.target)) return;
+    updateLayersPanel(); updateInfoBar(); syncSelectQuickButtons(); syncPropertiesPanel(); saveHistory();
+});
+canvas.on('object:removed', (e) => {
+    if ((e.target && e.target.name === 'CropOverlay') || isTemporaryDrawingPath(e.target)) return;
+    updateLayersPanel(); updateInfoBar(); syncSelectQuickButtons(); syncPropertiesPanel(); saveHistory();
+});
+canvas.on('object:modified', (e) => {
+    if (e.target && e.target.name === 'CropOverlay') return;
+    updateLayersPanel(); updateInfoBar(); syncPropertiesPanel(); saveHistory();
+});
+canvas.on('object:moving', syncPropertiesPanel);
+canvas.on('object:scaling', syncPropertiesPanel);
+canvas.on('object:rotating', syncPropertiesPanel);
+canvas.on('selection:created', () => { updateLayersPanel(); syncSelectQuickButtons(); syncPropertiesPanel(); });
+canvas.on('selection:updated', () => { updateLayersPanel(); syncSelectQuickButtons(); syncPropertiesPanel(); });
+canvas.on('selection:cleared', () => { updateLayersPanel(); syncSelectQuickButtons(); syncPropertiesPanel(); });
 
 // ==========================================
 // 6. CONTROLADORES DE UI Y HERRAMIENTAS ACTIVAS
 // ==========================================
-let isPanMode = false, isCloneMode = false, isCropMode = false, isLassoMode = false, isEyedropperMode = false, isEraserMode = false;
+let isPanMode = false, isBrushMode = false, isCloneMode = false, isCropMode = false, isLassoMode = false, isEyedropperMode = false, isEraserMode = false;
 let cloneSource = { x: 0, y: 0 }, cloneImageSnapshot = null, cloneDeltaX = 0, cloneDeltaY = 0, isCloneDeltaSet = false, isSettingCloneSource = false, myCloneBrush = null;
 let cropRect = null, cropOrigX = 0, cropOrigY = 0, isDrawingCrop = false, lassoTarget = null, eraserTarget = null;
-let showEraserPreview = false, showClonePreview = false, isCloningActive = false;
+let showBrushPreview = false, showEraserPreview = false, showClonePreview = false, isCloningActive = false;
 let currentMouseX = 0, currentMouseY = 0;
 let isBlurBrushMode = false, blurBrushTarget = null, showBlurPreview = false;
 
@@ -688,14 +1195,20 @@ function showContextBar(barId) {
 }
 
 function closeAllTools() {
-    isPanMode = isCloneMode = isCropMode = isLassoMode = isEyedropperMode = isEraserMode = false;
-    showEraserPreview = showClonePreview = isCloningActive = false;
+    isPanMode = isBrushMode = isCloneMode = isCropMode = isLassoMode = isEyedropperMode = isEraserMode = false;
+    showBrushPreview = showEraserPreview = showClonePreview = isCloningActive = false;
     isBlurBrushMode = false; showBlurPreview = false;
     canvas.isDrawingMode = false;
+    canvas.freeDrawingCursor = 'crosshair';
     canvas.selection = true;
     canvas.defaultCursor = 'default';
+    hideBrushCursor();
     if (cropRect) { canvas.remove(cropRect); cropRect = null; }
-    canvas.getObjects().forEach(o => { o.selectable = true; o.evented = true; });
+    canvas.getObjects().forEach(o => {
+        const locked = !!o.locked;
+        o.selectable = !locked;
+        o.evented = !locked;
+    });
     canvas.renderAll();
 }
 
@@ -724,8 +1237,166 @@ document.querySelectorAll('.bar-close-btn').forEach(btn => {
 });
 
 // ==========================================
-// 7. HERRAMIENTAS: CLONAR, CROP, LAZO, BORRADOR, SUAVIZAR
+// 6B. CURSOR CIRCULAR EN VIVO (SIGUE AL PUNTERO)
 // ==========================================
+const brushCursorEl = document.getElementById('brush-cursor');
+const brushCursorInner = brushCursorEl.querySelector('.brush-cursor-inner');
+let lastCursorClientX = null;
+let lastCursorClientY = null;
+let isBrushCursorVisible = false;
+
+function getActiveLiveBrushSpec() {
+    if (isSpacePanning || isDraggingCamera || isPinching) return null;
+    if (isBrushMode) {
+        return {
+            mode: 'brush',
+            size: parseInt(document.getElementById('brush-size').value, 10),
+            hardness: parseInt(document.getElementById('brush-hardness').value, 10)
+        };
+    }
+    if (isEraserMode) {
+        return {
+            mode: 'eraser',
+            size: parseInt(document.getElementById('eraser-size').value, 10),
+            hardness: parseInt(document.getElementById('eraser-hardness').value, 10)
+        };
+    }
+    if (isBlurBrushMode) {
+        return {
+            mode: 'blur',
+            size: parseInt(document.getElementById('blur-brush-size').value, 10),
+            hardness: 100
+        };
+    }
+    if (isCloneMode && !isSettingCloneSource) {
+        return {
+            mode: 'clone',
+            size: parseInt(document.getElementById('clone-size').value, 10),
+            hardness: parseInt(document.getElementById('clone-hardness').value, 10)
+        };
+    }
+    return null;
+}
+
+function hideBrushCursor() {
+    isBrushCursorVisible = false;
+    brushCursorEl.style.display = 'none';
+}
+
+function updateLiveBrushCursor(clientX, clientY) {
+    const spec = getActiveLiveBrushSpec();
+    if (!spec) {
+        hideBrushCursor();
+        return;
+    }
+
+    lastCursorClientX = clientX;
+    lastCursorClientY = clientY;
+
+    const rect = container.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const diameter = Math.max(4, spec.size * currentZoom);
+
+    brushCursorEl.className = `mode-${spec.mode}`;
+    brushCursorEl.style.display = 'block';
+    brushCursorEl.style.width = `${diameter}px`;
+    brushCursorEl.style.height = `${diameter}px`;
+    brushCursorEl.style.transform = `translate3d(${x - diameter / 2}px, ${y - diameter / 2}px, 0)`;
+
+    if (spec.hardness < 100) {
+        const innerSize = Math.max(2, diameter * (spec.hardness / 100));
+        brushCursorInner.style.display = 'block';
+        brushCursorInner.style.width = `${innerSize}px`;
+        brushCursorInner.style.height = `${innerSize}px`;
+    } else {
+        brushCursorInner.style.display = 'none';
+    }
+
+    isBrushCursorVisible = true;
+    canvas.freeDrawingCursor = 'none';
+}
+
+function refreshBrushCursorSize() {
+    if (isBrushCursorVisible && lastCursorClientX !== null && lastCursorClientY !== null) {
+        updateLiveBrushCursor(lastCursorClientX, lastCursorClientY);
+    }
+}
+
+container.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') {
+        hideBrushCursor();
+        return;
+    }
+    if (getActiveLiveBrushSpec()) {
+        updateLiveBrushCursor(e.clientX, e.clientY);
+    } else {
+        hideBrushCursor();
+    }
+});
+
+container.addEventListener('pointerleave', hideBrushCursor);
+
+// ==========================================
+// 7. HERRAMIENTAS: PINCEL, CLONAR, CROP, LAZO, BORRADOR, SUAVIZAR
+// ==========================================
+const brushColorInput = document.getElementById('brush-color');
+const brushSizeInput = document.getElementById('brush-size');
+const brushSizeVal = document.getElementById('brush-size-val');
+const brushOpacityInput = document.getElementById('brush-opacity');
+const brushOpacityVal = document.getElementById('brush-opacity-val');
+const brushHardnessInput = document.getElementById('brush-hardness');
+const brushHardnessVal = document.getElementById('brush-hardness-val');
+
+function syncFreehandBrush() {
+    if (!isBrushMode) return;
+    const size = parseInt(brushSizeInput.value, 10);
+    const opacity = parseInt(brushOpacityInput.value, 10) / 100;
+    const color = brushColorInput.value;
+
+    if (!canvas.freeDrawingBrush || !(canvas.freeDrawingBrush instanceof fabric.PencilBrush)) {
+        canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
+    }
+    canvas.freeDrawingBrush.width = size;
+    canvas.freeDrawingBrush.color = hexToRgba(color, opacity);
+    canvas.freeDrawingBrush.strokeLineCap = 'round';
+    canvas.freeDrawingBrush.strokeLineJoin = 'round';
+}
+
+document.getElementById('tool-brush').addEventListener('click', () => {
+    closeAllTools();
+    setActiveUI('tool-brush');
+    canvas.discardActiveObject();
+    isBrushMode = true;
+    brushColorInput.value = toHexColor(globalColorPicker.value, '#2680eb');
+    canvas.isDrawingMode = true;
+    canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
+    syncFreehandBrush();
+    showContextBar('tool-brush-bar');
+});
+
+brushColorInput.addEventListener('input', () => {
+    globalColorPicker.value = brushColorInput.value;
+    syncFreehandBrush();
+});
+brushSizeInput.addEventListener('input', () => {
+    brushSizeVal.textContent = `${brushSizeInput.value}px`;
+    syncFreehandBrush();
+    if (isBrushMode) { showBrushPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
+});
+brushSizeInput.addEventListener('change', () => { showBrushPreview = false; canvas.requestRenderAll(); });
+
+brushOpacityInput.addEventListener('input', () => {
+    brushOpacityVal.textContent = `${brushOpacityInput.value}%`;
+    syncFreehandBrush();
+});
+brushHardnessInput.addEventListener('input', () => {
+    brushHardnessVal.textContent = `${brushHardnessInput.value}%`;
+    if (isBrushMode) { showBrushPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
+});
+brushHardnessInput.addEventListener('change', () => { showBrushPreview = false; canvas.requestRenderAll(); });
+
+// --- CLONAR ---
 document.getElementById('tool-clone').addEventListener('click', () => {
     closeAllTools(); setActiveUI('tool-clone'); canvas.discardActiveObject();
     isCloneMode = true; isSettingCloneSource = true; isCloneDeltaSet = false;
@@ -735,17 +1406,21 @@ document.getElementById('tool-clone').addEventListener('click', () => {
 });
 document.getElementById('btn-reset-clone').addEventListener('click', () => {
     isSettingCloneSource = true; isCloneDeltaSet = false; canvas.isDrawingMode = false;
+    hideBrushCursor();
     canvas.defaultCursor = 'crosshair';
     document.getElementById('clone-status').textContent = 'Clonar · Fija el origen';
 });
 document.getElementById('clone-size').addEventListener('input', e => {
     if (myCloneBrush) myCloneBrush.width = parseInt(e.target.value, 10);
-    if (isCloneMode) { showClonePreview = true; canvas.requestRenderAll(); }
+    if (isCloneMode) { showClonePreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
 });
 document.getElementById('clone-size').addEventListener('change', () => { showClonePreview = false; canvas.requestRenderAll(); });
-document.getElementById('clone-hardness').addEventListener('input', () => { if (isCloneMode) { showClonePreview = true; canvas.requestRenderAll(); } });
+document.getElementById('clone-hardness').addEventListener('input', () => {
+    if (isCloneMode) { showClonePreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
+});
 document.getElementById('clone-hardness').addEventListener('change', () => { showClonePreview = false; canvas.requestRenderAll(); });
 
+// --- CROP ---
 document.getElementById('tool-crop').addEventListener('click', () => {
     closeAllTools(); setActiveUI('tool-crop'); canvas.discardActiveObject();
     isCropMode = true; canvas.selection = false; canvas.defaultCursor = 'crosshair';
@@ -772,13 +1447,16 @@ document.getElementById('btn-apply-crop').addEventListener('click', () => {
     resetToSelectTool();
     updateLayersPanel();
     updateInfoBar();
+    syncPropertiesPanel();
     fitCanvasToScreen();
     saveHistory();
 });
 
+// --- LAZO ---
 document.getElementById('tool-lasso').addEventListener('click', () => {
     lassoTarget = canvas.getActiveObject();
-    if (!lassoTarget || lassoTarget.type === 'activeSelection') return showToast('Selecciona primero la capa que quieres recortar.', 'error');
+    if (!isEditableSingleLayer(lassoTarget)) return showToast('Selecciona primero la capa que quieres recortar.', 'error');
+    if (!guardUnlocked(lassoTarget)) return;
     closeAllTools(); setActiveUI('tool-lasso'); isLassoMode = true;
     canvas.isDrawingMode = true;
     canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
@@ -787,9 +1465,11 @@ document.getElementById('tool-lasso').addEventListener('click', () => {
     showContextBar('tool-lasso-bar');
 });
 
+// --- BORRADOR ---
 document.getElementById('tool-eraser').addEventListener('click', () => {
     eraserTarget = canvas.getActiveObject();
-    if (!eraserTarget || eraserTarget.type === 'activeSelection') return showToast('Selecciona primero la capa que quieres borrar.', 'error');
+    if (!isEditableSingleLayer(eraserTarget)) return showToast('Selecciona primero la capa que quieres borrar.', 'error');
+    if (!guardUnlocked(eraserTarget)) return;
     closeAllTools(); setActiveUI('tool-eraser'); isEraserMode = true;
     canvas.isDrawingMode = true;
     canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
@@ -798,15 +1478,19 @@ document.getElementById('tool-eraser').addEventListener('click', () => {
     showContextBar('tool-eraser-bar');
 });
 document.getElementById('eraser-size').addEventListener('input', e => {
-    if (isEraserMode) { canvas.freeDrawingBrush.width = parseInt(e.target.value, 10); showEraserPreview = true; canvas.requestRenderAll(); }
+    if (isEraserMode) { canvas.freeDrawingBrush.width = parseInt(e.target.value, 10); showEraserPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
 });
 document.getElementById('eraser-size').addEventListener('change', () => { showEraserPreview = false; canvas.requestRenderAll(); });
-document.getElementById('eraser-hardness').addEventListener('input', () => { if (isEraserMode) { showEraserPreview = true; canvas.requestRenderAll(); } });
+document.getElementById('eraser-hardness').addEventListener('input', () => {
+    if (isEraserMode) { showEraserPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
+});
 document.getElementById('eraser-hardness').addEventListener('change', () => { showEraserPreview = false; canvas.requestRenderAll(); });
 
+// --- SUAVIZAR ---
 document.getElementById('tool-blur-brush').addEventListener('click', () => {
     blurBrushTarget = canvas.getActiveObject();
-    if (!blurBrushTarget || blurBrushTarget.type === 'activeSelection') return showToast('Selecciona primero la capa que quieres suavizar.', 'error');
+    if (!isEditableSingleLayer(blurBrushTarget)) return showToast('Selecciona primero la capa que quieres suavizar.', 'error');
+    if (!guardUnlocked(blurBrushTarget)) return;
     closeAllTools(); setActiveUI('tool-blur-brush'); isBlurBrushMode = true;
     canvas.isDrawingMode = true;
     canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
@@ -815,7 +1499,7 @@ document.getElementById('tool-blur-brush').addEventListener('click', () => {
     showContextBar('tool-blur-brush-bar');
 });
 document.getElementById('blur-brush-size').addEventListener('input', e => {
-    if (isBlurBrushMode) { canvas.freeDrawingBrush.width = parseInt(e.target.value, 10); showBlurPreview = true; canvas.requestRenderAll(); }
+    if (isBlurBrushMode) { canvas.freeDrawingBrush.width = parseInt(e.target.value, 10); showBlurPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
 });
 document.getElementById('blur-brush-size').addEventListener('change', () => { showBlurPreview = false; canvas.requestRenderAll(); });
 
@@ -836,15 +1520,22 @@ document.getElementById('tool-color').addEventListener('click', () => {
 });
 
 function applyGlobalColor(hexColor) {
-    if (hexColor !== 'transparent') globalColorPicker.value = toHexColor(hexColor);
+    if (hexColor !== 'transparent') {
+        const cleanHex = toHexColor(hexColor);
+        globalColorPicker.value = cleanHex;
+        if (brushColorInput) brushColorInput.value = cleanHex;
+        if (isBrushMode) syncFreehandBrush();
+    }
     const obj = canvas.getActiveObject();
     if (obj && (obj.type === 'i-text' || ['rect', 'circle', 'triangle', 'ellipse', 'path', 'polygon'].includes(obj.type))) {
+        if (!guardUnlocked(obj)) return;
         if (colorTargetType.value === 'fill') obj.set('fill', hexColor);
         else {
             obj.set('stroke', hexColor);
             if (hexColor !== 'transparent' && obj.strokeWidth === 0) obj.set('strokeWidth', 3);
         }
         canvas.renderAll();
+        updateLayersPanel();
         saveHistory();
     }
 }
@@ -956,7 +1647,7 @@ function buildTextShadow() {
 
 function applyTextStyleToActive(save = false) {
     const obj = canvas.getActiveObject();
-    if (!obj || obj.type !== 'i-text') return;
+    if (!obj || obj.type !== 'i-text' || !guardUnlocked(obj)) return;
 
     const isOutline = textFillType.value === 'outline';
     const strokeW = parseInt(textStrokeWidth.value, 10);
@@ -978,7 +1669,10 @@ function applyTextStyleToActive(save = false) {
 
     obj.setCoords();
     canvas.renderAll();
-    if (save) saveHistory();
+    if (save) {
+        updateLayersPanel();
+        saveHistory();
+    }
 }
 
 function syncTextControlsFromActive() {
@@ -1100,7 +1794,7 @@ canvas.on('selection:created', syncTextControlsFromActive);
 canvas.on('selection:updated', syncTextControlsFromActive);
 
 // ==========================================
-// 10. MOTOR DE CÁMARA (ESCRITORIO + PINCH-TO-ZOOM MÓVIL)
+// 10. MOTOR DE CÁMARA PRO (ZOOM AL PUNTERO + GESTOS 2/3 DEDOS)
 // ==========================================
 let currentZoom = 1;
 let currentPanX = 0;
@@ -1118,16 +1812,30 @@ function updateCamera() {
     if (mobileZoom) mobileZoom.textContent = pct;
     if (panZoomVal) panZoomVal.textContent = pct;
     canvas.calcOffset();
+    refreshBrushCursorSize();
+}
+
+function zoomAtClientPoint(newZoom, clientX, clientY) {
+    const clampedZoom = Math.min(Math.max(newZoom, 0.1), 10);
+    const rect = container.getBoundingClientRect();
+    const mx = clientX - (rect.left + rect.width / 2);
+    const my = clientY - (rect.top + rect.height / 2);
+    const ratio = clampedZoom / currentZoom;
+
+    currentPanX = mx - (mx - currentPanX) * ratio;
+    currentPanY = my - (my - currentPanY) * ratio;
+    currentZoom = clampedZoom;
+    updateCamera();
 }
 
 function zoomBy(factor) {
-    currentZoom *= factor;
-    updateCamera();
+    const rect = container.getBoundingClientRect();
+    zoomAtClientPoint(currentZoom * factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
 }
 
 function setZoom(level) {
-    currentZoom = level;
-    updateCamera();
+    const rect = container.getBoundingClientRect();
+    zoomAtClientPoint(level, rect.left + rect.width / 2, rect.top + rect.height / 2);
 }
 
 function fitCanvasToScreen() {
@@ -1164,17 +1872,22 @@ window.addEventListener('resize', () => {
     }
 });
 
+// Rueda de ratón centrada en la posición del cursor
 container.addEventListener('wheel', function (e) {
     e.preventDefault();
-    currentZoom *= 0.999 ** e.deltaY;
-    updateCamera();
+    const factor = 0.9985 ** e.deltaY;
+    zoomAtClientPoint(currentZoom * factor, e.clientX, e.clientY);
 }, { passive: false });
 
-// Gestos táctiles con 2 dedos: Pinch-to-Zoom + Paneo
+// Gestos táctiles: Pinch-to-Zoom centrado + Paneo + Tap 2 dedos (Undo) / 3 dedos (Redo)
 let isPinching = false;
-let pinchStartDist = 0;
-let pinchStartZoom = 1;
+let isMultiTouchActive = false;
+let pinchLastDist = 0;
 let pinchLastMid = { x: 0, y: 0 };
+let activeTouchMax = 0;
+let tapStartTime = 0;
+let tapInvalidated = false;
+const tapStartPositions = new Map();
 
 function getTouchDist(t1, t2) {
     return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
@@ -1183,43 +1896,105 @@ function getTouchMid(t1, t2) {
     return { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 };
 }
 
+function abortInProgressStroke() {
+    if (canvas.freeDrawingBrush && Array.isArray(canvas.freeDrawingBrush._points)) {
+        canvas.freeDrawingBrush._points = [];
+    }
+    if (canvas.contextTop) {
+        canvas.clearContext(canvas.contextTop);
+    }
+}
+
 container.addEventListener('touchstart', function (e) {
-    if (e.touches.length === 2) {
-        isPinching = true;
-        canvas.isDrawingMode = false;
-        pinchStartDist = getTouchDist(e.touches[0], e.touches[1]);
-        pinchStartZoom = currentZoom;
-        pinchLastMid = getTouchMid(e.touches[0], e.touches[1]);
+    hideBrushCursor();
+
+    for (const t of Array.from(e.changedTouches)) {
+        tapStartPositions.set(t.identifier, { x: t.clientX, y: t.clientY });
+    }
+
+    if (e.touches.length >= 2) {
+        if (!isMultiTouchActive) {
+            isMultiTouchActive = true;
+            tapStartTime = Date.now();
+            tapInvalidated = false;
+            abortInProgressStroke();
+            canvas.isDrawingMode = false;
+        }
+        activeTouchMax = Math.max(activeTouchMax, e.touches.length);
+        if (activeTouchMax > 3) tapInvalidated = true;
+
+        if (e.touches.length === 2) {
+            isPinching = true;
+            pinchLastDist = getTouchDist(e.touches[0], e.touches[1]);
+            pinchLastMid = getTouchMid(e.touches[0], e.touches[1]);
+        } else {
+            isPinching = false;
+        }
         e.preventDefault();
     }
 }, { passive: false });
 
 container.addEventListener('touchmove', function (e) {
+    if (!isMultiTouchActive) return;
+
+    for (const t of Array.from(e.touches)) {
+        const start = tapStartPositions.get(t.identifier);
+        if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 14) {
+            tapInvalidated = true;
+            break;
+        }
+    }
+
     if (isPinching && e.touches.length === 2) {
         const dist = getTouchDist(e.touches[0], e.touches[1]);
         const mid = getTouchMid(e.touches[0], e.touches[1]);
-        currentZoom = pinchStartZoom * (dist / pinchStartDist);
-        currentPanX += (mid.x - pinchLastMid.x);
-        currentPanY += (mid.y - pinchLastMid.y);
+        if (pinchLastDist > 0) {
+            currentPanX += (mid.x - pinchLastMid.x);
+            currentPanY += (mid.y - pinchLastMid.y);
+            const scaleFactor = dist / pinchLastDist;
+            if (Math.abs(scaleFactor - 1) > 0.03) tapInvalidated = true;
+            zoomAtClientPoint(currentZoom * scaleFactor, mid.x, mid.y);
+        }
+        pinchLastDist = dist;
         pinchLastMid = mid;
-        updateCamera();
         e.preventDefault();
     }
 }, { passive: false });
 
-container.addEventListener('touchend', function (e) {
-    if (isPinching && e.touches.length < 2) {
+function handleMultiTouchEnd(e) {
+    if (e.touches.length < 2) {
         isPinching = false;
-        if (isLassoMode || isEraserMode || isBlurBrushMode || (isCloneMode && !isSettingCloneSource)) {
-            canvas.isDrawingMode = true;
-        }
     }
-});
+    if (e.touches.length === 0) {
+        if (isMultiTouchActive) {
+            const elapsed = Date.now() - tapStartTime;
+            if (!tapInvalidated && elapsed < 320 && e.type === 'touchend') {
+                if (activeTouchMax === 2) {
+                    if (undo()) showToast('Deshacer (2 dedos)', 'info', 1300);
+                } else if (activeTouchMax === 3) {
+                    if (redo()) showToast('Rehacer (3 dedos)', 'info', 1300);
+                }
+            }
+            if (isBrushMode || isLassoMode || isEraserMode || isBlurBrushMode || (isCloneMode && !isSettingCloneSource)) {
+                canvas.isDrawingMode = true;
+            }
+        }
+        isMultiTouchActive = false;
+        isPinching = false;
+        activeTouchMax = 0;
+        tapStartTime = 0;
+        tapInvalidated = false;
+        tapStartPositions.clear();
+    }
+}
+
+container.addEventListener('touchend', handleMultiTouchEnd);
+container.addEventListener('touchcancel', handleMultiTouchEnd);
 
 let isDraggingCamera = false, lastPosX = 0, lastPosY = 0;
 
 canvas.on('mouse:down', function (opt) {
-    if (isPinching) return;
+    if (isPinching || isMultiTouchActive) return;
     const pointer = canvas.getPointer(opt.e);
     currentMouseX = pointer.x; currentMouseY = pointer.y;
 
@@ -1301,7 +2076,7 @@ canvas.on('mouse:down', function (opt) {
 });
 
 canvas.on('mouse:move', function (opt) {
-    if (isPinching) return;
+    if (isPinching || isMultiTouchActive) return;
     const pointer = canvas.getPointer(opt.e);
     currentMouseX = pointer.x; currentMouseY = pointer.y;
     if (infoCoords) infoCoords.textContent = `${Math.round(pointer.x)}, ${Math.round(pointer.y)}`;
@@ -1351,12 +2126,60 @@ canvas.on('mouse:up', function () {
 });
 
 // ==========================================
-// 11. MOTOR DE MÁSCARAS (CLONADOR, LAZO, BORRADOR, SUAVIZAR)
+// 11. MOTOR DE TRAZOS Y MÁSCARAS (PINCEL, CLONADOR, LAZO, BORRADOR, SUAVIZAR)
 // ==========================================
 canvas.on('path:created', function (opt) {
     const path = opt.path;
 
-    if (isCloneMode) {
+    if (isBrushMode) {
+        const size = parseInt(brushSizeInput.value, 10);
+        const opacity = parseInt(brushOpacityInput.value, 10) / 100;
+        const hardness = parseInt(brushHardnessInput.value, 10);
+        const color = brushColorInput.value;
+
+        if (hardness >= 99) {
+            path.set({ stroke: color, opacity, name: 'Pincel' });
+            canvas.discardActiveObject();
+            canvas.renderAll();
+            updateLayersPanel();
+            updateInfoBar();
+            saveHistory();
+        } else {
+            isMaskProcessing = true;
+            const br = path.getBoundingRect(true, true);
+            path.set({ stroke: color, opacity: 1 });
+            const rawEl = path.toCanvasElement({ multiplier: 1 });
+            canvas.remove(path);
+
+            const blurPx = Math.max(0.5, ((100 - hardness) / 100) * Math.max(4, size * 0.45));
+            const pad = Math.ceil(blurPx * 3 + 4);
+            const softC = document.createElement('canvas');
+            softC.width = rawEl.width + pad * 2;
+            softC.height = rawEl.height + pad * 2;
+            const sCtx = softC.getContext('2d');
+            sCtx.filter = `blur(${blurPx.toFixed(1)}px)`;
+            sCtx.drawImage(rawEl, pad, pad);
+
+            fabric.Image.fromURL(softC.toDataURL('image/png'), function (finalImg) {
+                finalImg.set({
+                    left: br.left + br.width / 2,
+                    top: br.top + br.height / 2,
+                    originX: 'center',
+                    originY: 'center',
+                    opacity,
+                    name: 'Pincel Suave'
+                });
+                canvas.add(finalImg);
+                canvas.discardActiveObject();
+                canvas.isDrawingMode = true;
+                isMaskProcessing = false;
+                saveHistory();
+                updateLayersPanel();
+                updateInfoBar();
+                canvas.renderAll();
+            });
+        }
+    } else if (isCloneMode) {
         const hEl = document.getElementById('clone-hardness');
         const hardness = hEl ? parseInt(hEl.value, 10) : 100;
         if (hardness >= 99) {
@@ -1456,7 +2279,13 @@ canvas.on('path:created', function (opt) {
                 ctx.drawImage(maskC, 0, 0);
 
                 fabric.Image.fromURL(tempC.toDataURL('image/png'), function (finalImg) {
-                    finalImg.set({ left: 0, top: 0, name: targetLayer.name });
+                    finalImg.set({
+                        left: 0,
+                        top: 0,
+                        name: targetLayer.name,
+                        opacity: targetLayer.opacity,
+                        globalCompositeOperation: targetLayer.globalCompositeOperation
+                    });
                     const zIndex = canvas.getObjects().indexOf(targetLayer);
                     canvas.remove(targetLayer);
                     canvas.insertAt(finalImg, zIndex, false);
@@ -1512,7 +2341,13 @@ canvas.on('path:created', function (opt) {
                 ctx.drawImage(blurC, 0, 0);
 
                 fabric.Image.fromURL(tempC.toDataURL('image/png'), function (finalImg) {
-                    finalImg.set({ left: 0, top: 0, name: targetLayer.name });
+                    finalImg.set({
+                        left: 0,
+                        top: 0,
+                        name: targetLayer.name,
+                        opacity: targetLayer.opacity,
+                        globalCompositeOperation: targetLayer.globalCompositeOperation
+                    });
                     const zIndex = canvas.getObjects().indexOf(targetLayer);
                     canvas.remove(targetLayer);
                     canvas.insertAt(finalImg, zIndex, false);
@@ -1529,7 +2364,7 @@ canvas.on('path:created', function (opt) {
 });
 
 // ==========================================
-// 12. GUÍAS MAGNÉTICAS Y VISTA PREVIA DE PINCELES
+// 12. GUÍAS MAGNÉTICAS Y PREVIEW AL AJUSTAR SLIDERS
 // ==========================================
 const snapZone = 10;
 let verticalGuide = null;
@@ -1573,12 +2408,12 @@ canvas.on('after:render', function (opt) {
     ctx.save();
     const vpt = canvas.viewportTransform;
 
-    if (showEraserPreview || showClonePreview || showBlurPreview) {
+    if (showBrushPreview || showEraserPreview || showClonePreview || showBlurPreview) {
         const centerX = (canvas.width / 2 - vpt[4]) / vpt[0];
         const centerY = (canvas.height / 2 - vpt[5]) / vpt[3];
 
-        const radiusId = showEraserPreview ? 'eraser-size' : (showBlurPreview ? 'blur-brush-size' : 'clone-size');
-        const radiusColor = showEraserPreview ? '#e34850' : '#2680eb';
+        const radiusId = showBrushPreview ? 'brush-size' : (showEraserPreview ? 'eraser-size' : (showBlurPreview ? 'blur-brush-size' : 'clone-size'));
+        const radiusColor = showBrushPreview ? brushColorInput.value : (showEraserPreview ? '#e34850' : '#2680eb');
         const radius = parseInt(document.getElementById(radiusId).value, 10) / 2;
 
         ctx.beginPath();
@@ -1589,7 +2424,7 @@ canvas.on('after:render', function (opt) {
         ctx.stroke();
 
         if (!showBlurPreview) {
-            const hardnessId = showEraserPreview ? 'eraser-hardness' : 'clone-hardness';
+            const hardnessId = showBrushPreview ? 'brush-hardness' : (showEraserPreview ? 'eraser-hardness' : 'clone-hardness');
             const hardness = parseInt(document.getElementById(hardnessId).value, 10);
             const innerRadius = radius * (hardness / 100);
             if (hardness < 100 && innerRadius > 0) {
@@ -1628,6 +2463,7 @@ canvas.on('after:render', function (opt) {
 document.getElementById('tool-enhance').addEventListener('click', () => {
     const obj = canvas.getActiveObject();
     if (!obj || obj.type !== 'image') return showToast('Selecciona primero una capa de imagen.', 'error');
+    if (!guardUnlocked(obj)) return;
 
     const sampleSize = 100;
     const tempCanvas = obj.toCanvasElement({ multiplier: sampleSize / Math.max(obj.width, obj.height) });
@@ -1658,6 +2494,8 @@ document.getElementById('tool-enhance').addEventListener('click', () => {
 
     obj.applyFilters();
     canvas.renderAll();
+    syncSlidersFromActiveObject();
+    updateLayersPanel();
     saveHistory();
     showToast('Auto-mejora aplicada.', 'info');
 });
@@ -1668,6 +2506,7 @@ document.getElementById('tool-enhance').addEventListener('click', () => {
 document.getElementById('tool-upscale').addEventListener('click', () => {
     const obj = canvas.getActiveObject();
     if (!obj || obj.type !== 'image') return showToast('Selecciona primero una capa de imagen.', 'error');
+    if (!guardUnlocked(obj)) return;
 
     const originalEl = obj._element;
     const targetWidth = originalEl.width * 2;
@@ -1689,6 +2528,8 @@ document.getElementById('tool-upscale').addEventListener('click', () => {
         newImg.set({
             left: obj.left, top: obj.top, angle: obj.angle,
             originX: obj.originX, originY: obj.originY,
+            opacity: obj.opacity,
+            globalCompositeOperation: obj.globalCompositeOperation,
             name: baseName.includes('(x2 Res)') ? baseName : `${baseName} (x2 Res)`,
             scaleX: obj.scaleX / 2, scaleY: obj.scaleY / 2
         });
@@ -1703,6 +2544,7 @@ document.getElementById('tool-upscale').addEventListener('click', () => {
         saveHistory();
         updateLayersPanel();
         updateInfoBar();
+        syncPropertiesPanel();
         canvas.renderAll();
         showToast(`Resolución duplicada a ${targetWidth} × ${targetHeight} px.`, 'info');
     });
@@ -1766,69 +2608,184 @@ canvas.on('object:scaling', function (opt) {
 });
 
 // ==========================================
-// 17. FILTROS Y AJUSTES EN TIEMPO REAL
+// 17. FILTROS AVANZADOS Y VISTA ANTES / DESPUÉS
 // ==========================================
+const MANAGED_FILTER_TYPES = ['Brightness', 'Contrast', 'Gamma', 'Saturation', 'Vibrance', 'HueRotation', 'Blur'];
+
+function isSharpenFilter(f) {
+    return f && f.type === 'Convolute' && Array.isArray(f.matrix) && f.matrix.length === 9 && f.matrix[1] < 0;
+}
+
+function updateFilterReadouts() {
+    const b = parseFloat(document.getElementById('filter-brightness').value);
+    const c = parseFloat(document.getElementById('filter-contrast').value);
+    const g = parseFloat(document.getElementById('filter-gamma').value);
+    const s = parseFloat(document.getElementById('filter-saturation').value);
+    const v = parseFloat(document.getElementById('filter-vibrance').value);
+    const h = parseFloat(document.getElementById('filter-hue').value);
+    const sh = parseFloat(document.getElementById('filter-sharpen').value);
+    const bl = parseFloat(document.getElementById('filter-blur').value);
+    const op = parseFloat(document.getElementById('filter-opacity').value);
+
+    document.getElementById('filter-brightness-val').textContent = Math.round(b * 100);
+    document.getElementById('filter-contrast-val').textContent = Math.round(c * 100);
+    document.getElementById('filter-gamma-val').textContent = g.toFixed(2);
+    document.getElementById('filter-saturation-val').textContent = Math.round(s * 100);
+    document.getElementById('filter-vibrance-val').textContent = Math.round(v * 100);
+    document.getElementById('filter-hue-val').textContent = `${Math.round(h * 180)}°`;
+    document.getElementById('filter-sharpen-val').textContent = `${Math.round(sh * 100)}%`;
+    document.getElementById('filter-blur-val').textContent = `${Math.round(bl * 100)}%`;
+    document.getElementById('filter-opacity-val').textContent = `${Math.round(op * 100)}%`;
+}
+
 function applyFiltersToActiveObject() {
     const obj = canvas.getActiveObject();
-    if (!obj || obj.type !== 'image') return;
+    if (!obj || obj.type !== 'image' || obj.locked) return;
 
     const brightnessVal = parseFloat(document.getElementById('filter-brightness').value);
     const contrastVal = parseFloat(document.getElementById('filter-contrast').value);
+    const gammaVal = parseFloat(document.getElementById('filter-gamma').value);
     const saturationVal = parseFloat(document.getElementById('filter-saturation').value);
-    const opacityVal = parseFloat(document.getElementById('filter-opacity').value);
+    const vibranceVal = parseFloat(document.getElementById('filter-vibrance').value);
+    const hueVal = parseFloat(document.getElementById('filter-hue').value);
+    const sharpenVal = parseFloat(document.getElementById('filter-sharpen').value);
     const blurVal = parseFloat(document.getElementById('filter-blur').value);
+    const opacityVal = parseFloat(document.getElementById('filter-opacity').value);
 
-    obj.filters = obj.filters.filter(f => !['Brightness', 'Contrast', 'Saturation', 'Blur'].includes(f.type));
+    updateFilterReadouts();
+
+    obj.filters = obj.filters.filter(f => !MANAGED_FILTER_TYPES.includes(f.type) && !isSharpenFilter(f));
+
     if (brightnessVal !== 0) obj.filters.push(new fabric.Image.filters.Brightness({ brightness: brightnessVal }));
     if (contrastVal !== 0) obj.filters.push(new fabric.Image.filters.Contrast({ contrast: contrastVal }));
+    if (Math.abs(gammaVal - 1) > 0.005) obj.filters.push(new fabric.Image.filters.Gamma({ gamma: [gammaVal, gammaVal, gammaVal] }));
     if (saturationVal !== 0) obj.filters.push(new fabric.Image.filters.Saturation({ saturation: saturationVal }));
+    if (vibranceVal !== 0) obj.filters.push(new fabric.Image.filters.Vibrance({ vibrance: vibranceVal }));
+    if (hueVal !== 0) obj.filters.push(new fabric.Image.filters.HueRotation({ rotation: hueVal }));
+    if (sharpenVal > 0) {
+        obj.filters.push(new fabric.Image.filters.Convolute({
+            matrix: [0, -sharpenVal, 0, -sharpenVal, 1 + 4 * sharpenVal, -sharpenVal, 0, -sharpenVal, 0]
+        }));
+    }
     if (blurVal > 0) obj.filters.push(new fabric.Image.filters.Blur({ blur: blurVal }));
 
     obj.set('opacity', opacityVal);
     obj.applyFilters();
+    syncLayerHeaderControls();
     canvas.renderAll();
 }
 
-const filterSliders = ['filter-brightness', 'filter-contrast', 'filter-saturation', 'filter-opacity', 'filter-blur'];
+const filterSliders = [
+    'filter-brightness', 'filter-contrast', 'filter-gamma',
+    'filter-saturation', 'filter-vibrance', 'filter-hue',
+    'filter-sharpen', 'filter-blur', 'filter-opacity'
+];
 filterSliders.forEach(id => {
     document.getElementById(id).addEventListener('input', applyFiltersToActiveObject);
-    document.getElementById(id).addEventListener('change', saveHistory);
+    document.getElementById(id).addEventListener('change', () => {
+        updateLayersPanel();
+        saveHistory();
+    });
 });
 
 function syncSlidersFromActiveObject() {
     const obj = canvas.getActiveObject();
     if (!obj || obj.type !== 'image') return;
-    let b = 0, c = 0, s = 0, bl = 0;
-    obj.filters.forEach(f => {
+    let b = 0, c = 0, g = 1, s = 0, v = 0, h = 0, sh = 0, bl = 0;
+
+    (obj.filters || []).forEach(f => {
         if (f.type === 'Brightness') b = f.brightness;
-        if (f.type === 'Contrast') c = f.contrast;
-        if (f.type === 'Saturation') s = f.saturation;
-        if (f.type === 'Blur') bl = f.blur;
+        else if (f.type === 'Contrast') c = f.contrast;
+        else if (f.type === 'Gamma' && Array.isArray(f.gamma)) g = f.gamma[0] ?? 1;
+        else if (f.type === 'Saturation') s = f.saturation;
+        else if (f.type === 'Vibrance') v = f.vibrance;
+        else if (f.type === 'HueRotation') h = f.rotation;
+        else if (isSharpenFilter(f)) sh = Math.abs(f.matrix[1]);
+        else if (f.type === 'Blur') bl = f.blur;
     });
+
     document.getElementById('filter-brightness').value = b;
     document.getElementById('filter-contrast').value = c;
+    document.getElementById('filter-gamma').value = g;
     document.getElementById('filter-saturation').value = s;
-    document.getElementById('filter-opacity').value = obj.opacity ?? 1;
+    document.getElementById('filter-vibrance').value = v;
+    document.getElementById('filter-hue').value = h;
+    document.getElementById('filter-sharpen').value = sh;
     document.getElementById('filter-blur').value = bl;
+    document.getElementById('filter-opacity').value = obj.opacity ?? 1;
+    updateFilterReadouts();
 }
 
 canvas.on('selection:created', syncSlidersFromActiveObject);
 canvas.on('selection:updated', syncSlidersFromActiveObject);
 
-document.getElementById('btn-reset-filters').addEventListener('click', () => {
+// Comparador Antes / Después (mantener pulsado)
+const btnFilterCompare = document.getElementById('btn-filter-compare');
+let compareBackup = null;
+
+function startBeforeAfterPreview(e) {
     const obj = canvas.getActiveObject();
-    if (!obj || obj.type !== 'image') return;
-    filterSliders.forEach(id => document.getElementById(id).value = id === 'filter-opacity' ? 1 : 0);
-    obj.filters = obj.filters.filter(f => !['Brightness', 'Contrast', 'Saturation', 'Blur'].includes(f.type));
+    if (!obj || obj.type !== 'image' || compareBackup) return;
+    e.preventDefault();
+    if (btnFilterCompare.setPointerCapture) {
+        try { btnFilterCompare.setPointerCapture(e.pointerId); } catch {}
+    }
+    compareBackup = {
+        obj,
+        filters: [...(obj.filters || [])],
+        opacity: obj.opacity
+    };
+    obj.filters = [];
     obj.set('opacity', 1);
     obj.applyFilters();
     canvas.renderAll();
+    btnFilterCompare.classList.add('comparing');
+    btnFilterCompare.querySelector('span').textContent = 'Viendo original';
+}
+
+function endBeforeAfterPreview() {
+    if (!compareBackup) return;
+    const { obj, filters, opacity } = compareBackup;
+    compareBackup = null;
+    obj.filters = filters;
+    obj.set('opacity', opacity);
+    obj.applyFilters();
+    canvas.renderAll();
+    btnFilterCompare.classList.remove('comparing');
+    btnFilterCompare.querySelector('span').textContent = 'Original';
+}
+
+btnFilterCompare.addEventListener('pointerdown', startBeforeAfterPreview);
+btnFilterCompare.addEventListener('pointerup', endBeforeAfterPreview);
+btnFilterCompare.addEventListener('pointercancel', endBeforeAfterPreview);
+btnFilterCompare.addEventListener('lostpointercapture', endBeforeAfterPreview);
+
+document.getElementById('btn-reset-filters').addEventListener('click', () => {
+    const obj = canvas.getActiveObject();
+    if (!obj || obj.type !== 'image' || !guardUnlocked(obj)) return;
+    document.getElementById('filter-brightness').value = 0;
+    document.getElementById('filter-contrast').value = 0;
+    document.getElementById('filter-gamma').value = 1;
+    document.getElementById('filter-saturation').value = 0;
+    document.getElementById('filter-vibrance').value = 0;
+    document.getElementById('filter-hue').value = 0;
+    document.getElementById('filter-sharpen').value = 0;
+    document.getElementById('filter-blur').value = 0;
+    document.getElementById('filter-opacity').value = 1;
+    updateFilterReadouts();
+
+    obj.filters = [];
+    obj.set('opacity', 1);
+    obj.applyFilters();
+    canvas.renderAll();
+    updateLayersPanel();
     saveHistory();
 });
 
 document.getElementById('tool-filters').addEventListener('click', () => {
     const obj = canvas.getActiveObject();
     if (!obj || obj.type !== 'image') return showToast('Selecciona primero una capa de imagen.', 'error');
+    if (!guardUnlocked(obj)) return;
     closeAllTools();
     setActiveUI('tool-filters');
     showContextBar('tool-filters-bar');
@@ -1837,12 +2794,13 @@ document.getElementById('tool-filters').addEventListener('click', () => {
 
 function applyQuickFilter(filterClass) {
     const obj = canvas.getActiveObject();
-    if (!obj || obj.type !== 'image') return;
+    if (!obj || obj.type !== 'image' || !guardUnlocked(obj)) return;
     const idx = obj.filters.findIndex(f => f instanceof filterClass);
     if (idx > -1) obj.filters.splice(idx, 1);
     else obj.filters.push(new filterClass());
     obj.applyFilters();
     canvas.renderAll();
+    updateLayersPanel();
     saveHistory();
 }
 
@@ -1858,6 +2816,7 @@ let aiSegmenter = null;
 document.getElementById('tool-ai').addEventListener('click', async () => {
     const obj = canvas.getActiveObject();
     if (!obj || obj.type !== 'image') return showToast('Selecciona primero una capa de imagen para quitar el fondo.', 'error');
+    if (!guardUnlocked(obj)) return;
 
     const btnAi = document.getElementById('tool-ai');
 
@@ -1867,7 +2826,7 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
         showToast('Cargando motor de IA...', 'info', 0);
 
         if (!window.transformers) {
-            const module = await import('[https://cdn.jsdelivr.net/npm/@xenova/transformers@2.16.0](https://cdn.jsdelivr.net/npm/@xenova/transformers@2.16.0)');
+            const module = await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.16.0');
             module.env.allowLocalModels = false;
             window.transformers = module;
         }
@@ -1910,6 +2869,8 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
                 scaleX: obj.scaleX, scaleY: obj.scaleY,
                 angle: obj.angle,
                 originX: obj.originX, originY: obj.originY,
+                opacity: obj.opacity,
+                globalCompositeOperation: obj.globalCompositeOperation,
                 name: baseName.includes('(Sin Fondo)') ? baseName : `${baseName} (Sin Fondo)`
             });
             if (obj.filters && obj.filters.length > 0) {
@@ -1923,6 +2884,7 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
             saveHistory();
             updateLayersPanel();
             updateInfoBar();
+            syncPropertiesPanel();
             canvas.renderAll();
             showToast('Fondo eliminado correctamente.', 'info');
         });
@@ -1963,3 +2925,5 @@ document.getElementById('welcome-empty').addEventListener('click', () => {
 
 updateLayersPanel();
 syncSelectQuickButtons();
+syncPropertiesPanel();
+updateFilterReadouts();

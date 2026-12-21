@@ -833,6 +833,346 @@
                 height: 30px;
             }
         }
+		
+		/* ==========================================
+           FASE 2: DOCK CON PESTAÑAS, CAPAS PRO Y PROPIEDADES
+        ========================================== */
+        #panel-layers {
+            --dock-w: 288px;
+        }
+
+        .dock-tabs {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            height: 100%;
+        }
+        .dock-tab {
+            height: 26px;
+            padding: 0 10px;
+            border: 1px solid transparent;
+            border-radius: 5px;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 12px;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: background 0.14s, color 0.14s, border-color 0.14s;
+        }
+        .dock-tab:hover { color: var(--text); background: var(--bg-hover); }
+        .dock-tab.active {
+            background: var(--bg-panel);
+            border-color: var(--border);
+            color: #ffffff;
+        }
+
+        .dock-pane {
+            display: none;
+            flex-direction: column;
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+        }
+        .dock-pane.active { display: flex; }
+
+        /* Cabecera de fusión y opacidad en Capas */
+        .layers-blend-bar {
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: #202020;
+            flex-shrink: 0;
+        }
+        .layers-blend-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .layers-blend-row .field-select {
+            flex: 1;
+            min-width: 0;
+            height: 26px;
+            font-size: 11px;
+        }
+        .layers-opacity-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+        .layers-opacity-wrap input[type="range"] {
+            flex: 1;
+            min-width: 0;
+        }
+        .layers-opacity-wrap strong {
+            color: var(--text);
+            font-variant-numeric: tabular-nums;
+            min-width: 34px;
+            text-align: right;
+            font-weight: 500;
+        }
+
+        /* Filas de capa con tirador y miniatura en vivo */
+        .layer-item {
+            padding: 6px 8px 6px 6px;
+            gap: 7px;
+            position: relative;
+        }
+        .layer-item.is-dragging {
+            opacity: 0.45;
+            background: rgba(38, 128, 235, 0.16);
+        }
+        .layer-item.drag-over-top::before,
+        .layer-item.drag-over-bottom::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: var(--accent);
+            z-index: 5;
+            pointer-events: none;
+        }
+        .layer-item.drag-over-top::before { top: -1px; }
+        .layer-item.drag-over-bottom::after { bottom: -1px; }
+
+        .layer-drag-handle {
+            width: 16px;
+            height: 32px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #666;
+            cursor: grab;
+            touch-action: none;
+            flex-shrink: 0;
+        }
+        .layer-drag-handle:hover { color: var(--text); }
+        .layer-drag-handle:active { cursor: grabbing; }
+
+        .layer-thumb-wrap {
+            width: 34px;
+            height: 34px;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+            background-color: #1c1c1c;
+            background-image:
+                linear-gradient(45deg, #2b2b2b 25%, transparent 25%),
+                linear-gradient(-45deg, #2b2b2b 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #2b2b2b 75%),
+                linear-gradient(-45deg, transparent 75%, #2b2b2b 75%);
+            background-size: 8px 8px;
+            background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        .layer-thumb {
+            width: 32px;
+            height: 32px;
+            display: block;
+        }
+        .layer-item.is-hidden .layer-thumb-wrap { opacity: 0.4; }
+
+        .layer-meta {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .layer-submeta {
+            font-size: 10px;
+            color: var(--text-muted);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .layer-actions button.is-locked {
+            color: #f2c94c;
+        }
+
+        /* Barra inferior de acciones de Capas */
+        .layers-footer {
+            padding: 6px 8px;
+            background: var(--bg-bar);
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .layers-footer .btn {
+            flex: 1;
+            height: 28px;
+            padding: 0 6px;
+        }
+
+        /* Pestaña de Propiedades numéricas */
+        #tab-pane-props {
+            padding: 10px;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            gap: 12px;
+        }
+        .props-empty {
+            padding: 32px 14px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        .props-section {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .props-section:last-child { border-bottom: none; padding-bottom: 0; }
+        .props-section-title {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .props-grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .props-size-row {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 6px;
+            align-items: end;
+        }
+        .prop-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .prop-field label {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+        .prop-field .field-number {
+            width: 100%;
+            text-align: left;
+            padding: 0 8px;
+        }
+        .prop-angle-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .prop-angle-row input[type="range"] { flex: 1; min-width: 0; }
+        .prop-angle-row .field-number { width: 64px; text-align: center; }
+
+        .align-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 4px;
+        }
+        .align-grid .btn {
+            width: 100%;
+            padding: 0;
+        }
+
+        .props-lock-banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 9px;
+            border-radius: var(--radius);
+            background: rgba(242, 201, 76, 0.12);
+            border: 1px solid rgba(242, 201, 76, 0.4);
+            color: #f2c94c;
+            font-size: 11px;
+        }
+        .props-lock-banner.visible { display: flex; }
+
+        @media (max-width: 899px) {
+            #panel-layers {
+                height: 60dvh;
+                max-height: 520px;
+            }
+            .layer-drag-handle {
+                width: 24px;
+                height: 36px;
+            }
+            .layers-footer .btn { height: 34px; }
+        }
+		
+		/* ==========================================
+           FASE 3: CURSOR DE PINCEL EN VIVO Y AJUSTES PRO
+        ========================================== */
+        #brush-cursor {
+            position: absolute;
+            top: 0;
+            left: 0;
+            border-radius: 50%;
+            border: 1.5px solid #ffffff;
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+            z-index: 95;
+            display: none;
+            will-change: transform, width, height;
+        }
+        #brush-cursor.mode-eraser {
+            border-color: #ff6b72;
+        }
+        #brush-cursor.mode-clone,
+        #brush-cursor.mode-blur {
+            border-color: #4aa3ff;
+        }
+        .brush-cursor-inner {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            border: 1px dashed rgba(255, 255, 255, 0.75);
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+            display: none;
+        }
+        .brush-cursor-dot {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 3px;
+            height: 3px;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.9);
+            box-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+        }
+
+        .btn-compare.comparing {
+            background: #f2c94c;
+            border-color: #f2c94c;
+            color: #141414;
+            font-weight: 600;
+        }
+
+        #tool-filters-bar .ctx-val {
+            min-width: 34px;
+            text-align: right;
+        }
     </style>
 </head>
 <body>
@@ -1083,21 +1423,54 @@
             </button>
         </div>
 
-        <!-- 6. Ajustes Fotográficos -->
+        <!-- 5B. Pincel Libre -->
+        <div id="tool-brush-bar" class="ctx-panel">
+            <span class="ctx-title">Pincel</span>
+            <div class="ctx-divider"></div>
+            <input type="color" id="brush-color" value="#2680eb" title="Color del pincel">
+            <label class="ctx-label">
+                Grosor
+                <input type="range" id="brush-size" min="1" max="150" value="18" style="width: 86px;">
+                <span id="brush-size-val" class="ctx-val">18px</span>
+            </label>
+            <label class="ctx-label">
+                Opacidad
+                <input type="range" id="brush-opacity" min="5" max="100" value="100" style="width: 80px;">
+                <span id="brush-opacity-val" class="ctx-val">100%</span>
+            </label>
+            <label class="ctx-label">
+                Dureza
+                <input type="range" id="brush-hardness" min="0" max="100" value="100" style="width: 80px;">
+                <span id="brush-hardness-val" class="ctx-val">100%</span>
+            </label>
+            <button id="btn-close-brush" class="btn btn-ghost btn-icon bar-close-btn" title="Cerrar">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+
+        <!-- 6. Ajustes Fotográficos Avanzados -->
         <div id="tool-filters-bar" class="ctx-panel">
             <span class="ctx-title">Ajustes</span>
             <div class="ctx-divider"></div>
+            <button id="btn-filter-compare" class="btn btn-compare" title="Mantén pulsado para ver la imagen sin filtros">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+                <span>Original</span>
+            </button>
             <div class="btn-group">
                 <button id="btn-filter-gray" class="btn">B/N</button>
                 <button id="btn-filter-sepia" class="btn">Sepia</button>
                 <button id="btn-filter-invert" class="btn">Invertir</button>
             </div>
             <div class="ctx-divider"></div>
-            <label class="ctx-label">Brillo <input type="range" id="filter-brightness" min="-0.5" max="0.5" step="0.02" value="0" style="width: 78px;"></label>
-            <label class="ctx-label">Contraste <input type="range" id="filter-contrast" min="-0.5" max="0.5" step="0.02" value="0" style="width: 78px;"></label>
-            <label class="ctx-label">Saturación <input type="range" id="filter-saturation" min="-1" max="1" step="0.05" value="0" style="width: 78px;"></label>
-            <label class="ctx-label">Opacidad <input type="range" id="filter-opacity" min="0" max="1" step="0.05" value="1" style="width: 72px;"></label>
-            <label class="ctx-label">Difuminar <input type="range" id="filter-blur" min="0" max="1" step="0.02" value="0" style="width: 72px;"></label>
+            <label class="ctx-label">Brillo <input type="range" id="filter-brightness" min="-0.5" max="0.5" step="0.02" value="0" style="width: 72px;"><span id="filter-brightness-val" class="ctx-val">0</span></label>
+            <label class="ctx-label">Contraste <input type="range" id="filter-contrast" min="-0.5" max="0.5" step="0.02" value="0" style="width: 72px;"><span id="filter-contrast-val" class="ctx-val">0</span></label>
+            <label class="ctx-label">Gamma <input type="range" id="filter-gamma" min="0.3" max="2.2" step="0.05" value="1" style="width: 72px;"><span id="filter-gamma-val" class="ctx-val">1.00</span></label>
+            <label class="ctx-label">Saturación <input type="range" id="filter-saturation" min="-1" max="1" step="0.05" value="0" style="width: 72px;"><span id="filter-saturation-val" class="ctx-val">0</span></label>
+            <label class="ctx-label">Intensidad <input type="range" id="filter-vibrance" min="-1" max="1" step="0.05" value="0" style="width: 72px;"><span id="filter-vibrance-val" class="ctx-val">0</span></label>
+            <label class="ctx-label">Tono <input type="range" id="filter-hue" min="-1" max="1" step="0.02" value="0" style="width: 72px;"><span id="filter-hue-val" class="ctx-val">0°</span></label>
+            <label class="ctx-label">Nitidez <input type="range" id="filter-sharpen" min="0" max="1" step="0.05" value="0" style="width: 68px;"><span id="filter-sharpen-val" class="ctx-val">0%</span></label>
+            <label class="ctx-label">Difuminar <input type="range" id="filter-blur" min="0" max="1" step="0.02" value="0" style="width: 68px;"><span id="filter-blur-val" class="ctx-val">0%</span></label>
+            <label class="ctx-label">Opacidad <input type="range" id="filter-opacity" min="0" max="1" step="0.05" value="1" style="width: 68px;"><span id="filter-opacity-val" class="ctx-val">100%</span></label>
             <button id="btn-reset-filters" class="btn btn-danger">Resetear</button>
             <button id="btn-close-filters" class="btn btn-ghost btn-icon bar-close-btn" title="Cerrar">
                 <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1179,6 +1552,10 @@
                 <svg class="ico" viewBox="0 0 24 24"><path d="M7 22a5 5 0 0 1-2-4"/><path d="M3.3 14A6.8 6.8 0 0 1 2 10c0-4.4 4.5-8 10-8s10 3.6 10 8-4.5 8-10 8a12 12 0 0 1-5-1"/><circle cx="5" cy="16" r="2"/></svg>
                 <span class="tool-label">Lazo</span>
             </button>
+			<button class="tool-item" id="tool-brush" title="Pincel libre (B)">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/><path d="M14.5 17.5 4.5 15"/></svg>
+                <span class="tool-label">Pincel</span>
+            </button>
             <button class="tool-item" id="tool-clone" title="Tampón de clonar (S)">
                 <svg class="ico" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-6 0c0 2 1 2 1 3.5V13"/></svg>
                 <span class="tool-label">Clonar</span>
@@ -1235,31 +1612,168 @@
                 <span id="mobile-zoom">100%</span>
             </div>
             <div id="status-toast" role="status" aria-live="polite"></div>
+			<div id="brush-cursor" aria-hidden="true">
+                <div class="brush-cursor-inner"></div>
+                <div class="brush-cursor-dot"></div>
+            </div>
             <div id="workspace"><canvas id="mainCanvas"></canvas></div>
         </div>
 
         <!-- BACKDROP BOTTOM SHEET MÓVIL -->
         <div id="mobile-sheet-backdrop"></div>
 
-        <!-- DOCK DERECHO (ESCRITORIO) / BOTTOM SHEET (MÓVIL): CAPAS -->
-        <aside id="panel-layers" aria-label="Gestor de capas">
+        <!-- DOCK DERECHO (ESCRITORIO) / BOTTOM SHEET (MÓVIL): CAPAS Y PROPIEDADES -->
+        <aside id="panel-layers" aria-label="Panel de Capas y Propiedades">
             <div class="sheet-handle"></div>
             <div class="panel-header">
-                <span class="panel-header-title">
-                    <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-                    Capas
-                </span>
+                <div class="dock-tabs" role="tablist">
+                    <button id="tab-btn-layers" class="dock-tab active" role="tab" aria-selected="true">
+                        <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                        Capas
+                    </button>
+                    <button id="tab-btn-props" class="dock-tab" role="tab" aria-selected="false">
+                        <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                        Propiedades
+                    </button>
+                </div>
                 <button id="btnCloseLayers" class="btn btn-ghost btn-icon" style="width: 24px; height: 24px;" title="Ocultar panel">
                     <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
             </div>
-            <div class="layers-toolbar">
-                <button id="btnDuplicateLayer" class="btn" style="flex: 1;" title="Duplicar capa activa (Ctrl+D)" disabled>
-                    <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                    Duplicar capa
-                </button>
+
+            <!-- PESTAÑA 1: CAPAS -->
+            <div id="tab-pane-layers" class="dock-pane active" role="tabpanel">
+                <div class="layers-blend-bar">
+                    <div class="layers-blend-row">
+                        <select id="layer-blend-mode" class="field-select" title="Modo de fusión" disabled>
+                            <option value="source-over">Normal</option>
+                            <option value="multiply">Multiplicar</option>
+                            <option value="screen">Trama</option>
+                            <option value="overlay">Superponer</option>
+                            <option value="darken">Oscurecer</option>
+                            <option value="lighten">Aclarar</option>
+                            <option value="color-dodge">Sobreexponer color</option>
+                            <option value="color-burn">Subexponer color</option>
+                            <option value="hard-light">Luz fuerte</option>
+                            <option value="soft-light">Luz suave</option>
+                            <option value="difference">Diferencia</option>
+                            <option value="exclusion">Exclusión</option>
+                            <option value="hue">Tono</option>
+                            <option value="saturation">Saturación</option>
+                            <option value="color">Color</option>
+                            <option value="luminosity">Luminosidad</option>
+                        </select>
+                    </div>
+                    <label class="layers-opacity-wrap">
+                        <span>Opacidad</span>
+                        <input type="range" id="layer-opacity" min="0" max="100" value="100" disabled>
+                        <strong id="layer-opacity-val">100%</strong>
+                    </label>
+                </div>
+
+                <ul id="layers-list"></ul>
+
+                <div class="layers-footer">
+                    <button id="btnRenameLayer" class="btn" title="Renombrar capa activa" disabled>
+                        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                    </button>
+                    <button id="btnDuplicateLayer" class="btn" title="Duplicar capa activa (Ctrl+D)" disabled>
+                        <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    </button>
+                    <button id="btnMergeLayerDown" class="btn" title="Fusionar con la capa inferior" disabled>
+                        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><line x1="4" y1="20" x2="20" y2="20"/></svg>
+                    </button>
+                    <button id="btnDeleteLayer" class="btn btn-danger" title="Eliminar capa activa (Supr)" disabled>
+                        <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                    </button>
+                </div>
             </div>
-            <ul id="layers-list"></ul>
+
+            <!-- PESTAÑA 2: PROPIEDADES NUMÉRICAS -->
+            <div id="tab-pane-props" class="dock-pane" role="tabpanel">
+                <div id="props-empty" class="props-empty">
+                    Selecciona una capa para editar sus coordenadas, tamaño, rotación y alineación.
+                </div>
+
+                <div id="props-content" style="display: none; flex-direction: column; gap: 12px;">
+                    <div id="props-lock-banner" class="props-lock-banner">
+                        <span>Capa bloqueada</span>
+                        <button id="btn-props-unlock" class="btn" style="height: 22px; font-size: 11px;">Desbloquear</button>
+                    </div>
+
+                    <div class="props-section">
+                        <div class="props-section-title">
+                            <span>Transformación</span>
+                            <span id="props-layer-meta" style="text-transform: none; font-weight: 500;">-</span>
+                        </div>
+
+                        <div class="props-grid-2">
+                            <div class="prop-field">
+                                <label for="prop-x">Posición X (px)</label>
+                                <input type="number" id="prop-x" class="field-number" step="1">
+                            </div>
+                            <div class="prop-field">
+                                <label for="prop-y">Posición Y (px)</label>
+                                <input type="number" id="prop-y" class="field-number" step="1">
+                            </div>
+                        </div>
+
+                        <div class="props-size-row">
+                            <div class="prop-field">
+                                <label for="prop-w">Ancho (px)</label>
+                                <input type="number" id="prop-w" class="field-number" min="1" step="1">
+                            </div>
+                            <button id="btn-prop-lock-ratio" class="btn btn-icon btn-toggle active" title="Mantener proporción">
+                                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                            </button>
+                            <div class="prop-field">
+                                <label for="prop-h">Alto (px)</label>
+                                <input type="number" id="prop-h" class="field-number" min="1" step="1">
+                            </div>
+                        </div>
+
+                        <div class="prop-field">
+                            <label for="prop-angle">Rotación (°)</label>
+                            <div class="prop-angle-row">
+                                <input type="range" id="prop-angle-slider" min="-180" max="180" step="1" value="0">
+                                <input type="number" id="prop-angle" class="field-number" min="-360" max="360" step="1" value="0">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="props-section">
+                        <div class="props-section-title"><span>Alinear al lienzo</span></div>
+                        <div class="align-grid">
+                            <button class="btn prop-align-btn" data-align="left" title="Alinear a la izquierda">
+                                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="4" y1="3" x2="4" y2="21"/><rect x="8" y="6" width="12" height="4" rx="1"/><rect x="8" y="14" width="8" height="4" rx="1"/></svg>
+                            </button>
+                            <button class="btn prop-align-btn" data-align="center-h" title="Centrar horizontalmente">
+                                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="12" y1="3" x2="12" y2="21"/><rect x="5" y="6" width="14" height="4" rx="1"/><rect x="7" y="14" width="10" height="4" rx="1"/></svg>
+                            </button>
+                            <button class="btn prop-align-btn" data-align="right" title="Alinear a la derecha">
+                                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="20" y1="3" x2="20" y2="21"/><rect x="4" y="6" width="12" height="4" rx="1"/><rect x="8" y="14" width="8" height="4" rx="1"/></svg>
+                            </button>
+                            <button class="btn prop-align-btn" data-align="top" title="Alinear arriba">
+                                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="3" y1="4" x2="21" y2="4"/><rect x="6" y="8" width="4" height="12" rx="1"/><rect x="14" y="8" width="4" height="8" rx="1"/></svg>
+                            </button>
+                            <button class="btn prop-align-btn" data-align="center-v" title="Centrar verticalmente">
+                                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="7" width="4" height="10" rx="1"/></svg>
+                            </button>
+                            <button class="btn prop-align-btn" data-align="bottom" title="Alinear abajo">
+                                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="3" y1="20" x2="21" y2="20"/><rect x="6" y="4" width="4" height="12" rx="1"/><rect x="14" y="8" width="4" height="8" rx="1"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="props-section">
+                        <div class="props-section-title"><span>Acciones rápidas</span></div>
+                        <div class="props-grid-2">
+                            <button id="btn-prop-fit-canvas" class="btn">Ajustar al lienzo</button>
+                            <button id="btn-prop-reset-transform" class="btn">Escala 1:1 / 0°</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </aside>
 
     </main>
