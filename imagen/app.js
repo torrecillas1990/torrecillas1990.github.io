@@ -6,6 +6,8 @@ if ('serviceWorker' in navigator) {
 }
 
 const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isDesktopViewport = () => window.innerWidth >= 900;
 
 fabric.Object.prototype.set({
@@ -117,6 +119,50 @@ function guardUnlocked(obj) {
     return true;
 }
 
+// Libera buffers de <canvas> inmediatamente en Safari iOS (WebKit)
+function releaseCanvas(c) {
+    if (!c) return;
+    try {
+        const ctx = c.getContext && c.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, 1, 1);
+        c.width = 0;
+        c.height = 0;
+    } catch {}
+}
+
+// Libera cachés de render/filtros de objetos Fabric descartados sin tocar URLs compartidas
+function disposeFabricObjectResources(obj) {
+    if (!obj) return;
+    try {
+        if (typeof obj.getObjects === 'function') {
+            obj.getObjects().forEach(disposeFabricObjectResources);
+        }
+        if (obj.cacheKey && fabric.filterBackend && typeof fabric.filterBackend.evictCachesForKey === 'function') {
+            fabric.filterBackend.evictCachesForKey(obj.cacheKey);
+            fabric.filterBackend.evictCachesForKey(`${obj.cacheKey}_filtered`);
+        }
+        if (obj._cacheCanvas) {
+            releaseCanvas(obj._cacheCanvas);
+            obj._cacheCanvas = null;
+            obj._cacheContext = null;
+        }
+        if (obj._filteredEl && obj._filteredEl instanceof HTMLCanvasElement) {
+            releaseCanvas(obj._filteredEl);
+        }
+        if (obj._element && obj._element instanceof HTMLCanvasElement) {
+            releaseCanvas(obj._element);
+        }
+        if (obj._originalElement && obj._originalElement instanceof HTMLCanvasElement) {
+            releaseCanvas(obj._originalElement);
+        }
+        if (obj.type === 'image') {
+            obj._filteredEl = null;
+            obj._element = null;
+            obj._originalElement = null;
+        }
+    } catch {}
+}
+
 // Pestañas del Dock (Capas / Propiedades)
 const tabBtnLayers = document.getElementById('tab-btn-layers');
 const tabBtnProps = document.getElementById('tab-btn-props');
@@ -190,13 +236,261 @@ if (!isDesktopViewport()) {
 }
 
 // ==========================================
-// 3. SISTEMA DE HISTORIAL (ATÓMICO Y ACOTADO)
+// 3. ALMACÉN DE ASSETS DEDUPLICADO E HISTORIAL ACOTADO EN RAM
 // ==========================================
-const MAX_HISTORY = 30;
-let canvasHistory = [];
+const MAX_HISTORY = isIOS ? 12 : (isTouchDevice ? 18 : 30);
+const MAX_HISTORY_BYTES = isIOS ? 60 * 1024 * 1024 : (isTouchDevice ? 100 * 1024 * 1024 : 250 * 1024 * 1024);
+const MAX_IOS_CANVAS_DIM = 4096;
+const ASSET_TOKEN_PREFIX = '__ASSET__:';
+const MIN_ASSET_DATA_LEN = 1024;
+const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+let nextAssetSeq = 0;
+const historyAssets = new Map();     // id -> { id, url, bytes, hash }
+const urlToAssetId = new Map();      // blobUrl -> id
+const hashToAssetId = new Map();     // hash -> id
+const pendingAssetRefs = new Map();  // id -> count de cargas asíncronas en vuelo
+
+let canvasHistory = [];              // [{ jsonStr, assetIds }]
 let historyStep = -1;
 let isHistoryProcessing = false;
+let pendingHistoryStep = null;
 let isMaskProcessing = false;
+
+function hashString53(str, seed = 0) {
+    let h1 = 0xdeadbeef ^ seed;
+    let h2 = 0x41c6ce57 ^ seed;
+    for (let i = 0, ch; i < str.length; i++) {
+        ch = str.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+function dataUrlToBlob(dataUrl) {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return null;
+    const header = dataUrl.slice(0, commaIdx);
+    const mimeMatch = header.match(/data:([^;]+)/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+    const body = dataUrl.slice(commaIdx + 1);
+    if (!header.includes(';base64')) {
+        return new Blob([decodeURIComponent(body)], { type: mime });
+    }
+    const binStr = atob(body);
+    const len = binStr.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+        bytes[i] = binStr.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+}
+
+function registerAssetFromBlob(blob, hash = null) {
+    if (hash && hashToAssetId.has(hash)) {
+        const existing = historyAssets.get(hashToAssetId.get(hash));
+        if (existing) return existing;
+    }
+    const id = `a${++nextAssetSeq}`;
+    const url = URL.createObjectURL(blob);
+    const entry = { id, url, bytes: blob.size || 0, hash };
+    historyAssets.set(id, entry);
+    urlToAssetId.set(url, id);
+    if (hash) hashToAssetId.set(hash, id);
+    return entry;
+}
+
+function registerAssetFromDataUrl(dataUrl) {
+    try {
+        const hash = `${dataUrl.length}:${dataUrl.slice(0, 32)}:${hashString53(dataUrl)}`;
+        if (hashToAssetId.has(hash)) {
+            const existing = historyAssets.get(hashToAssetId.get(hash));
+            if (existing) return existing;
+        }
+        const blob = dataUrlToBlob(dataUrl);
+        if (!blob) return null;
+        return registerAssetFromBlob(blob, hash);
+    } catch {
+        return null;
+    }
+}
+
+function retainAsset(id) {
+    if (!id) return;
+    pendingAssetRefs.set(id, (pendingAssetRefs.get(id) || 0) + 1);
+}
+
+function releaseAsset(id) {
+    if (!id) return;
+    const next = (pendingAssetRefs.get(id) || 0) - 1;
+    if (next <= 0) pendingAssetRefs.delete(id);
+    else pendingAssetRefs.set(id, next);
+}
+
+function dehydrateNode(node, usedAssetIds, key = '') {
+    if (typeof node === 'string') {
+        if (key === 'src' || key === 'source') {
+            if (node.startsWith('blob:')) {
+                const id = urlToAssetId.get(node);
+                if (id) {
+                    usedAssetIds.add(id);
+                    return ASSET_TOKEN_PREFIX + id;
+                }
+            } else if (node.startsWith('data:image/') && node.length >= MIN_ASSET_DATA_LEN) {
+                const entry = registerAssetFromDataUrl(node);
+                if (entry) {
+                    usedAssetIds.add(entry.id);
+                    return ASSET_TOKEN_PREFIX + entry.id;
+                }
+            }
+        }
+        return node;
+    }
+    if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i++) {
+            node[i] = dehydrateNode(node[i], usedAssetIds, key);
+        }
+        return node;
+    }
+    if (node && typeof node === 'object') {
+        const keys = Object.keys(node);
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            node[k] = dehydrateNode(node[k], usedAssetIds, k);
+        }
+    }
+    return node;
+}
+
+function hydrateNode(node, loadedAssetIds, key = '') {
+    if (typeof node === 'string') {
+        if ((key === 'src' || key === 'source') && node.startsWith(ASSET_TOKEN_PREFIX)) {
+            const id = node.slice(ASSET_TOKEN_PREFIX.length);
+            const entry = historyAssets.get(id);
+            if (entry) {
+                loadedAssetIds.add(id);
+                return entry.url;
+            }
+            return TRANSPARENT_PIXEL;
+        }
+        return node;
+    }
+    if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i++) {
+            node[i] = hydrateNode(node[i], loadedAssetIds, key);
+        }
+        return node;
+    }
+    if (node && typeof node === 'object') {
+        const keys = Object.keys(node);
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            node[k] = hydrateNode(node[k], loadedAssetIds, k);
+        }
+    }
+    return node;
+}
+
+function collectLiveUrlIdsFromObject(obj, outSet) {
+    if (!obj) return;
+    if (typeof obj.getSrc === 'function') {
+        const src = obj.getSrc();
+        if (src && urlToAssetId.has(src)) outSet.add(urlToAssetId.get(src));
+    }
+    const fillSrc = obj.fill && typeof obj.fill === 'object'
+        ? (typeof obj.fill.source === 'string' ? obj.fill.source : obj.fill.source?.src)
+        : null;
+    if (fillSrc && urlToAssetId.has(fillSrc)) outSet.add(urlToAssetId.get(fillSrc));
+
+    const strokeSrc = obj.stroke && typeof obj.stroke === 'object'
+        ? (typeof obj.stroke.source === 'string' ? obj.stroke.source : obj.stroke.source?.src)
+        : null;
+    if (strokeSrc && urlToAssetId.has(strokeSrc)) outSet.add(urlToAssetId.get(strokeSrc));
+
+    if (obj.clipPath) collectLiveUrlIdsFromObject(obj.clipPath, outSet);
+    if (typeof obj.getObjects === 'function') {
+        obj.getObjects().forEach(child => collectLiveUrlIdsFromObject(child, outSet));
+    }
+}
+
+function gcHistoryAssets() {
+    const keepIds = new Set();
+
+    for (let i = 0; i < canvasHistory.length; i++) {
+        const ids = canvasHistory[i].assetIds;
+        for (let j = 0; j < ids.length; j++) keepIds.add(ids[j]);
+    }
+
+    collectLiveUrlIdsFromObject(canvas.backgroundImage, keepIds);
+    collectLiveUrlIdsFromObject(canvas.overlayImage, keepIds);
+    canvas.getObjects().forEach(obj => collectLiveUrlIdsFromObject(obj, keepIds));
+
+    pendingAssetRefs.forEach((count, id) => {
+        if (count > 0) keepIds.add(id);
+    });
+
+    let totalBytes = 0;
+    for (const [id, entry] of historyAssets.entries()) {
+        if (!keepIds.has(id)) {
+            URL.revokeObjectURL(entry.url);
+            urlToAssetId.delete(entry.url);
+            if (entry.hash) hashToAssetId.delete(entry.hash);
+            historyAssets.delete(id);
+        } else {
+            totalBytes += entry.bytes;
+        }
+    }
+    return { count: historyAssets.size, bytes: totalBytes };
+}
+
+function canvasToFabricImage(sourceCanvas, props, onDone, onError) {
+    const finalize = (blob) => {
+        releaseCanvas(sourceCanvas);
+        if (!blob) {
+            if (onError) onError();
+            else {
+                isMaskProcessing = false;
+                showToast('No se pudo generar la capa (memoria insuficiente).', 'error');
+            }
+            return;
+        }
+        const asset = registerAssetFromBlob(blob);
+        retainAsset(asset.id);
+        fabric.Image.fromURL(asset.url, function (finalImg) {
+            if (!finalImg || !finalImg._element) {
+                releaseAsset(asset.id);
+                gcHistoryAssets();
+                if (onError) onError();
+                else {
+                    isMaskProcessing = false;
+                    showToast('No se pudo cargar la capa generada.', 'error');
+                }
+                return;
+            }
+            finalImg.set(props);
+            onDone(finalImg, asset);
+            releaseAsset(asset.id);
+            gcHistoryAssets();
+        });
+    };
+
+    if (typeof sourceCanvas.toBlob === 'function') {
+        try {
+            sourceCanvas.toBlob(finalize, 'image/png');
+        } catch {
+            finalize(null);
+        }
+    } else {
+        try {
+            finalize(dataUrlToBlob(sourceCanvas.toDataURL('image/png')));
+        } catch {
+            finalize(null);
+        }
+    }
+}
 
 function updateHistoryButtons() {
     btnUndo.disabled = historyStep <= 0;
@@ -205,28 +499,72 @@ function updateHistoryButtons() {
 
 function saveHistory() {
     if (isHistoryProcessing || isMaskProcessing) return;
+
     if (historyStep < canvasHistory.length - 1) {
         canvasHistory = canvasHistory.slice(0, historyStep + 1);
     }
-    canvasHistory.push(JSON.stringify({
+
+    const usedAssetIds = new Set();
+    const rawJson = canvas.toJSON(SERIALIZED_PROPS);
+    if (Array.isArray(rawJson.objects)) {
+        rawJson.objects = rawJson.objects.filter(o => o.name !== 'CropOverlay');
+    }
+    dehydrateNode(rawJson, usedAssetIds);
+
+    const jsonStr = JSON.stringify({
         width: canvas.width,
         height: canvas.height,
-        json: canvas.toJSON(SERIALIZED_PROPS)
-    }));
-    if (canvasHistory.length > MAX_HISTORY) {
+        json: rawJson
+    });
+
+    canvasHistory.push({ jsonStr, assetIds: Array.from(usedAssetIds) });
+    historyStep = canvasHistory.length - 1;
+
+    while (canvasHistory.length > MAX_HISTORY) {
         canvasHistory.shift();
-    } else {
-        historyStep++;
+        historyStep--;
     }
+
+    let stats = gcHistoryAssets();
+    while (canvasHistory.length > 2 && stats.bytes > MAX_HISTORY_BYTES) {
+        canvasHistory.shift();
+        historyStep--;
+        stats = gcHistoryAssets();
+    }
+
     updateHistoryButtons();
 }
 
+function requestHistoryStep(step) {
+    if (isHistoryProcessing) {
+        pendingHistoryStep = step;
+        return;
+    }
+    loadHistoryState(step);
+}
+
 function loadHistoryState(step) {
+    if (step < 0 || step >= canvasHistory.length) return;
     isHistoryProcessing = true;
-    const state = JSON.parse(canvasHistory[step]);
+    pendingHistoryStep = null;
+
+    const entry = canvasHistory[step];
+    const state = JSON.parse(entry.jsonStr);
+    const loadedAssetIds = new Set();
+    hydrateNode(state.json, loadedAssetIds);
+    loadedAssetIds.forEach(retainAsset);
+
+    const previousObjects = canvas.getObjects().slice();
     canvas.setWidth(state.width);
     canvas.setHeight(state.height);
+
     canvas.loadFromJSON(state.json, function () {
+        const activeSet = new Set(canvas.getObjects());
+        previousObjects.forEach(obj => {
+            if (!activeSet.has(obj)) disposeFabricObjectResources(obj);
+        });
+        loadedAssetIds.forEach(releaseAsset);
+
         canvas.renderAll();
         updateLayersPanel();
         updateInfoBar();
@@ -235,13 +573,21 @@ function loadHistoryState(step) {
         syncSlidersFromActiveObject();
         isHistoryProcessing = false;
         updateHistoryButtons();
+        gcHistoryAssets();
+
+        if (pendingHistoryStep !== null && pendingHistoryStep !== step) {
+            const nextStep = pendingHistoryStep;
+            pendingHistoryStep = null;
+            loadHistoryState(nextStep);
+        }
     });
 }
 
 function undo() {
     if (historyStep > 0) {
         historyStep--;
-        loadHistoryState(historyStep);
+        updateHistoryButtons();
+        requestHistoryStep(historyStep);
         return true;
     }
     return false;
@@ -250,11 +596,25 @@ function undo() {
 function redo() {
     if (historyStep < canvasHistory.length - 1) {
         historyStep++;
-        loadHistoryState(historyStep);
+        updateHistoryButtons();
+        requestHistoryStep(historyStep);
         return true;
     }
     return false;
 }
+
+window.prophotoMemory = () => {
+    const stats = gcHistoryAssets();
+    return {
+        steps: canvasHistory.length,
+        currentStep: historyStep,
+        maxSteps: MAX_HISTORY,
+        uniqueAssets: stats.count,
+        totalMB: Number((stats.bytes / (1024 * 1024)).toFixed(2)),
+        budgetMB: Number((MAX_HISTORY_BYTES / (1024 * 1024)).toFixed(1)),
+        isIOS
+    };
+};
 
 saveHistory();
 
@@ -299,6 +659,7 @@ function renderLayerThumbnail(obj, thumbCanvas) {
     const ctx = thumbCanvas.getContext('2d');
     const size = thumbCanvas.width;
     ctx.clearRect(0, 0, size, size);
+    let el = null;
     try {
         const sw = Math.max(obj.getScaledWidth(), 1);
         const sh = Math.max(obj.getScaledHeight(), 1);
@@ -307,7 +668,7 @@ function renderLayerThumbnail(obj, thumbCanvas) {
         const prevVisible = obj.visible;
         obj.opacity = 1;
         obj.visible = true;
-        const el = obj.toCanvasElement({ multiplier: mult });
+        el = obj.toCanvasElement({ multiplier: mult });
         obj.opacity = prevOpacity;
         obj.visible = prevVisible;
 
@@ -321,6 +682,8 @@ function renderLayerThumbnail(obj, thumbCanvas) {
         return true;
     } catch {
         return false;
+    } finally {
+        releaseCanvas(el);
     }
 }
 
@@ -541,7 +904,9 @@ function attachLayerDragReorder(handle, li) {
 }
 
 function updateLayersPanel() {
+    layersList.querySelectorAll('canvas.layer-thumb').forEach(releaseCanvas);
     layersList.innerHTML = '';
+
     const objects = canvas.getObjects().filter(o => o.name !== 'CropOverlay');
     const activeObject = canvas.getActiveObject();
 
@@ -586,6 +951,7 @@ function updateLayersPanel() {
         if (renderLayerThumbnail(obj, thumbCanvas)) {
             thumbWrap.appendChild(thumbCanvas);
         } else {
+            releaseCanvas(thumbCanvas);
             thumbWrap.innerHTML = obj.type === 'image' ? ICONS.image : (obj.type === 'i-text' ? ICONS.text : ICONS.shape);
         }
 
@@ -661,6 +1027,9 @@ function mergeLayerDown(topObj) {
     const finalWidth = Math.max(1, maxX - minX);
     const finalHeight = Math.max(1, maxY - minY);
 
+    const canUse2x = !isIOS || (finalWidth * 2 <= MAX_IOS_CANVAS_DIM && finalHeight * 2 <= MAX_IOS_CANVAS_DIM);
+    const mult = canUse2x ? 2 : 1;
+
     const visibilityMap = new Map();
     canvas.getObjects().forEach(obj => {
         visibilityMap.set(obj, obj.visible);
@@ -670,42 +1039,52 @@ function mergeLayerDown(topObj) {
     const originalVpt = canvas.viewportTransform.slice();
     canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
 
-    const dataUrl = canvas.toDataURL({
-        format: 'png',
-        left: minX,
-        top: minY,
-        width: finalWidth,
-        height: finalHeight,
-        multiplier: 2
-    });
+    let mergedCanvas = null;
+    try {
+        mergedCanvas = canvas.toCanvasElement(mult, {
+            left: minX,
+            top: minY,
+            width: finalWidth,
+            height: finalHeight
+        });
+    } finally {
+        canvas.setViewportTransform(originalVpt);
+        canvas.getObjects().forEach(obj => obj.visible = visibilityMap.get(obj));
+    }
 
-    canvas.setViewportTransform(originalVpt);
-    canvas.getObjects().forEach(obj => obj.visible = visibilityMap.get(obj));
+    if (!mergedCanvas) return showToast('No se pudieron fusionar las capas.', 'error');
 
     isHistoryProcessing = true;
-    fabric.Image.fromURL(dataUrl, function (mergedImg) {
-        mergedImg.set({
+    canvasToFabricImage(
+        mergedCanvas,
+        {
             left: minX + (finalWidth / 2),
             top: minY + (finalHeight / 2),
             originX: 'center',
             originY: 'center',
+            scaleX: 1 / mult,
+            scaleY: 1 / mult,
             name: 'Capa Fusionada'
-        });
-        mergedImg.scale(0.5);
+        },
+        (mergedImg) => {
+            const realInsertIdx = canvas.getObjects().indexOf(bottomObj);
+            canvas.remove(topObj);
+            canvas.remove(bottomObj);
+            canvas.insertAt(mergedImg, Math.max(0, realInsertIdx), false);
+            canvas.setActiveObject(mergedImg);
 
-        const realInsertIdx = canvas.getObjects().indexOf(bottomObj);
-        canvas.remove(topObj);
-        canvas.remove(bottomObj);
-        canvas.insertAt(mergedImg, Math.max(0, realInsertIdx), false);
-        canvas.setActiveObject(mergedImg);
-
-        isHistoryProcessing = false;
-        saveHistory();
-        updateLayersPanel();
-        updateInfoBar();
-        syncPropertiesPanel();
-        canvas.renderAll();
-    });
+            isHistoryProcessing = false;
+            saveHistory();
+            updateLayersPanel();
+            updateInfoBar();
+            syncPropertiesPanel();
+            canvas.renderAll();
+        },
+        () => {
+            isHistoryProcessing = false;
+            showToast('No se pudieron fusionar las capas (memoria insuficiente).', 'error');
+        }
+    );
 }
 
 // ==========================================
@@ -898,28 +1277,37 @@ btnPropResetTransform.addEventListener('click', () => {
 // ==========================================
 function addImageToCanvas(file) {
     if (!file || !file.type.match('image.*')) return showToast('El archivo seleccionado no es una imagen válida.', 'error');
-    const reader = new FileReader();
-    reader.onload = function (event) {
-        const imgObj = new Image();
-        imgObj.src = event.target.result;
-        imgObj.onload = function () {
-            const fabricImg = new fabric.Image(imgObj);
-            const scale = Math.min((canvas.width * 0.9) / fabricImg.width, (canvas.height * 0.9) / fabricImg.height, 1);
-            fabricImg.scale(scale);
-            fabricImg.set({
-                left: canvas.width / 2,
-                top: canvas.height / 2,
-                originX: 'center',
-                originY: 'center',
-                name: file.name ? file.name.replace(/\.[^/.]+$/, '') : 'Foto'
-            });
-            canvas.add(fabricImg);
-            canvas.setActiveObject(fabricImg);
-            canvas.renderAll();
-            fitCanvasToScreen();
-        };
+
+    const fileKey = (file.name && file.lastModified)
+        ? `file:${file.name}:${file.size}:${file.lastModified}`
+        : null;
+    const asset = registerAssetFromBlob(file, fileKey);
+    retainAsset(asset.id);
+
+    const imgObj = new Image();
+    imgObj.onload = function () {
+        const fabricImg = new fabric.Image(imgObj);
+        const scale = Math.min((canvas.width * 0.9) / fabricImg.width, (canvas.height * 0.9) / fabricImg.height, 1);
+        fabricImg.scale(scale);
+        fabricImg.set({
+            left: canvas.width / 2,
+            top: canvas.height / 2,
+            originX: 'center',
+            originY: 'center',
+            name: file.name ? file.name.replace(/\.[^/.]+$/, '') : 'Foto'
+        });
+        canvas.add(fabricImg);
+        canvas.setActiveObject(fabricImg);
+        releaseAsset(asset.id);
+        canvas.renderAll();
+        fitCanvasToScreen();
     };
-    reader.readAsDataURL(file);
+    imgObj.onerror = function () {
+        releaseAsset(asset.id);
+        gcHistoryAssets();
+        showToast('No se pudo cargar la imagen seleccionada.', 'error');
+    };
+    imgObj.src = asset.url;
 }
 
 document.getElementById('btnUpload').addEventListener('click', () => document.getElementById('fileInput').click());
@@ -936,23 +1324,52 @@ function exportCanvas(format) {
     exportDropdown.classList.remove('open');
     const originalVpt = canvas.viewportTransform.slice();
     const originalBg = canvas.backgroundColor;
+    const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+    const ext = format === 'jpeg' ? 'jpg' : 'png';
+    const canUse2x = !isIOS || (canvas.width * 2 <= MAX_IOS_CANVAS_DIM && canvas.height * 2 <= MAX_IOS_CANVAS_DIM);
+    const mult = canUse2x ? 2 : 1;
 
     canvas.discardActiveObject();
     canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
 
     const doDownload = () => {
-        const link = document.createElement('a');
-        link.download = `prophoto-${Date.now()}.${format === 'jpeg' ? 'jpg' : 'png'}`;
-        link.href = canvas.toDataURL({ format, quality: 0.95, multiplier: 2 });
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        let exportC = null;
+        try {
+            exportC = canvas.toCanvasElement(mult);
+        } catch {
+            canvas.setBackgroundColor(originalBg, () => {
+                canvas.setViewportTransform(originalVpt);
+                canvas.renderAll();
+            });
+            return showToast('Error al generar la exportación.', 'error');
+        }
 
-        canvas.setBackgroundColor(originalBg, () => {
-            canvas.setViewportTransform(originalVpt);
-            canvas.renderAll();
-        });
-        showToast(`Imagen exportada en ${format === 'jpeg' ? 'JPG' : 'PNG'}.`, 'info');
+        const finish = (blob) => {
+            releaseCanvas(exportC);
+            canvas.setBackgroundColor(originalBg, () => {
+                canvas.setViewportTransform(originalVpt);
+                canvas.renderAll();
+            });
+
+            if (!blob) return showToast('Memoria insuficiente para exportar.', 'error');
+
+            const dlUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.download = `prophoto-${Date.now()}.${ext}`;
+            link.href = dlUrl;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(dlUrl), 10000);
+            showToast(`Imagen exportada en ${ext.toUpperCase()} (${mult}x).`, 'info');
+        };
+
+        if (typeof exportC.toBlob === 'function') {
+            exportC.toBlob(finish, mime, 0.95);
+        } else {
+            try { finish(dataUrlToBlob(exportC.toDataURL(mime, 0.95))); }
+            catch { finish(null); }
+        }
     };
 
     if (format === 'jpeg') {
@@ -1148,6 +1565,7 @@ canvas.on('object:added', (e) => {
 });
 canvas.on('object:removed', (e) => {
     if ((e.target && e.target.name === 'CropOverlay') || isTemporaryDrawingPath(e.target)) return;
+    if (!isHistoryProcessing && e.target) disposeFabricObjectResources(e.target);
     updateLayersPanel(); updateInfoBar(); syncSelectQuickButtons(); syncPropertiesPanel(); saveHistory();
 });
 canvas.on('object:modified', (e) => {
@@ -1194,10 +1612,18 @@ function showContextBar(barId) {
     canvas.calcOffset();
 }
 
+function releaseCloneSnapshot() {
+    if (cloneImageSnapshot) {
+        releaseCanvas(cloneImageSnapshot);
+        cloneImageSnapshot = null;
+    }
+}
+
 function closeAllTools() {
     isPanMode = isBrushMode = isCloneMode = isCropMode = isLassoMode = isEyedropperMode = isEraserMode = false;
     showBrushPreview = showEraserPreview = showClonePreview = isCloningActive = false;
     isBlurBrushMode = false; showBlurPreview = false;
+    releaseCloneSnapshot();
     canvas.isDrawingMode = false;
     canvas.freeDrawingCursor = 'crosshair';
     canvas.selection = true;
@@ -1406,6 +1832,7 @@ document.getElementById('tool-clone').addEventListener('click', () => {
 });
 document.getElementById('btn-reset-clone').addEventListener('click', () => {
     isSettingCloneSource = true; isCloneDeltaSet = false; canvas.isDrawingMode = false;
+    releaseCloneSnapshot();
     hideBrushCursor();
     canvas.defaultCursor = 'crosshair';
     document.getElementById('clone-status').textContent = 'Clonar · Fija el origen';
@@ -2030,33 +2457,33 @@ canvas.on('mouse:down', function (opt) {
         if (isSettingCloneSource) {
             cloneSource = { x: pointer.x, y: pointer.y };
             isSettingCloneSource = false;
+            releaseCloneSnapshot();
+
             const originalVpt = canvas.viewportTransform.slice();
             canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
-            const img = new Image();
-            img.src = canvas.toDataURL({ format: 'png' });
+            cloneImageSnapshot = canvas.toCanvasElement(1);
             canvas.setViewportTransform(originalVpt);
-            img.onload = () => {
-                cloneImageSnapshot = img;
-                document.getElementById('clone-status').textContent = 'Clonar · Pintando';
-                canvas.defaultCursor = 'default';
-                myCloneBrush = new fabric.PatternBrush(canvas);
-                const originalDown = myCloneBrush.onMouseDown.bind(myCloneBrush);
-                myCloneBrush.onMouseDown = function (ptr, options) {
-                    if (isCloneMode && cloneImageSnapshot && !isCloneDeltaSet) {
-                        cloneDeltaX = ptr.x - cloneSource.x;
-                        cloneDeltaY = ptr.y - cloneSource.y;
-                        isCloneDeltaSet = true;
-                        const tempC = document.createElement('canvas');
-                        tempC.width = canvas.width; tempC.height = canvas.height;
-                        tempC.getContext('2d').drawImage(cloneImageSnapshot, cloneDeltaX, cloneDeltaY);
-                        this.source = tempC;
-                    }
-                    originalDown(ptr, options);
-                };
-                myCloneBrush.width = parseInt(document.getElementById('clone-size').value, 10);
-                canvas.freeDrawingBrush = myCloneBrush;
-                canvas.isDrawingMode = true;
+
+            document.getElementById('clone-status').textContent = 'Clonar · Pintando';
+            canvas.defaultCursor = 'default';
+            myCloneBrush = new fabric.PatternBrush(canvas);
+            const originalDown = myCloneBrush.onMouseDown.bind(myCloneBrush);
+            myCloneBrush.onMouseDown = function (ptr, options) {
+                if (isCloneMode && cloneImageSnapshot && !isCloneDeltaSet) {
+                    cloneDeltaX = ptr.x - cloneSource.x;
+                    cloneDeltaY = ptr.y - cloneSource.y;
+                    isCloneDeltaSet = true;
+                    const tempC = document.createElement('canvas');
+                    tempC.width = canvas.width;
+                    tempC.height = canvas.height;
+                    tempC.getContext('2d').drawImage(cloneImageSnapshot, cloneDeltaX, cloneDeltaY, tempC.width, tempC.height);
+                    this.source = tempC;
+                }
+                originalDown(ptr, options);
             };
+            myCloneBrush.width = parseInt(document.getElementById('clone-size').value, 10);
+            canvas.freeDrawingBrush = myCloneBrush;
+            canvas.isDrawingMode = true;
         } else {
             isCloningActive = true;
         }
@@ -2126,8 +2553,37 @@ canvas.on('mouse:up', function () {
 });
 
 // ==========================================
-// 11. MOTOR DE TRAZOS Y MÁSCARAS (PINCEL, CLONADOR, LAZO, BORRADOR, SUAVIZAR)
+// 11. MOTOR DE TRAZOS Y MÁSCARAS (SIN BASE64 INTERMEDIO)
 // ==========================================
+function captureLayerAndPathCanvases(targetLayer, path) {
+    const originalVpt = canvas.viewportTransform.slice();
+    canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
+    const visibilityMap = new Map();
+    canvas.getObjects().forEach(obj => {
+        visibilityMap.set(obj, obj.visible);
+        obj.visible = false;
+    });
+
+    let imgCanvas = null;
+    let pathCanvas = null;
+    try {
+        if (targetLayer) {
+            targetLayer.visible = true;
+            imgCanvas = canvas.toCanvasElement(1);
+            targetLayer.visible = false;
+        }
+        path.visible = true;
+        canvas.add(path);
+        pathCanvas = canvas.toCanvasElement(1);
+        canvas.remove(path);
+    } finally {
+        canvas.getObjects().forEach(obj => obj.visible = visibilityMap.get(obj));
+        canvas.setViewportTransform(originalVpt);
+        canvas.renderAll();
+    }
+    return { imgCanvas, pathCanvas };
+}
+
 canvas.on('path:created', function (opt) {
     const path = opt.path;
 
@@ -2159,25 +2615,29 @@ canvas.on('path:created', function (opt) {
             const sCtx = softC.getContext('2d');
             sCtx.filter = `blur(${blurPx.toFixed(1)}px)`;
             sCtx.drawImage(rawEl, pad, pad);
+            releaseCanvas(rawEl);
 
-            fabric.Image.fromURL(softC.toDataURL('image/png'), function (finalImg) {
-                finalImg.set({
+            canvasToFabricImage(
+                softC,
+                {
                     left: br.left + br.width / 2,
                     top: br.top + br.height / 2,
                     originX: 'center',
                     originY: 'center',
                     opacity,
                     name: 'Pincel Suave'
-                });
-                canvas.add(finalImg);
-                canvas.discardActiveObject();
-                canvas.isDrawingMode = true;
-                isMaskProcessing = false;
-                saveHistory();
-                updateLayersPanel();
-                updateInfoBar();
-                canvas.renderAll();
-            });
+                },
+                (finalImg) => {
+                    canvas.add(finalImg);
+                    canvas.discardActiveObject();
+                    canvas.isDrawingMode = true;
+                    isMaskProcessing = false;
+                    saveHistory();
+                    updateLayersPanel();
+                    updateInfoBar();
+                    canvas.renderAll();
+                }
+            );
         }
     } else if (isCloneMode) {
         const hEl = document.getElementById('clone-hardness');
@@ -2187,179 +2647,161 @@ canvas.on('path:created', function (opt) {
             updateLayersPanel();
             saveHistory();
         } else {
+            if (!cloneImageSnapshot) return;
             isMaskProcessing = true;
             canvas.remove(path);
-            const originalVpt = canvas.viewportTransform.slice();
-            canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
-            const visibilityMap = new Map();
-            canvas.getObjects().forEach(obj => { visibilityMap.set(obj, obj.visible); obj.visible = false; });
-
             path.set({ stroke: 'black', opacity: 1, fill: 'transparent' });
-            path.visible = true; canvas.add(path); canvas.renderAll();
-            const pathDataUrl = canvas.toDataURL({ format: 'png' });
-            canvas.remove(path);
-            canvas.getObjects().forEach(obj => obj.visible = visibilityMap.get(obj));
-            canvas.setViewportTransform(originalVpt);
-            canvas.renderAll();
 
-            const pathImg = new Image();
-            pathImg.src = pathDataUrl;
-            pathImg.onload = () => {
-                const tempC = document.createElement('canvas');
-                tempC.width = canvas.width; tempC.height = canvas.height;
-                const ctx = tempC.getContext('2d');
-                ctx.drawImage(cloneImageSnapshot, cloneDeltaX, cloneDeltaY);
+            const { pathCanvas } = captureLayerAndPathCanvases(null, path);
+            const tempC = document.createElement('canvas');
+            tempC.width = canvas.width;
+            tempC.height = canvas.height;
+            const ctx = tempC.getContext('2d');
+            ctx.drawImage(cloneImageSnapshot, cloneDeltaX, cloneDeltaY, tempC.width, tempC.height);
 
-                const blurPx = Math.max(0, (100 - hardness) / 4);
-                const maskC = document.createElement('canvas');
-                maskC.width = canvas.width; maskC.height = canvas.height;
-                const mCtx = maskC.getContext('2d');
-                if (blurPx > 0) mCtx.filter = `blur(${blurPx}px)`;
-                mCtx.drawImage(pathImg, 0, 0);
+            const blurPx = Math.max(0, (100 - hardness) / 4);
+            const maskC = document.createElement('canvas');
+            maskC.width = canvas.width;
+            maskC.height = canvas.height;
+            const mCtx = maskC.getContext('2d');
+            if (blurPx > 0) mCtx.filter = `blur(${blurPx}px)`;
+            mCtx.drawImage(pathCanvas, 0, 0, maskC.width, maskC.height);
+            releaseCanvas(pathCanvas);
 
-                ctx.globalCompositeOperation = 'destination-in';
-                ctx.drawImage(maskC, 0, 0);
+            ctx.globalCompositeOperation = 'destination-in';
+            ctx.drawImage(maskC, 0, 0);
+            releaseCanvas(maskC);
 
-                fabric.Image.fromURL(tempC.toDataURL('image/png'), function (finalImg) {
-                    finalImg.set({ left: 0, top: 0, name: 'Clonación Suave' });
+            canvasToFabricImage(
+                tempC,
+                { left: 0, top: 0, name: 'Clonación Suave' },
+                (finalImg) => {
                     canvas.add(finalImg);
                     canvas.setActiveObject(finalImg);
                     canvas.isDrawingMode = true;
                     isMaskProcessing = false;
                     saveHistory();
                     updateLayersPanel();
-                });
-            };
+                    canvas.renderAll();
+                }
+            );
         }
     } else if (isLassoMode || isEraserMode) {
+        const targetLayer = isLassoMode ? lassoTarget : eraserTarget;
+        if (!targetLayer) return;
+
         isMaskProcessing = true;
         canvas.remove(path);
         if (isLassoMode) path.set({ fill: 'black', stroke: 'transparent' });
         if (isEraserMode) path.set({ stroke: 'black', opacity: 1, fill: 'transparent' });
 
-        const targetLayer = isLassoMode ? lassoTarget : eraserTarget;
-        const originalVpt = canvas.viewportTransform.slice();
-        canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
-        const visibilityMap = new Map();
-        canvas.getObjects().forEach(obj => { visibilityMap.set(obj, obj.visible); obj.visible = false; });
+        const { imgCanvas, pathCanvas } = captureLayerAndPathCanvases(targetLayer, path);
 
-        targetLayer.visible = true; canvas.renderAll();
-        const imgDataUrl = canvas.toDataURL({ format: 'png' });
-        targetLayer.visible = false; path.visible = true; canvas.add(path); canvas.renderAll();
-        const pathDataUrl = canvas.toDataURL({ format: 'png' });
-        canvas.remove(path);
-        canvas.getObjects().forEach(obj => obj.visible = visibilityMap.get(obj));
-        canvas.setViewportTransform(originalVpt);
-        canvas.renderAll();
+        const tempC = document.createElement('canvas');
+        tempC.width = canvas.width;
+        tempC.height = canvas.height;
+        const ctx = tempC.getContext('2d');
+        ctx.drawImage(imgCanvas, 0, 0, tempC.width, tempC.height);
+        releaseCanvas(imgCanvas);
 
-        const imgObj = new Image(); imgObj.src = imgDataUrl;
-        imgObj.onload = () => {
-            const pathObj = new Image(); pathObj.src = pathDataUrl;
-            pathObj.onload = () => {
-                const tempC = document.createElement('canvas');
-                tempC.width = canvas.width; tempC.height = canvas.height;
-                const ctx = tempC.getContext('2d');
-                ctx.drawImage(imgObj, 0, 0);
+        const hardnessEl = document.getElementById(isEraserMode ? 'eraser-hardness' : 'clone-hardness');
+        const hardness = hardnessEl ? parseInt(hardnessEl.value, 10) : 100;
+        const blurPx = isEraserMode ? Math.max(0, (100 - hardness) / 4) : 0;
 
-                const hardnessEl = document.getElementById(isEraserMode ? 'eraser-hardness' : 'clone-hardness');
-                const hardness = hardnessEl ? parseInt(hardnessEl.value, 10) : 100;
-                const blurPx = isEraserMode ? Math.max(0, (100 - hardness) / 4) : 0;
+        const maskC = document.createElement('canvas');
+        maskC.width = canvas.width;
+        maskC.height = canvas.height;
+        const mCtx = maskC.getContext('2d');
+        if (blurPx > 0) mCtx.filter = `blur(${blurPx}px)`;
+        mCtx.drawImage(pathCanvas, 0, 0, maskC.width, maskC.height);
+        releaseCanvas(pathCanvas);
 
-                const maskC = document.createElement('canvas');
-                maskC.width = canvas.width; maskC.height = canvas.height;
-                const mCtx = maskC.getContext('2d');
-                if (blurPx > 0) mCtx.filter = `blur(${blurPx}px)`;
-                mCtx.drawImage(pathObj, 0, 0);
+        if (isEraserMode) ctx.globalCompositeOperation = 'destination-out';
+        else {
+            const mode = document.getElementById('lasso-mode').value;
+            ctx.globalCompositeOperation = (mode === 'invert') ? 'destination-out' : 'destination-in';
+        }
+        ctx.drawImage(maskC, 0, 0);
+        releaseCanvas(maskC);
 
-                if (isEraserMode) ctx.globalCompositeOperation = 'destination-out';
-                else {
-                    const mode = document.getElementById('lasso-mode').value;
-                    ctx.globalCompositeOperation = (mode === 'invert') ? 'destination-out' : 'destination-in';
-                }
-                ctx.drawImage(maskC, 0, 0);
-
-                fabric.Image.fromURL(tempC.toDataURL('image/png'), function (finalImg) {
-                    finalImg.set({
-                        left: 0,
-                        top: 0,
-                        name: targetLayer.name,
-                        opacity: targetLayer.opacity,
-                        globalCompositeOperation: targetLayer.globalCompositeOperation
-                    });
-                    const zIndex = canvas.getObjects().indexOf(targetLayer);
-                    canvas.remove(targetLayer);
-                    canvas.insertAt(finalImg, zIndex, false);
-                    canvas.setActiveObject(finalImg);
-                    if (isLassoMode) { resetToSelectTool(); }
-                    else if (isEraserMode) { eraserTarget = finalImg; canvas.isDrawingMode = true; }
-                    isMaskProcessing = false;
-                    saveHistory();
-                    updateLayersPanel();
-                });
-            };
-        };
+        canvasToFabricImage(
+            tempC,
+            {
+                left: 0,
+                top: 0,
+                name: targetLayer.name,
+                opacity: targetLayer.opacity,
+                globalCompositeOperation: targetLayer.globalCompositeOperation
+            },
+            (finalImg) => {
+                const zIndex = canvas.getObjects().indexOf(targetLayer);
+                canvas.remove(targetLayer);
+                canvas.insertAt(finalImg, Math.max(0, zIndex), false);
+                canvas.setActiveObject(finalImg);
+                if (isLassoMode) resetToSelectTool();
+                else if (isEraserMode) { eraserTarget = finalImg; canvas.isDrawingMode = true; }
+                isMaskProcessing = false;
+                saveHistory();
+                updateLayersPanel();
+                canvas.renderAll();
+            }
+        );
     } else if (isBlurBrushMode) {
+        const targetLayer = blurBrushTarget;
+        if (!targetLayer) return;
+
         isMaskProcessing = true;
         canvas.remove(path);
         path.set({ stroke: 'black', opacity: 1, fill: 'transparent' });
 
-        const targetLayer = blurBrushTarget;
-        const originalVpt = canvas.viewportTransform.slice();
-        canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
-        const visibilityMap = new Map();
-        canvas.getObjects().forEach(obj => { visibilityMap.set(obj, obj.visible); obj.visible = false; });
+        const { imgCanvas, pathCanvas } = captureLayerAndPathCanvases(targetLayer, path);
 
-        targetLayer.visible = true; canvas.renderAll();
-        const imgDataUrl = canvas.toDataURL({ format: 'png' });
-        targetLayer.visible = false; path.visible = true; canvas.add(path); canvas.renderAll();
-        const pathDataUrl = canvas.toDataURL({ format: 'png' });
-        canvas.remove(path);
-        canvas.getObjects().forEach(obj => obj.visible = visibilityMap.get(obj));
-        canvas.setViewportTransform(originalVpt);
-        canvas.renderAll();
+        const tempC = document.createElement('canvas');
+        tempC.width = canvas.width;
+        tempC.height = canvas.height;
+        const ctx = tempC.getContext('2d');
+        ctx.drawImage(imgCanvas, 0, 0, tempC.width, tempC.height);
 
-        const imgObj = new Image(); imgObj.src = imgDataUrl;
-        imgObj.onload = () => {
-            const pathObj = new Image(); pathObj.src = pathDataUrl;
-            pathObj.onload = () => {
-                const tempC = document.createElement('canvas');
-                tempC.width = canvas.width; tempC.height = canvas.height;
-                const ctx = tempC.getContext('2d');
-                ctx.drawImage(imgObj, 0, 0);
+        const blurC = document.createElement('canvas');
+        blurC.width = canvas.width;
+        blurC.height = canvas.height;
+        const blurCtx = blurC.getContext('2d');
+        const intensity = parseInt(document.getElementById('blur-brush-intensity').value, 10);
+        blurCtx.filter = `blur(${intensity}px)`;
+        blurCtx.drawImage(imgCanvas, 0, 0, blurC.width, blurC.height);
+        releaseCanvas(imgCanvas);
 
-                const blurC = document.createElement('canvas');
-                blurC.width = canvas.width; blurC.height = canvas.height;
-                const blurCtx = blurC.getContext('2d');
-                const intensity = parseInt(document.getElementById('blur-brush-intensity').value, 10);
-                blurCtx.filter = `blur(${intensity}px)`;
-                blurCtx.drawImage(imgObj, 0, 0);
-                blurCtx.filter = 'none';
-                blurCtx.globalCompositeOperation = 'destination-in';
-                blurCtx.drawImage(pathObj, 0, 0);
+        blurCtx.filter = 'none';
+        blurCtx.globalCompositeOperation = 'destination-in';
+        blurCtx.drawImage(pathCanvas, 0, 0, blurC.width, blurC.height);
+        releaseCanvas(pathCanvas);
 
-                ctx.globalCompositeOperation = 'source-over';
-                ctx.drawImage(blurC, 0, 0);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.drawImage(blurC, 0, 0);
+        releaseCanvas(blurC);
 
-                fabric.Image.fromURL(tempC.toDataURL('image/png'), function (finalImg) {
-                    finalImg.set({
-                        left: 0,
-                        top: 0,
-                        name: targetLayer.name,
-                        opacity: targetLayer.opacity,
-                        globalCompositeOperation: targetLayer.globalCompositeOperation
-                    });
-                    const zIndex = canvas.getObjects().indexOf(targetLayer);
-                    canvas.remove(targetLayer);
-                    canvas.insertAt(finalImg, zIndex, false);
-                    canvas.setActiveObject(finalImg);
-                    blurBrushTarget = finalImg;
-                    canvas.isDrawingMode = true;
-                    isMaskProcessing = false;
-                    saveHistory();
-                    updateLayersPanel();
-                });
-            };
-        };
+        canvasToFabricImage(
+            tempC,
+            {
+                left: 0,
+                top: 0,
+                name: targetLayer.name,
+                opacity: targetLayer.opacity,
+                globalCompositeOperation: targetLayer.globalCompositeOperation
+            },
+            (finalImg) => {
+                const zIndex = canvas.getObjects().indexOf(targetLayer);
+                canvas.remove(targetLayer);
+                canvas.insertAt(finalImg, Math.max(0, zIndex), false);
+                canvas.setActiveObject(finalImg);
+                blurBrushTarget = finalImg;
+                canvas.isDrawingMode = true;
+                isMaskProcessing = false;
+                saveHistory();
+                updateLayersPanel();
+                canvas.renderAll();
+            }
+        );
     }
 });
 
@@ -2468,6 +2910,7 @@ document.getElementById('tool-enhance').addEventListener('click', () => {
     const sampleSize = 100;
     const tempCanvas = obj.toCanvasElement({ multiplier: sampleSize / Math.max(obj.width, obj.height) });
     const imgData = tempCanvas.getContext('2d').getImageData(0, 0, tempCanvas.width, tempCanvas.height).data;
+    releaseCanvas(tempCanvas);
 
     let totalLuminance = 0, minL = 255, maxL = 0;
     const count = imgData.length / 4;
@@ -2512,42 +2955,62 @@ document.getElementById('tool-upscale').addEventListener('click', () => {
     const targetWidth = originalEl.width * 2;
     const targetHeight = originalEl.height * 2;
 
+    if (isIOS && (targetWidth > MAX_IOS_CANVAS_DIM || targetHeight > MAX_IOS_CANVAS_DIM)) {
+        return showToast(`Supera el límite seguro en iOS (${MAX_IOS_CANVAS_DIM} px). Recorta antes o usa escritorio.`, 'error', 4000);
+    }
+
     const offscreenCanvas = document.createElement('canvas');
     offscreenCanvas.width = targetWidth;
     offscreenCanvas.height = targetHeight;
     const ctx = offscreenCanvas.getContext('2d');
+    if (!ctx) {
+        releaseCanvas(offscreenCanvas);
+        return showToast('Memoria gráfica insuficiente para duplicar la resolución.', 'error');
+    }
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(originalEl, 0, 0, targetWidth, targetHeight);
 
     const zIndex = canvas.getObjects().indexOf(obj);
     const baseName = obj.name || 'Foto';
+    const prevFilters = obj.filters ? [...obj.filters] : [];
     isHistoryProcessing = true;
 
-    fabric.Image.fromURL(offscreenCanvas.toDataURL('image/png'), function (newImg) {
-        newImg.set({
-            left: obj.left, top: obj.top, angle: obj.angle,
-            originX: obj.originX, originY: obj.originY,
+    canvasToFabricImage(
+        offscreenCanvas,
+        {
+            left: obj.left,
+            top: obj.top,
+            angle: obj.angle,
+            originX: obj.originX,
+            originY: obj.originY,
             opacity: obj.opacity,
             globalCompositeOperation: obj.globalCompositeOperation,
             name: baseName.includes('(x2 Res)') ? baseName : `${baseName} (x2 Res)`,
-            scaleX: obj.scaleX / 2, scaleY: obj.scaleY / 2
-        });
-        if (obj.filters && obj.filters.length > 0) {
-            newImg.filters = [...obj.filters];
-            newImg.applyFilters();
+            scaleX: obj.scaleX / 2,
+            scaleY: obj.scaleY / 2
+        },
+        (newImg) => {
+            if (prevFilters.length > 0) {
+                newImg.filters = prevFilters;
+                newImg.applyFilters();
+            }
+            canvas.remove(obj);
+            canvas.insertAt(newImg, Math.max(0, zIndex), false);
+            canvas.setActiveObject(newImg);
+            isHistoryProcessing = false;
+            saveHistory();
+            updateLayersPanel();
+            updateInfoBar();
+            syncPropertiesPanel();
+            canvas.renderAll();
+            showToast(`Resolución duplicada a ${targetWidth} × ${targetHeight} px.`, 'info');
+        },
+        () => {
+            isHistoryProcessing = false;
+            showToast('No se pudo duplicar la resolución (memoria insuficiente).', 'error');
         }
-        canvas.remove(obj);
-        canvas.insertAt(newImg, zIndex, false);
-        canvas.setActiveObject(newImg);
-        isHistoryProcessing = false;
-        saveHistory();
-        updateLayersPanel();
-        updateInfoBar();
-        syncPropertiesPanel();
-        canvas.renderAll();
-        showToast(`Resolución duplicada a ${targetWidth} × ${targetHeight} px.`, 'info');
-    });
+    );
 });
 
 // ==========================================
@@ -2819,6 +3282,8 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
     if (!guardUnlocked(obj)) return;
 
     const btnAi = document.getElementById('tool-ai');
+    let tempC = null;
+    let resizeMaskC = null;
 
     try {
         btnAi.classList.add('is-loading');
@@ -2837,7 +3302,7 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
 
         showToast('Recortando fondo...', 'info', 0);
         const originalEl = obj._element;
-        const tempC = document.createElement('canvas');
+        tempC = document.createElement('canvas');
         tempC.width = originalEl.width;
         tempC.height = originalEl.height;
         const ctx = tempC.getContext('2d');
@@ -2848,11 +3313,15 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
         const maskCanvas = maskImage.toCanvas();
 
         const imgData = ctx.getImageData(0, 0, tempC.width, tempC.height);
-        const resizeMaskC = document.createElement('canvas');
-        resizeMaskC.width = tempC.width; resizeMaskC.height = tempC.height;
+        resizeMaskC = document.createElement('canvas');
+        resizeMaskC.width = tempC.width;
+        resizeMaskC.height = tempC.height;
         const maskCtx = resizeMaskC.getContext('2d');
         maskCtx.drawImage(maskCanvas, 0, 0, tempC.width, tempC.height);
         const maskPixels = maskCtx.getImageData(0, 0, tempC.width, tempC.height);
+        releaseCanvas(resizeMaskC);
+        resizeMaskC = null;
+        if (maskCanvas instanceof HTMLCanvasElement) releaseCanvas(maskCanvas);
 
         for (let i = 0; i < imgData.data.length; i += 4) {
             imgData.data[i + 3] = maskPixels.data[i];
@@ -2861,38 +3330,53 @@ document.getElementById('tool-ai').addEventListener('click', async () => {
 
         const zIndex = canvas.getObjects().indexOf(obj);
         const baseName = obj.name || 'Foto';
+        const prevFilters = obj.filters ? [...obj.filters] : [];
+        const outCanvas = tempC;
+        tempC = null; // canvasToFabricImage lo libera al finalizar toBlob
         isHistoryProcessing = true;
 
-        fabric.Image.fromURL(tempC.toDataURL('image/png'), function (newImg) {
-            newImg.set({
-                left: obj.left, top: obj.top,
-                scaleX: obj.scaleX, scaleY: obj.scaleY,
+        canvasToFabricImage(
+            outCanvas,
+            {
+                left: obj.left,
+                top: obj.top,
+                scaleX: obj.scaleX,
+                scaleY: obj.scaleY,
                 angle: obj.angle,
-                originX: obj.originX, originY: obj.originY,
+                originX: obj.originX,
+                originY: obj.originY,
                 opacity: obj.opacity,
                 globalCompositeOperation: obj.globalCompositeOperation,
                 name: baseName.includes('(Sin Fondo)') ? baseName : `${baseName} (Sin Fondo)`
-            });
-            if (obj.filters && obj.filters.length > 0) {
-                newImg.filters = [...obj.filters];
-                newImg.applyFilters();
+            },
+            (newImg) => {
+                if (prevFilters.length > 0) {
+                    newImg.filters = prevFilters;
+                    newImg.applyFilters();
+                }
+                canvas.remove(obj);
+                canvas.insertAt(newImg, Math.max(0, zIndex), false);
+                canvas.setActiveObject(newImg);
+                isHistoryProcessing = false;
+                saveHistory();
+                updateLayersPanel();
+                updateInfoBar();
+                syncPropertiesPanel();
+                canvas.renderAll();
+                showToast('Fondo eliminado correctamente.', 'info');
+            },
+            () => {
+                isHistoryProcessing = false;
+                showToast('No se pudo cargar el recorte de IA (memoria insuficiente).', 'error');
             }
-            canvas.remove(obj);
-            canvas.insertAt(newImg, zIndex, false);
-            canvas.setActiveObject(newImg);
-            isHistoryProcessing = false;
-            saveHistory();
-            updateLayersPanel();
-            updateInfoBar();
-            syncPropertiesPanel();
-            canvas.renderAll();
-            showToast('Fondo eliminado correctamente.', 'info');
-        });
+        );
     } catch (error) {
         console.error('Error en IA:', error);
         hideToast();
         showToast('Error al procesar con IA: ' + error.message, 'error', 4500);
     } finally {
+        releaseCanvas(tempC);
+        releaseCanvas(resizeMaskC);
         btnAi.classList.remove('is-loading');
         document.body.style.cursor = 'default';
     }
