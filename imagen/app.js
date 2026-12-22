@@ -1372,24 +1372,52 @@ const propsEmpty = $('props-empty'), propsContent = $('props-content'), propsLoc
 const propX = $('prop-x'), propY = $('prop-y'), propW = $('prop-w'), propH = $('prop-h'), btnPropLockRatio = $('btn-prop-lock-ratio');
 const propAngle = $('prop-angle'), propAngleSlider = $('prop-angle-slider'), propAlignBtns = document.querySelectorAll('.prop-align-btn');
 const btnPropFitCanvas = $('btn-prop-fit-canvas'), btnPropResetTransform = $('btn-prop-reset-transform');
+const propsAlignTitle = $('props-align-title');
+const propsDistHint = $('props-dist-hint');
+const btnDistH = $('btn-dist-h');
+const btnDistV = $('btn-dist-v');
 
 function syncPropertiesPanel() {
-    const obj = canvas.getActiveObject(), valid = isEditableSingleLayer(obj);
+    const obj = canvas.getActiveObject();
+    const isSingle = isEditableSingleLayer(obj);
+    const isMulti = !!obj && obj.type === 'activeSelection';
+    const valid = isSingle || isMulti;
+
     propsEmpty.style.display = valid ? 'none' : 'block';
     propsContent.style.display = valid ? 'flex' : 'none';
     if (!valid) return;
-    const locked = !!obj.locked;
+
+    const members = isMulti ? obj.getObjects().filter(o => o && !o.locked) : [];
+    const locked = isSingle && !!obj.locked;
+
     propsLockBanner.classList.toggle('visible', locked);
-    propsLayerMeta.textContent = obj.type === 'image' ? 'Imagen' : (obj.type === 'i-text' ? 'Texto' : 'Vector');
-    const br = obj.getBoundingRect(true, true), angle = Math.round(((obj.angle || 0) + 180) % 360 - 180);
+    propsLayerMeta.textContent = isMulti
+        ? `${members.length} capas`
+        : (obj.type === 'image' ? 'Imagen' : (obj.type === 'i-text' ? 'Texto' : 'Vector'));
+
+    const br = obj.getBoundingRect(true, true);
+    const angle = Math.round(((obj.angle || 0) + 180) % 360 - 180);
+
     if (document.activeElement !== propX) propX.value = Math.round(br.left);
     if (document.activeElement !== propY) propY.value = Math.round(br.top);
-    if (document.activeElement !== propW) propW.value = Math.round(obj.getScaledWidth());
-    if (document.activeElement !== propH) propH.value = Math.round(obj.getScaledHeight());
+    if (document.activeElement !== propW) propW.value = Math.round(isMulti ? br.width : obj.getScaledWidth());
+    if (document.activeElement !== propH) propH.value = Math.round(isMulti ? br.height : obj.getScaledHeight());
     if (document.activeElement !== propAngle) propAngle.value = Math.round(obj.angle || 0);
     if (document.activeElement !== propAngleSlider) propAngleSlider.value = Math.max(-180, Math.min(180, angle));
-    [propX, propY, propW, propH, propAngle, propAngleSlider, btnPropFitCanvas, btnPropResetTransform].forEach(el => el.disabled = locked);
-    propAlignBtns.forEach(btn => btn.disabled = locked);
+
+    [propX, propY, propW, propH, propAngle, propAngleSlider, btnPropFitCanvas, btnPropResetTransform].forEach(el => {
+        el.disabled = locked || isMulti;
+    });
+
+    if (propsAlignTitle) propsAlignTitle.textContent = isMulti ? 'Alinear selección' : 'Alinear al lienzo';
+    propAlignBtns.forEach(btn => {
+        btn.disabled = isMulti ? members.length < 2 : locked;
+    });
+
+    const canDistribute = isMulti && members.length >= 3;
+    btnDistH.disabled = !canDistribute;
+    btnDistV.disabled = !canDistribute;
+    if (propsDistHint) propsDistHint.textContent = canDistribute ? 'Listo' : '3+ capas';
 }
 
 $('btn-props-unlock').addEventListener('click', () => { const o = canvas.getActiveObject(); if (isEditableSingleLayer(o)) setLayerLocked(o, false); });
@@ -1445,16 +1473,119 @@ propAngle.addEventListener('change', () => applyNumericAngle(parseFloat(propAngl
 
 propAlignBtns.forEach(btn => btn.addEventListener('click', () => {
     const obj = canvas.getActiveObject();
-    if (!isEditableSingleLayer(obj) || !guardUnlocked(obj)) return;
-    const br = obj.getBoundingRect(true, true), m = btn.dataset.align;
-    if (m === 'left') obj.set('left', obj.left - br.left);
-    else if (m === 'center-h') obj.set('left', obj.left + (canvas.width - br.width) / 2 - br.left);
-    else if (m === 'right') obj.set('left', obj.left + (canvas.width - br.width) - br.left);
-    else if (m === 'top') obj.set('top', obj.top - br.top);
-    else if (m === 'center-v') obj.set('top', obj.top + (canvas.height - br.height) / 2 - br.top);
-    else if (m === 'bottom') obj.set('top', obj.top + (canvas.height - br.height) - br.top);
-    obj.setCoords(); canvas.renderAll(); syncPropertiesPanel(); saveHistory();
+    const mode = btn.dataset.align;
+
+    // 1 capa: alinea contra el lienzo
+    if (isEditableSingleLayer(obj)) {
+        if (!guardUnlocked(obj)) return;
+        const br = obj.getBoundingRect(true, true);
+        if (mode === 'left') obj.set('left', obj.left - br.left);
+        else if (mode === 'center-h') obj.set('left', obj.left + (canvas.width - br.width) / 2 - br.left);
+        else if (mode === 'right') obj.set('left', obj.left + (canvas.width - br.width) - br.left);
+        else if (mode === 'top') obj.set('top', obj.top - br.top);
+        else if (mode === 'center-v') obj.set('top', obj.top + (canvas.height - br.height) / 2 - br.top);
+        else if (mode === 'bottom') obj.set('top', obj.top + (canvas.height - br.height) - br.top);
+        obj.setCoords();
+        canvas.renderAll();
+        syncPropertiesPanel();
+        saveHistory();
+        return;
+    }
+
+    // 2+ capas: alinea los elementos entre sí respecto a la caja de la selección
+    if (obj && obj.type === 'activeSelection') {
+        const members = obj.getObjects().filter(o => o && !o.locked);
+        if (members.length < 2) return;
+
+        canvas.discardActiveObject();
+        const items = members.map(o => {
+            o.setCoords();
+            return { obj: o, br: o.getBoundingRect(true, true) };
+        });
+
+        const minL = Math.min(...items.map(i => i.br.left));
+        const maxR = Math.max(...items.map(i => i.br.left + i.br.width));
+        const midX = (minL + maxR) / 2;
+        const minT = Math.min(...items.map(i => i.br.top));
+        const maxB = Math.max(...items.map(i => i.br.top + i.br.height));
+        const midY = (minT + maxB) / 2;
+
+        for (const { obj: o, br } of items) {
+            if (mode === 'left') o.set('left', o.left + (minL - br.left));
+            else if (mode === 'center-h') o.set('left', o.left + (midX - (br.left + br.width / 2)));
+            else if (mode === 'right') o.set('left', o.left + (maxR - (br.left + br.width)));
+            else if (mode === 'top') o.set('top', o.top + (minT - br.top));
+            else if (mode === 'center-v') o.set('top', o.top + (midY - (br.top + br.height / 2)));
+            else if (mode === 'bottom') o.set('top', o.top + (maxB - (br.top + br.height)));
+            o.setCoords();
+        }
+
+        const sel = new fabric.ActiveSelection(members, { canvas });
+        canvas.setActiveObject(sel);
+        sel.setCoords();
+        canvas.renderAll();
+        updateInfoBar();
+        syncPropertiesPanel();
+        saveHistory(true, 'Alinear selección');
+    }
 }));
+
+function distributeActiveSelection(axis) {
+    const active = canvas.getActiveObject();
+    if (!active || active.type !== 'activeSelection') {
+        return showToast('Selecciona al menos 3 capas para distribuir.', 'info', 1800);
+    }
+
+    const members = active.getObjects().filter(o => o && !o.locked);
+    if (members.length < 3) {
+        return showToast('Se necesitan al menos 3 capas desbloqueadas para distribuir.', 'error', 2000);
+    }
+
+    canvas.discardActiveObject();
+
+    const items = members.map(o => {
+        o.setCoords();
+        const br = o.getBoundingRect(true, true);
+        return {
+            obj: o,
+            start: axis === 'h' ? br.left : br.top,
+            size: axis === 'h' ? br.width : br.height,
+            end: axis === 'h' ? (br.left + br.width) : (br.top + br.height),
+            center: axis === 'h' ? (br.left + br.width / 2) : (br.top + br.height / 2)
+        };
+    });
+
+    items.sort((a, b) => (a.center - b.center) || (a.start - b.start));
+
+    const first = items[0];
+    const last = items[items.length - 1];
+    const middleSizes = items.slice(1, -1).reduce((acc, it) => acc + it.size, 0);
+    const gap = (last.start - first.end - middleSizes) / (items.length - 1);
+
+    let cursor = first.end + gap;
+    for (let i = 1; i < items.length - 1; i++) {
+        const it = items[i];
+        const delta = cursor - it.start;
+        if (axis === 'h') it.obj.set('left', it.obj.left + delta);
+        else it.obj.set('top', it.obj.top + delta);
+        it.obj.setCoords();
+        cursor += it.size + gap;
+    }
+
+    const sel = new fabric.ActiveSelection(members, { canvas });
+    canvas.setActiveObject(sel);
+    sel.setCoords();
+    canvas.renderAll();
+    updateInfoBar();
+    syncPropertiesPanel();
+
+    const label = axis === 'h' ? 'Distribuir horizontalmente' : 'Distribuir verticalmente';
+    saveHistory(true, label);
+    showToast(`${label} (${Math.round(gap)} px entre capas).`, 'info', 1800);
+}
+
+btnDistH.addEventListener('click', () => distributeActiveSelection('h'));
+btnDistV.addEventListener('click', () => distributeActiveSelection('v'));
 
 btnPropFitCanvas.addEventListener('click', () => {
     const obj = canvas.getActiveObject();
@@ -2837,7 +2968,7 @@ const btnToggleSnap = $('btnToggleSnap'), btnToggleLockGuides = $('btnToggleLock
 
 let showRulers = isDesktopViewport(), showGrid = false, showGuides = true, snapEnabled = true, lockGuides = false, gridSize = 50;
 let userGuides = [], nextGuideSeq = 0, rulerCursorClientX = null, rulerCursorClientY = null;
-let activeSmartGuides = [], snapPeerCache = null;
+let activeSmartGuides = [], activeSpacingGuides = [], snapPeerCache = null;
 
 function getWorkspaceTransformMetrics() {
     const cRect = container.getBoundingClientRect(), wRect = workspace.getBoundingClientRect();
@@ -3045,6 +3176,7 @@ function clearSnappedGuideHighlights() {
 
 function clearSmartGuides() {
     activeSmartGuides = [];
+    activeSpacingGuides = [];
     snapPeerCache = null;
     clearSnappedGuideHighlights();
 }
@@ -3087,9 +3219,244 @@ function pushMergedSmartGuide(list, guide) {
     }
 }
 
+// --- DETECCIÓN DE ESPACIADO EQUIDISTANTE ENTRE 3 O MÁS CAPAS ---
+function getAxisBounds(box, axis) {
+    return axis === 'h'
+        ? { start: box.left, end: box.right, center: box.centerX, size: box.right - box.left, cStart: box.top, cEnd: box.bottom }
+        : { start: box.top, end: box.bottom, center: box.centerY, size: box.bottom - box.top, cStart: box.left, cEnd: box.right };
+}
+
+function getCrossOverlap(a, b, axis) {
+    const ab = getAxisBounds(a, axis);
+    const bb = getAxisBounds(b, axis);
+    const lo = Math.max(ab.cStart, bb.cStart);
+    const hi = Math.min(ab.cEnd, bb.cEnd);
+    return hi > lo ? { lo, hi, mid: (lo + hi) / 2 } : null;
+}
+
+function findNearestPeerInDir(refBox, peers, dir, axis, allowOverlap = 0) {
+    const ref = getAxisBounds(refBox, axis);
+    let best = null;
+    let bestDist = Infinity;
+
+    for (const p of peers) {
+        if (p === refBox || !getCrossOverlap(refBox, p, axis)) continue;
+        const pb = getAxisBounds(p, axis);
+        if (dir < 0) {
+            if (pb.center < ref.center && pb.end <= ref.start + allowOverlap) {
+                const d = ref.start - pb.end;
+                if (d < bestDist) { bestDist = d; best = p; }
+            }
+        } else if (pb.center > ref.center && pb.start >= ref.end - allowOverlap) {
+            const d = pb.start - ref.end;
+            if (d < bestDist) { bestDist = d; best = p; }
+        }
+    }
+    return best;
+}
+
+function findSpacingSnapCandidate(box, peers, thresh, axis) {
+    if (peers.length < 2) return null;
+    const mb = getAxisBounds(box, axis);
+    const left1 = findNearestPeerInDir(box, peers, -1, axis, thresh);
+    const right1 = findNearestPeerInDir(box, peers, 1, axis, thresh);
+
+    let best = null;
+    const consider = (targetStart) => {
+        const delta = targetStart - mb.start;
+        const dist = Math.abs(delta);
+        if (dist < thresh && (!best || dist < best.dist)) {
+            best = { dist, delta, priority: 0.25 };
+        }
+    };
+
+    // Caso 1: Capa en medio de dos vecinas (A — M — B)
+    if (left1 && right1) {
+        const l1 = getAxisBounds(left1, axis);
+        const r1 = getAxisBounds(right1, axis);
+        const space = r1.start - l1.end;
+        if (space > mb.size + 1) {
+            consider(l1.end + (space - mb.size) / 2);
+        }
+    }
+
+    // Caso 2: Extendiendo hacia derecha / abajo (A — B — M)
+    if (left1) {
+        const left2 = findNearestPeerInDir(left1, peers, -1, axis, 0);
+        if (left2) {
+            const l1 = getAxisBounds(left1, axis);
+            const l2 = getAxisBounds(left2, axis);
+            const gap = l1.start - l2.end;
+            if (gap >= 1) consider(l1.end + gap);
+        }
+    }
+
+    // Caso 3: Extendiendo hacia izquierda / arriba (M — A — B)
+    if (right1) {
+        const right2 = findNearestPeerInDir(right1, peers, 1, axis, 0);
+        if (right2) {
+            const r1 = getAxisBounds(right1, axis);
+            const r2 = getAxisBounds(right2, axis);
+            const gap = r2.start - r1.end;
+            if (gap >= 1) consider(r1.start - gap - mb.size);
+        }
+    }
+
+    return best;
+}
+
+function buildNeighborChain(startBox, peers, dir, axis) {
+    const chain = [startBox];
+    const visited = new Set([startBox]);
+    let curr = startBox;
+
+    while (true) {
+        const next = findNearestPeerInDir(curr, peers, dir, axis, 0.5);
+        if (!next || visited.has(next)) break;
+        const cb = getAxisBounds(curr, axis);
+        const nb = getAxisBounds(next, axis);
+        const gap = dir < 0 ? (cb.start - nb.end) : (nb.start - cb.end);
+        if (gap < 0.8) break;
+        chain.push(next);
+        visited.add(next);
+        curr = next;
+    }
+    return chain;
+}
+
+function collectEquidistantGuides(box, peers, axis) {
+    if (peers.length < 2) return [];
+    const leftChain = buildNeighborChain(box, peers, -1, axis);
+    const rightChain = buildNeighborChain(box, peers, 1, axis);
+    const eps = 1.0;
+
+    const getGap = (first, second) => getAxisBounds(second, axis).start - getAxisBounds(first, axis).end;
+    const makeSegment = (first, second) => {
+        const a = getAxisBounds(first, axis);
+        const b = getAxisBounds(second, axis);
+        const ov = getCrossOverlap(first, second, axis);
+        if (!ov || b.start - a.end < 0.8) return null;
+        return { axis, start: a.end, end: b.start, dist: b.start - a.end, cLo: ov.lo, cHi: ov.hi, crossPos: ov.mid };
+    };
+
+    const gapL = leftChain.length > 1 ? getGap(leftChain[1], leftChain[0]) : null;
+    const gapR = rightChain.length > 1 ? getGap(rightChain[0], rightChain[1]) : null;
+    const out = [];
+    const pushSeg = (first, second) => { const s = makeSegment(first, second); if (s) out.push(s); };
+
+    if (gapL !== null && gapR !== null && Math.abs(gapL - gapR) <= eps) {
+        const refGap = (gapL + gapR) / 2;
+        pushSeg(leftChain[1], leftChain[0]);
+        pushSeg(rightChain[0], rightChain[1]);
+        for (let k = 1; k + 1 < leftChain.length; k++) {
+            if (Math.abs(getGap(leftChain[k + 1], leftChain[k]) - refGap) <= eps) pushSeg(leftChain[k + 1], leftChain[k]);
+            else break;
+        }
+        for (let k = 1; k + 1 < rightChain.length; k++) {
+            if (Math.abs(getGap(rightChain[k], rightChain[k + 1]) - refGap) <= eps) pushSeg(rightChain[k], rightChain[k + 1]);
+            else break;
+        }
+    } else {
+        if (gapL !== null && leftChain.length > 2 && Math.abs(getGap(leftChain[2], leftChain[1]) - gapL) <= eps) {
+            pushSeg(leftChain[1], leftChain[0]);
+            pushSeg(leftChain[2], leftChain[1]);
+            for (let k = 2; k + 1 < leftChain.length; k++) {
+                if (Math.abs(getGap(leftChain[k + 1], leftChain[k]) - gapL) <= eps) pushSeg(leftChain[k + 1], leftChain[k]);
+                else break;
+            }
+        }
+        if (gapR !== null && rightChain.length > 2 && Math.abs(getGap(rightChain[1], rightChain[2]) - gapR) <= eps) {
+            pushSeg(rightChain[0], rightChain[1]);
+            pushSeg(rightChain[1], rightChain[2]);
+            for (let k = 2; k + 1 < rightChain.length; k++) {
+                if (Math.abs(getGap(rightChain[k], rightChain[k + 1]) - gapR) <= eps) pushSeg(rightChain[k], rightChain[k + 1]);
+                else break;
+            }
+        }
+    }
+
+    return out;
+}
+
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+}
+
+function drawSpacingGuides(ctx, guides) {
+    if (!guides.length) return;
+    const zoom = Math.max(currentZoom, 0.2);
+    const px = 1 / zoom;
+    const tick = 5 * px;
+
+    ctx.save();
+    for (const g of guides) {
+        // Banda translúcida sutil en el área del hueco
+        ctx.fillStyle = 'rgba(255, 46, 178, 0.08)';
+        if (g.axis === 'h') ctx.fillRect(g.start, g.cLo, g.end - g.start, g.cHi - g.cLo);
+        else ctx.fillRect(g.cLo, g.start, g.cHi - g.cLo, g.end - g.start);
+
+        // Cota magenta con remates en los extremos
+        ctx.strokeStyle = '#ff2eb2';
+        ctx.lineWidth = 1.2 * px;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        if (g.axis === 'h') {
+            ctx.moveTo(g.start, g.crossPos); ctx.lineTo(g.end, g.crossPos);
+            ctx.moveTo(g.start, g.crossPos - tick); ctx.lineTo(g.start, g.crossPos + tick);
+            ctx.moveTo(g.end, g.crossPos - tick); ctx.lineTo(g.end, g.crossPos + tick);
+        } else {
+            ctx.moveTo(g.crossPos, g.start); ctx.lineTo(g.crossPos, g.end);
+            ctx.moveTo(g.crossPos - tick, g.start); ctx.lineTo(g.crossPos + tick, g.start);
+            ctx.moveTo(g.crossPos - tick, g.end); ctx.lineTo(g.crossPos + tick, g.end);
+        }
+        ctx.stroke();
+
+        // Etiqueta en píxeles (tamaño constante en pantalla)
+        const label = `${Math.round(g.dist)} px`;
+        const midMain = (g.start + g.end) / 2;
+        const midX = g.axis === 'h' ? midMain : g.crossPos;
+        const midY = g.axis === 'h' ? g.crossPos : midMain;
+        const gapScreenPx = (g.end - g.start) * zoom;
+
+        ctx.save();
+        ctx.translate(midX, midY);
+        ctx.scale(px, px);
+        ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        const pillW = Math.ceil(ctx.measureText(label).width) + 10;
+        const pillH = 16;
+
+        let ox = 0, oy = 0;
+        if (g.axis === 'h' && gapScreenPx < pillW + 8) oy = -14;
+        else if (g.axis === 'v' && gapScreenPx < pillH + 8) ox = pillW / 2 + 8;
+
+        drawRoundedRectPath(ctx, ox - pillW / 2, oy - pillH / 2, pillW, pillH, 4);
+        ctx.fillStyle = '#d91b8f';
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, ox, oy + 0.5);
+        ctx.restore();
+    }
+    ctx.restore();
+}
+
 canvas.on('object:moving', (opt) => {
     const obj = opt.target;
     activeSmartGuides = [];
+    activeSpacingGuides = [];
     clearSnappedGuideHighlights();
 
     if (!snapEnabled || (opt.e && (opt.e.ctrlKey || opt.e.metaKey))) return;
@@ -3104,7 +3471,7 @@ canvas.on('object:moving', (opt) => {
     const canvasXs = [0, canvas.width / 2, canvas.width];
     const canvasYs = [0, canvas.height / 2, canvas.height];
 
-    // Prioridad 0: guías de usuario, capas y lienzo; Prioridad 1: cuadrícula
+    // Prioridad 0: lienzo, guías y capas; Prioridad 0.25: espaciado equidistante; Prioridad 1: cuadrícula
     const xTargets = canvasXs.map(pos => ({ pos, priority: 0 }));
     const yTargets = canvasYs.map(pos => ({ pos, priority: 0 }));
 
@@ -3122,22 +3489,31 @@ canvas.on('object:moving', (opt) => {
         [box.top, box.bottom].forEach(v => yTargets.push({ pos: Math.round(v / gridSize) * gridSize, priority: 1 }));
     }
 
-    const pickBest = (points, targets) => {
-        let best = null;
+    const pickBetterCandidate = (a, b) => {
+        if (!a) return b;
+        if (!b) return a;
+        if (b.dist < a.dist - 0.75) return b;
+        if (Math.abs(b.dist - a.dist) <= 0.75 && b.priority < a.priority) return b;
+        return a;
+    };
+
+    const pickBest = (points, targets, spacingCand) => {
+        let best = spacingCand || null;
         for (const pt of points) {
             for (const t of targets) {
                 const dist = Math.abs(pt - t.pos);
                 if (dist >= thresh) continue;
-                const betterDist = !best || dist < best.dist - 0.75;
-                const tieBetterPrio = best && Math.abs(dist - best.dist) <= 0.75 && t.priority < best.priority;
-                if (betterDist || tieBetterPrio) best = { dist, delta: t.pos - pt, priority: t.priority };
+                best = pickBetterCandidate(best, { dist, delta: t.pos - pt, priority: t.priority });
             }
         }
         return best;
     };
 
-    const bestX = pickBest(xPts, xTargets);
-    const bestY = pickBest(yPts, yTargets);
+    const spacingX = findSpacingSnapCandidate(box, peerBoxes, thresh, 'h');
+    const spacingY = findSpacingSnapCandidate(box, peerBoxes, thresh, 'v');
+
+    const bestX = pickBest(xPts, xTargets, spacingX);
+    const bestY = pickBest(yPts, yTargets, spacingY);
 
     if (bestX) {
         obj.set({ left: obj.left + bestX.delta });
@@ -3147,9 +3523,11 @@ canvas.on('object:moving', (opt) => {
         obj.set({ top: obj.top + bestY.delta });
         box.top += bestY.delta; box.centerY += bestY.delta; box.bottom += bestY.delta;
     }
-    if (bestX || bestY) obj.setCoords();
+    if (bestX || bestY) {
+        obj.setCoords();
+        syncPropertiesPanel();
+    }
 
-    // Recopila todas las alineaciones exactas tras aplicar el imán
     const eps = 0.6;
     const snappedXs = [box.left, box.centerX, box.right];
     const snappedYs = [box.top, box.centerY, box.bottom];
@@ -3166,7 +3544,7 @@ canvas.on('object:moving', (opt) => {
         }
     }
 
-    // 2. Guías arrastrables de usuario (resalte en magenta)
+    // 2. Guías arrastrables de usuario (resaltadas en magenta)
     if (showGuides) {
         for (const g of userGuides) {
             const pts = g.axis === 'v' ? snappedXs : snappedYs;
@@ -3174,7 +3552,7 @@ canvas.on('object:moving', (opt) => {
         }
     }
 
-    // 3. Guías inteligentes entre capas (solo entre los objetos alineados)
+    // 3. Guías inteligentes entre capas (bordes y centros)
     for (const p of peerBoxes) {
         const peerXs = [p.left, p.centerX, p.right];
         const peerYs = [p.top, p.centerY, p.bottom];
@@ -3200,12 +3578,19 @@ canvas.on('object:moving', (opt) => {
             }
         }
     }
+
+    // 4. Indicadores de distancia equidistante entre 3 o más capas
+    activeSpacingGuides = [
+        ...collectEquidistantGuides(box, peerBoxes, 'h'),
+        ...collectEquidistantGuides(box, peerBoxes, 'v')
+    ];
 });
 
 canvas.on('object:modified', () => {
     clearSmartGuides();
     canvas.requestRenderAll();
 });
+canvas.on('selection:cleared', clearSmartGuides);
 
 canvas.on('after:render', (opt) => {
     const ctx = opt.ctx;
@@ -3218,7 +3603,6 @@ canvas.on('after:render', (opt) => {
         ctx.strokeStyle = '#ff2eb2';
         ctx.lineWidth = px;
 
-        // Dibuja primero las guías de lienzo y encima las de capa a capa
         const ordered = [
             ...activeSmartGuides.filter(g => g.kind === 'canvas'),
             ...activeSmartGuides.filter(g => g.kind === 'object')
@@ -3245,6 +3629,10 @@ canvas.on('after:render', (opt) => {
             ctx.stroke();
         }
         ctx.restore();
+    }
+
+    if (activeSpacingGuides.length > 0) {
+        drawSpacingGuides(ctx, activeSpacingGuides);
     }
 
     ctx.save();
