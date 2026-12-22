@@ -144,6 +144,12 @@ const proyectos = [
         ruta: 'aethelgard/index.html'
     },
     {
+        categoria: 'juegos',
+        titulo: 'GeoWorld 3D',
+        descripcion: 'Mundo abierto 3D.',
+        ruta: 'geoworld-3d/index.html'
+    },
+    {
         categoria: 'invent-sim',
         titulo: 'Simulador fisicas',
         descripcion: 'Simulador fisicas.',

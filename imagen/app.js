@@ -42,7 +42,12 @@ const ICONS = {
     image: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
     text: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
     shape: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>',
-    group: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>'
+    group: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+	chevronRight: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>',
+    edit: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
+	chevronUp: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>',
+    chevronDown: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>',
+	extract: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>'
 };
 
 const HISTORY_ICONS = {
@@ -678,6 +683,8 @@ function loadHistoryState(step) {
     const previousObjects = canvas.getObjects().slice();
     canvas.setWidth(state.width);
     canvas.setHeight(state.height);
+	
+	const savedExpandedPaths = getExpandedGroupPaths();
 
     canvas.loadFromJSON(state.json, function () {
         canvas.backgroundColor = state.backgroundColor || state.json.background || 'transparent';
@@ -686,6 +693,7 @@ function loadHistoryState(step) {
         loadedAssetIds.forEach(releaseAsset);
 
         canvas.renderAll();
+		restoreExpandedGroupPaths(savedExpandedPaths);
         updateLayersPanel();
         updateInfoBar();
         syncSelectQuickButtons();
@@ -1130,6 +1138,38 @@ let isLayerMultiSelectMode = false;
 let lastClickedLayerObj = null;
 let isSyncingLayerSelection = false;
 
+const expandedGroups = new WeakSet();
+
+function getExpandedGroupPaths() {
+    const paths = [];
+    const walk = (list, prefix) => {
+        list.forEach((obj, idx) => {
+            if (!obj || obj.type !== 'group') return;
+            const path = [...prefix, idx];
+            if (expandedGroups.has(obj)) paths.push(path);
+            walk(obj.getObjects(), path);
+        });
+    };
+    walk(canvas.getObjects().filter(o => o.name !== 'CropOverlay'), []);
+    return paths;
+}
+
+function restoreExpandedGroupPaths(paths) {
+    if (!Array.isArray(paths) || paths.length === 0) return;
+    const rootObjs = canvas.getObjects().filter(o => o.name !== 'CropOverlay');
+    for (const path of paths) {
+        let list = rootObjs;
+        let target = null;
+        for (let i = 0; i < path.length; i++) {
+            const candidate = list && list[path[i]];
+            if (!candidate || candidate.type !== 'group') { target = null; break; }
+            target = candidate;
+            list = candidate.getObjects();
+        }
+        if (target) expandedGroups.add(target);
+    }
+}
+
 function getSelectedLayerObjects() {
     const active = canvas.getActiveObject();
     if (!active || active.name === 'CropOverlay') return [];
@@ -1401,18 +1441,24 @@ function setLayerLocked(obj, locked) {
 function renderLayerThumbnail(obj, thumbCanvas) {
     const ctx = thumbCanvas.getContext('2d'), size = thumbCanvas.width;
     ctx.clearRect(0, 0, size, size);
+    const prevOp = obj.opacity, prevVis = obj.visible;
     let el = null;
     try {
-        const mult = Math.min(1, size / Math.max(obj.getScaledWidth(), obj.getScaledHeight(), 1));
-        const prevOp = obj.opacity, prevVis = obj.visible;
+        const w = obj.group ? Math.abs((obj.width || 1) * (obj.scaleX || 1)) : obj.getScaledWidth();
+        const h = obj.group ? Math.abs((obj.height || 1) * (obj.scaleY || 1)) : obj.getScaledHeight();
+        const mult = Math.min(1, size / Math.max(w, h, 1));
         obj.opacity = 1; obj.visible = true;
         el = obj.toCanvasElement({ multiplier: mult });
-        obj.opacity = prevOp; obj.visible = prevVis;
         if (!el || !el.width || !el.height) return false;
         const avail = size - 8, scale = Math.min(avail / el.width, avail / el.height);
         ctx.drawImage(el, (size - el.width * scale) / 2, (size - el.height * scale) / 2, el.width * scale, el.height * scale);
         return true;
-    } catch { return false; } finally { releaseCanvas(el); }
+    } catch {
+        return false;
+    } finally {
+        obj.opacity = prevOp; obj.visible = prevVis;
+        releaseCanvas(el);
+    }
 }
 
 function syncLayerHeaderControls() {
@@ -1491,20 +1537,30 @@ layerOpacitySlider.addEventListener('change', () => {
     if (isEditableSingleLayer(obj) && !obj.locked) { updateLayersPanel(); saveHistory(); }
 });
 
-function startRenameLayer(obj, nameSpan) {
+function startRenameLayer(obj, nameSpan, ancestors = []) {
+    const lockedAncestor = ancestors.find(a => a && a.locked);
+    if (lockedAncestor) {
+        return showToast('Desbloquea el grupo padre antes de renombrar sus capas.', 'error', 2200);
+    }
     const currentName = nameSpan.textContent, input = document.createElement('input');
     input.type = 'text'; input.value = currentName; input.className = 'layer-rename-input';
     let finished = false;
     const commit = () => {
         if (finished) return; finished = true;
         const newName = input.value.trim();
-        if (newName && newName !== currentName) { obj.set('name', newName); saveHistory(); }
+        if (newName && newName !== currentName) {
+            obj.set('name', newName);
+            saveHistory(true, ancestors.length ? `Renombrar: ${newName}` : null, 'edit');
+        }
         updateLayersPanel();
     };
     const cancel = () => { if (finished) return; finished = true; updateLayersPanel(); };
     input.addEventListener('click', e => e.stopPropagation());
     input.addEventListener('dblclick', e => e.stopPropagation());
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { e.preventDefault(); cancel(); } });
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
     input.addEventListener('blur', commit);
     nameSpan.replaceWith(input); input.focus(); input.select();
 }
@@ -1529,7 +1585,7 @@ function duplicateActiveLayer() {
 btnRenameLayer.addEventListener('click', () => {
     const obj = canvas.getActiveObject();
     if (!isEditableSingleLayer(obj)) return;
-    const nameSpan = layersList.querySelector('.layer-item.active .layer-name');
+    const nameSpan = layersList.querySelector('.layer-item.is-top-level.active .layer-name');
     if (nameSpan) startRenameLayer(obj, nameSpan);
 });
 btnDuplicateLayer.addEventListener('click', duplicateActiveLayer);
@@ -1543,13 +1599,13 @@ function attachLayerDragReorder(handle, li) {
         const startY = e.clientY;
         let moved = false, dropTargetLi = null, dropPosition = null;
         li.classList.add('is-dragging');
-        const clearInd = () => layersList.querySelectorAll('.layer-item').forEach(el => el.classList.remove('drag-over-top', 'drag-over-bottom'));
+        const clearInd = () => layersList.querySelectorAll('.layer-item.is-top-level').forEach(el => el.classList.remove('drag-over-top', 'drag-over-bottom'));
 
         const onMove = (ev) => {
             if (Math.abs(ev.clientY - startY) > 4) moved = true;
             if (!moved) return;
             clearInd(); dropTargetLi = null; dropPosition = null;
-            for (const item of layersList.querySelectorAll('.layer-item')) {
+            for (const item of layersList.querySelectorAll('.layer-item.is-top-level')) {
                 if (item === li) continue;
                 const rect = item.getBoundingClientRect();
                 if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
@@ -1566,7 +1622,7 @@ function attachLayerDragReorder(handle, li) {
             handle.removeEventListener('pointercancel', onEnd);
             li.classList.remove('is-dragging'); clearInd();
             if (!moved || !dropTargetLi || !dropPosition) return;
-            const items = Array.from(layersList.querySelectorAll('.layer-item')).filter(el => el !== li);
+            const items = Array.from(layersList.querySelectorAll('.layer-item.is-top-level')).filter(el => el !== li);
             const targetIdx = items.indexOf(dropTargetLi);
             if (targetIdx === -1) return;
             items.splice(dropPosition === 'top' ? targetIdx : targetIdx + 1, 0, li);
@@ -1580,6 +1636,470 @@ function attachLayerDragReorder(handle, li) {
     });
 }
 
+function toggleChildLayerVisibility(child, ancestors, childLabel) {
+    const lockedAncestor = ancestors.find(a => a && a.locked);
+    if (lockedAncestor) {
+        return showToast('Desbloquea el grupo padre para cambiar la visibilidad de sus capas.', 'error', 2200);
+    }
+    if (child.locked) {
+        return showToast('La capa hija está bloqueada.', 'error', 1800);
+    }
+
+    child.set('visible', !child.visible);
+    child.set('dirty', true);
+    ancestors.forEach(group => group.set('dirty', true));
+
+    canvas.requestRenderAll();
+    updateLayersPanel();
+    saveHistory(true, `${child.visible ? 'Mostrar' : 'Ocultar'}: ${childLabel}`, 'layers');
+
+    if (child.visible && ancestors.some(a => !a.visible)) {
+        showToast('Grupo padre oculto: muestra el grupo para ver esta capa.', 'info', 2200);
+    }
+}
+
+function moveChildLayerInGroup(parentGroup, ancestors, child, targetIndex, actionLabel) {
+    if (ancestors.some(a => a && a.locked)) {
+        return showToast('Desbloquea el grupo padre antes de reordenar sus capas.', 'error', 2200);
+    }
+    if (child.locked) {
+        return showToast('La capa hija está bloqueada.', 'error', 1800);
+    }
+
+    const list = parentGroup && parentGroup._objects;
+    if (!Array.isArray(list) || list.length < 2) return;
+
+    const fromIdx = list.indexOf(child);
+    if (fromIdx === -1) return;
+
+    const toIdx = Math.max(0, Math.min(list.length - 1, targetIndex));
+    if (fromIdx === toIdx) return;
+
+    list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, child);
+
+    child.set('dirty', true);
+    ancestors.forEach(group => {
+        group.set('dirty', true);
+        group.setCoords();
+    });
+
+    canvas.requestRenderAll();
+    updateLayersPanel();
+    saveHistory(true, actionLabel, 'layers');
+}
+
+function attachChildLayerDragReorder(handle, li, parentGroup, ancestors, child, childLabel) {
+    const isBlocked = () =>
+        ancestors.some(a => a && a.locked) ||
+        !!child.locked ||
+        !Array.isArray(parentGroup._objects) ||
+        parentGroup._objects.length < 2;
+
+    handle.addEventListener('pointerdown', (e) => {
+        if (e.button === 2 || isBlocked()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        try { handle.setPointerCapture(e.pointerId); } catch {}
+
+        const startY = e.clientY;
+        let moved = false;
+        let dropTargetLi = null;
+        let dropPosition = null;
+        li.classList.add('is-dragging');
+
+        const getSiblings = () => Array.from(layersList.querySelectorAll('.layer-item.is-child'))
+            .filter(el => el._parentGroup === parentGroup);
+        const clearInd = () => getSiblings().forEach(el => el.classList.remove('drag-over-top', 'drag-over-bottom'));
+
+        const onMove = (ev) => {
+            if (Math.abs(ev.clientY - startY) > 4) moved = true;
+            if (!moved) return;
+            clearInd();
+            dropTargetLi = null;
+            dropPosition = null;
+
+            for (const item of getSiblings()) {
+                if (item === li) continue;
+                const rect = item.getBoundingClientRect();
+                if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+                    dropTargetLi = item;
+                    dropPosition = ev.clientY < (rect.top + rect.height / 2) ? 'top' : 'bottom';
+                    item.classList.add(dropPosition === 'top' ? 'drag-over-top' : 'drag-over-bottom');
+                    break;
+                }
+            }
+        };
+
+        const onEnd = () => {
+            handle.removeEventListener('pointermove', onMove);
+            handle.removeEventListener('pointerup', onEnd);
+            handle.removeEventListener('pointercancel', onEnd);
+            li.classList.remove('is-dragging');
+            clearInd();
+            if (!moved || !dropTargetLi || !dropPosition) return;
+
+            const items = getSiblings().filter(el => el !== li);
+            const targetIdx = items.indexOf(dropTargetLi);
+            if (targetIdx === -1) return;
+
+            items.splice(dropPosition === 'top' ? targetIdx : targetIdx + 1, 0, li);
+            const nextOrder = items.slice().reverse().map(el => el._fabricObj).filter(Boolean);
+            const list = parentGroup._objects;
+            if (!Array.isArray(list) || nextOrder.length !== list.length) return;
+            if (!nextOrder.some((obj, idx) => obj !== list[idx])) return;
+
+            list.splice(0, list.length, ...nextOrder);
+            child.set('dirty', true);
+            ancestors.forEach(group => {
+                group.set('dirty', true);
+                group.setCoords();
+            });
+
+            canvas.requestRenderAll();
+            updateLayersPanel();
+            saveHistory(true, `Reordenar en grupo: ${childLabel}`, 'layers');
+        };
+
+        handle.addEventListener('pointermove', onMove);
+        handle.addEventListener('pointerup', onEnd);
+        handle.addEventListener('pointercancel', onEnd);
+    });
+}
+
+function applyMatrixToObject(obj, matrix) {
+    const opt = fabric.util.qrDecompose(matrix);
+    obj.set({
+        scaleX: Math.abs(opt.scaleX),
+        scaleY: Math.abs(opt.scaleY),
+        flipX: opt.scaleX < 0,
+        flipY: opt.scaleY < 0,
+        skewX: opt.skewX,
+        skewY: opt.skewY,
+        angle: opt.angle
+    });
+    obj.setPositionByOrigin(new fabric.Point(opt.translateX, opt.translateY), 'center', 'center');
+    obj.setCoords();
+}
+
+function refitGroupBoundsPreservingChildren(group) {
+    const children = group._objects;
+    if (!Array.isArray(children) || children.length === 0) return;
+
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const s of children) {
+        const dim = s._getNonTransformedDimensions();
+        const hw = dim.x / 2, hh = dim.y / 2;
+        const m = s.calcOwnMatrix();
+        const corners = [
+            fabric.util.transformPoint(new fabric.Point(-hw, -hh), m),
+            fabric.util.transformPoint(new fabric.Point(hw, -hh), m),
+            fabric.util.transformPoint(new fabric.Point(hw, hh), m),
+            fabric.util.transformPoint(new fabric.Point(-hw, hh), m)
+        ];
+        for (const pt of corners) {
+            if (pt.x < minX) minX = pt.x;
+            if (pt.x > maxX) maxX = pt.x;
+            if (pt.y < minY) minY = pt.y;
+            if (pt.y > maxY) maxY = pt.y;
+        }
+    }
+
+    const newW = Math.max(1, maxX - minX);
+    const newH = Math.max(1, maxY - minY);
+    const dx = (minX + maxX) / 2;
+    const dy = (minY + maxY) / 2;
+
+    const oldGroupMatrix = group.calcOwnMatrix();
+    const newCenterOuter = fabric.util.transformPoint(new fabric.Point(dx, dy), oldGroupMatrix);
+
+    for (const s of children) {
+        s.left -= dx;
+        s.top -= dy;
+        s.set('dirty', true);
+        s.setCoords();
+    }
+
+    group.set({ width: newW, height: newH, dirty: true });
+    group.setPositionByOrigin(newCenterOuter, 'center', 'center');
+    group.setCoords();
+}
+
+function extractChildLayerFromGroup(parentGroup, ancestors, child, childLabel) {
+    if (ancestors.some(a => a && a.locked)) {
+        return showToast('Desbloquea el grupo padre antes de extraer sus capas.', 'error', 2200);
+    }
+    if (child.locked) {
+        return showToast('La capa hija está bloqueada.', 'error', 1800);
+    }
+    if (!parentGroup || !Array.isArray(parentGroup._objects)) return;
+
+    const childIdx = parentGroup._objects.indexOf(child);
+    if (childIdx === -1) return;
+
+    const rootGroup = ancestors[0];
+    const rootIdx = canvas.getObjects().indexOf(rootGroup);
+
+    // Calcular matriz mundial exacta y propiedades visuales heredadas antes de tocar los grupos
+    let worldMatrix = child.calcOwnMatrix();
+    let effOpacity = child.opacity ?? 1;
+    let effBlend = child.globalCompositeOperation || 'source-over';
+    let effVisible = child.visible !== false;
+
+    for (let i = ancestors.length - 1; i >= 0; i--) {
+        const g = ancestors[i];
+        worldMatrix = fabric.util.multiplyTransformMatrices(g.calcOwnMatrix(), worldMatrix);
+        effOpacity *= (g.opacity ?? 1);
+        if (effBlend === 'source-over' && g.globalCompositeOperation && g.globalCompositeOperation !== 'source-over') {
+            effBlend = g.globalCompositeOperation;
+        }
+        if (g.visible === false) effVisible = false;
+    }
+
+    let rootGroupRemoved = false;
+
+    isHistoryProcessing = true;
+    isSyncingLayerSelection = true;
+    try {
+        canvas.discardActiveObject();
+
+        // Extraer la hija del contenedor padre directo
+        parentGroup._objects.splice(childIdx, 1);
+        delete child.group;
+
+        // Reajustar caja de padre y ancestros (o eliminar si alguno queda vacío)
+        for (let i = ancestors.length - 1; i >= 0; i--) {
+            const grp = ancestors[i];
+            if (!Array.isArray(grp._objects) || grp._objects.length === 0) {
+                if (i > 0) {
+                    const outer = ancestors[i - 1];
+                    const gIdx = outer._objects.indexOf(grp);
+                    if (gIdx > -1) outer._objects.splice(gIdx, 1);
+                } else {
+                    canvas.remove(grp);
+                    rootGroupRemoved = true;
+                }
+                if (grp._cacheCanvas) {
+                    releaseCanvas(grp._cacheCanvas);
+                    grp._cacheCanvas = null;
+                    grp._cacheContext = null;
+                }
+                expandedGroups.delete(grp);
+            } else {
+                refitGroupBoundsPreservingChildren(grp);
+            }
+        }
+
+        // Restaurar controles y aplicar transformación mundial en el nivel principal
+        const isLocked = !!child.locked;
+        if (Object.prototype.hasOwnProperty.call(child, '__origHasControls')) {
+            child.hasControls = isLocked ? false : child.__origHasControls;
+            delete child.__origHasControls;
+        } else {
+            child.hasControls = !isLocked;
+        }
+
+        child.set({
+            opacity: Number(effOpacity.toFixed(3)),
+            globalCompositeOperation: effBlend,
+            visible: effVisible,
+            selectable: !isLocked,
+            evented: !isLocked,
+            dirty: true
+        });
+        applyMatrixToObject(child, worldMatrix);
+
+        const targetZ = rootIdx >= 0
+            ? (rootGroupRemoved ? rootIdx : rootIdx + 1)
+            : canvas.getObjects().length;
+
+        canvas.insertAt(child, Math.min(Math.max(0, targetZ), canvas.getObjects().length), false);
+        if (cropRect) cropRect.bringToFront();
+
+        if (!isLocked) canvas.setActiveObject(child);
+        canvas.requestRenderAll();
+    } finally {
+        isSyncingLayerSelection = false;
+        isHistoryProcessing = false;
+    }
+
+    lastClickedLayerObj = child;
+    updateLayersPanel();
+    updateInfoBar();
+    syncSelectQuickButtons();
+    syncPropertiesPanel();
+    syncSlidersFromActiveObject();
+    syncTextControlsFromActive();
+    saveHistory(true, `Extraer de grupo: ${childLabel}`, 'layers');
+    showToast(`"${childLabel}" extraída al nivel principal.`, 'info', 1800);
+}
+
+function appendGroupChildRows(groupObj, ancestors, depth, parentHidden) {
+    const children = Array.isArray(groupObj._objects) ? groupObj._objects : [];
+    const rootGroup = ancestors[0];
+    const ancestorLocked = ancestors.some(a => a && a.locked);
+    const canReorderGroup = !ancestorLocked && children.length > 1;
+
+    for (let i = children.length - 1; i >= 0; i--) {
+        const child = children[i];
+        const li = document.createElement('li');
+        const isGroup = child.type === 'group';
+        const childName = child.name || `${child.type.charAt(0).toUpperCase() + child.type.slice(1)} ${i + 1}`;
+        const childLocked = ancestorLocked || !!child.locked;
+
+        li.className = 'layer-item is-child';
+        li._fabricObj = child;
+        li._parentGroup = groupObj;
+        li.style.setProperty('--depth', String(Math.min(depth, 4)));
+        if (!child.visible) li.classList.add('is-hidden');
+        if (parentHidden) li.classList.add('is-parent-hidden');
+
+        li.addEventListener('click', (e) => {
+            if (e.target.closest('button') || e.target.closest('.layer-drag-handle') || e.target.tagName === 'INPUT') return;
+            if (canvas.getActiveObject() !== rootGroup) {
+                lastClickedLayerObj = rootGroup;
+                setLayerSelection([rootGroup]);
+            }
+        });
+
+        const dragHandle = document.createElement('span');
+        const dragEnabled = canReorderGroup && !child.locked;
+        dragHandle.className = `layer-drag-handle${dragEnabled ? '' : ' is-disabled'}`;
+        dragHandle.title = dragEnabled ? 'Arrastrar para reordenar dentro del grupo' : 'No reordenable';
+        dragHandle.innerHTML = ICONS.grip;
+        attachChildLayerDragReorder(dragHandle, li, groupObj, ancestors, child, childName);
+
+        const expandControl = isGroup
+            ? createLayerExpandButton(child)
+            : Object.assign(document.createElement('span'), { className: 'layer-expand-spacer' });
+
+        const thumbWrap = createLayerThumbElement(child);
+
+        const metaDiv = document.createElement('div');
+        metaDiv.className = 'layer-meta';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'layer-name';
+        nameSpan.title = 'Doble clic o pulsa el lápiz para renombrar';
+        nameSpan.textContent = childName;
+        nameSpan.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
+            startRenameLayer(child, nameSpan, ancestors);
+        });
+
+        const subMeta = document.createElement('span');
+        subMeta.className = 'layer-submeta';
+        const blendText = `${BLEND_MODE_LABELS[child.globalCompositeOperation || 'source-over'] || 'Normal'} · ${Math.round((child.opacity ?? 1) * 100)}%`;
+        if (isGroup) {
+            const count = typeof child.size === 'function' ? child.size() : (child._objects?.length || 0);
+            subMeta.innerHTML = `<span class="layer-group-badge">Grupo · ${count}</span>${blendText}`;
+        } else {
+            subMeta.textContent = blendText;
+        }
+        metaDiv.append(nameSpan, subMeta);
+
+        const actionsDiv = document.createElement('div');
+        actionsDiv.className = 'layer-actions';
+
+        const orderStack = document.createElement('div');
+        orderStack.className = 'layer-order-stack';
+
+        const btnUp = document.createElement('button');
+        btnUp.type = 'button';
+        btnUp.innerHTML = ICONS.chevronUp;
+        btnUp.title = 'Subir capa dentro del grupo (traer adelante)';
+        btnUp.disabled = childLocked || i >= children.length - 1;
+        btnUp.onclick = (e) => {
+            e.stopPropagation();
+            moveChildLayerInGroup(groupObj, ancestors, child, i + 1, `Subir en grupo: ${childName}`);
+        };
+
+        const btnDown = document.createElement('button');
+        btnDown.type = 'button';
+        btnDown.innerHTML = ICONS.chevronDown;
+        btnDown.title = 'Bajar capa dentro del grupo (enviar atrás)';
+        btnDown.disabled = childLocked || i <= 0;
+        btnDown.onclick = (e) => {
+            e.stopPropagation();
+            moveChildLayerInGroup(groupObj, ancestors, child, i - 1, `Bajar en grupo: ${childName}`);
+        };
+
+        orderStack.append(btnUp, btnDown);
+		
+		const btnExtract = document.createElement('button');
+        btnExtract.type = 'button';
+        btnExtract.className = 'btn-extract-child';
+        btnExtract.innerHTML = ICONS.extract;
+        btnExtract.title = 'Extraer capa al nivel principal (sin desagrupar el resto)';
+        btnExtract.disabled = childLocked;
+        btnExtract.onclick = (e) => {
+            e.stopPropagation();
+            extractChildLayerFromGroup(groupObj, ancestors, child, childName);
+        };
+		
+        const btnEdit = document.createElement('button');
+        btnEdit.type = 'button';
+        btnEdit.innerHTML = ICONS.edit;
+        btnEdit.title = 'Renombrar capa hija';
+        btnEdit.disabled = ancestorLocked;
+        btnEdit.onclick = (e) => {
+            e.stopPropagation();
+            startRenameLayer(child, nameSpan, ancestors);
+        };
+
+        const btnVis = document.createElement('button');
+        btnVis.type = 'button';
+        btnVis.innerHTML = child.visible ? ICONS.eye : ICONS.eyeOff;
+        btnVis.title = child.visible ? 'Ocultar capa hija' : 'Mostrar capa hija';
+        btnVis.disabled = childLocked;
+        btnVis.onclick = (e) => {
+            e.stopPropagation();
+            toggleChildLayerVisibility(child, ancestors, childName);
+        };
+
+        actionsDiv.append(orderStack, btnExtract, btnEdit, btnVis);
+        li.append(dragHandle, expandControl, thumbWrap, metaDiv, actionsDiv);
+        layersList.appendChild(li);
+
+        if (isGroup && expandedGroups.has(child)) {
+            appendGroupChildRows(child, [...ancestors, child], depth + 1, parentHidden || !child.visible);
+        }
+    }
+}
+
+function createLayerExpandButton(groupObj) {
+    const btn = document.createElement('button');
+    const isExpanded = expandedGroups.has(groupObj);
+    btn.type = 'button';
+    btn.className = `layer-expand-btn${isExpanded ? ' is-expanded' : ''}`;
+    btn.setAttribute('aria-expanded', String(isExpanded));
+    btn.title = isExpanded ? 'Contraer grupo' : 'Expandir grupo';
+    btn.innerHTML = ICONS.chevronRight;
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (expandedGroups.has(groupObj)) expandedGroups.delete(groupObj);
+        else expandedGroups.add(groupObj);
+        updateLayersPanel();
+    });
+    return btn;
+}
+
+function createLayerThumbElement(obj) {
+    const thumbWrap = document.createElement('div');
+    thumbWrap.className = 'layer-thumb-wrap';
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.className = 'layer-thumb';
+    thumbCanvas.width = 64;
+    thumbCanvas.height = 64;
+    if (renderLayerThumbnail(obj, thumbCanvas)) thumbWrap.appendChild(thumbCanvas);
+    else {
+        releaseCanvas(thumbCanvas);
+        thumbWrap.innerHTML = obj.type === 'group'
+            ? ICONS.group
+            : (obj.type === 'image' ? ICONS.image : (obj.type === 'i-text' ? ICONS.text : ICONS.shape));
+    }
+    return thumbWrap;
+}
+
 function updateLayersPanel() {
     layersList.querySelectorAll('canvas.layer-thumb').forEach(releaseCanvas);
     layersList.innerHTML = '';
@@ -1591,7 +2111,9 @@ function updateLayersPanel() {
 
     for (let i = objects.length - 1; i >= 0; i--) {
         const obj = objects[i], li = document.createElement('li');
-        li.className = 'layer-item'; li._fabricObj = obj;
+        const isGroup = obj.type === 'group';
+        li.className = 'layer-item is-top-level';
+        li._fabricObj = obj;
         if (selectedSet.has(obj)) li.classList.add('active');
         if (!obj.visible) li.classList.add('is-hidden');
         if (obj.locked) li.classList.add('is-locked-row');
@@ -1616,15 +2138,8 @@ function updateLayersPanel() {
         checkBox.className = 'layer-check';
         checkBox.setAttribute('aria-hidden', 'true');
 
-        const thumbWrap = document.createElement('div'); thumbWrap.className = 'layer-thumb-wrap';
-        const thumbCanvas = document.createElement('canvas'); thumbCanvas.className = 'layer-thumb'; thumbCanvas.width = 64; thumbCanvas.height = 64;
-        if (renderLayerThumbnail(obj, thumbCanvas)) thumbWrap.appendChild(thumbCanvas);
-        else {
-            releaseCanvas(thumbCanvas);
-            thumbWrap.innerHTML = obj.type === 'group'
-                ? ICONS.group
-                : (obj.type === 'image' ? ICONS.image : (obj.type === 'i-text' ? ICONS.text : ICONS.shape));
-        }
+        const expandControl = isGroup ? createLayerExpandButton(obj) : null;
+        const thumbWrap = createLayerThumbElement(obj);
 
         const metaDiv = document.createElement('div'); metaDiv.className = 'layer-meta';
         const nameSpan = document.createElement('span'); nameSpan.className = 'layer-name'; nameSpan.title = 'Doble clic para renombrar';
@@ -1633,7 +2148,7 @@ function updateLayersPanel() {
 
         const subMeta = document.createElement('span'); subMeta.className = 'layer-submeta';
         const blendLabel = `${BLEND_MODE_LABELS[obj.globalCompositeOperation || 'source-over'] || 'Normal'} · ${Math.round((obj.opacity ?? 1) * 100)}%${obj.locked ? ' · Bloq.' : ''}`;
-        if (obj.type === 'group') {
+        if (isGroup) {
             const count = typeof obj.size === 'function' ? obj.size() : (obj._objects?.length || 0);
             subMeta.innerHTML = `<span class="layer-group-badge">Grupo · ${count}</span>${blendLabel}`;
         } else {
@@ -1653,8 +2168,13 @@ function updateLayersPanel() {
         btnVis.onclick = e => { e.stopPropagation(); obj.set('visible', !obj.visible); canvas.renderAll(); updateLayersPanel(); saveHistory(); };
 
         actionsDiv.append(btnLock, btnVis);
-        li.append(dragHandle, checkBox, thumbWrap, metaDiv, actionsDiv);
+        if (expandControl) li.append(dragHandle, checkBox, expandControl, thumbWrap, metaDiv, actionsDiv);
+        else li.append(dragHandle, checkBox, thumbWrap, metaDiv, actionsDiv);
         layersList.appendChild(li);
+
+        if (isGroup && expandedGroups.has(obj)) {
+            appendGroupChildRows(obj, [obj], 1, !obj.visible);
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'prophoto-editor-v17';
+const CACHE_NAME = 'prophoto-editor-v20';
 
 const LOCAL_SHELL = [
     './',

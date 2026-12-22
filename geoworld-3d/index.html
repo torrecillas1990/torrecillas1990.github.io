@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeoWorld España 3D — 100% HTML/JS Modular</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+  <!-- Three.js r147 clásico (compatible directo con doble clic file:// y GitHub Pages sin servidores) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <!-- Barra superior -->
+  <header id="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <strong>GeoWorld España 3D</strong>
+      <span class="badge">100% JS Modular</span>
+    </div>
+
+    <div class="location-bar">
+      <select id="presetSelect" title="Zonas predefinidas">
+        <option value="38.0848,-0.9440,220">Orihuela Centro</option>
+        <option value="37.9776,-0.6828,220">Torrevieja Puerto</option>
+        <option value="39.8571,-4.0245,220">Toledo Casco Histórico</option>
+        <option value="40.4169,-3.7035,220">Madrid Puerta del Sol</option>
+        <option value="37.9840,-1.1286,220">Murcia Catedral</option>
+      </select>
+      <input id="latInput" type="number" step="0.0001" value="38.0848" aria-label="Latitud" title="Latitud" />
+      <input id="lonInput" type="number" step="0.0001" value="-0.9440" aria-label="Longitud" title="Longitud" />
+      <select id="radiusSelect" title="Radio de carga (metros)">
+        <option value="160">Radio 160 m</option>
+        <option value="220" selected>Radio 220 m</option>
+        <option value="320">Radio 320 m</option>
+      </select>
+      <button id="loadBtn" class="btn-primary">Cargar Zona</button>
+    </div>
+
+    <div class="mode-bar">
+      <button id="modeOrbitBtn" class="btn-mode active" title="Cámara orbital libre">Órbita</button>
+      <button id="modeWalkBtn" class="btn-mode" title="Caminar en 1ª persona (WASD + Ratón)">A Pie (WASD)</button>
+    </div>
+  </header>
+
+  <!-- Panel izquierdo: Fuentes y Capas -->
+  <aside id="leftPanel" class="panel">
+    <div class="panel-header">
+      <h2>Fuentes de Datos</h2>
+      <button id="toggleLeftBtn" class="icon-btn" title="Ocultar/Mostrar">−</button>
+    </div>
+    <div class="panel-body">
+      <div class="status-list">
+        <div class="status-item">
+          <span class="status-label">1. Catastro (Edificios)</span>
+          <span id="statusCatastro" class="pill pill-idle">Listo</span>
+        </div>
+        <div class="status-item">
+          <span class="status-label">2. Relieve / MDT</span>
+          <span id="statusRelieve" class="pill pill-idle">Listo</span>
+        </div>
+        <div class="status-item">
+          <span class="status-label">3. IGN PNOA (Ortofoto)</span>
+          <span id="statusOrtofoto" class="pill pill-idle">Listo</span>
+        </div>
+        <div class="status-item">
+          <span class="status-label">4. OSM (Calles)</span>
+          <span id="statusOsm" class="pill pill-idle">Listo</span>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="toggle" title="Usa relés CORS públicos en navegador para consultar Catastro INSPIRE WFS directamente sin servidor propio">
+          <input type="checkbox" id="useCorsRelay" checked />
+          Intentar Catastro WFS vía CORS público
+        </label>
+      </div>
+
+      <hr />
+      <h3>Capas Visibles</h3>
+      <label class="toggle"><input type="checkbox" id="layerTerrain" checked /> Terreno + Ortofoto IGN PNOA</label>
+      <label class="toggle"><input type="checkbox" id="layerBuildings" checked /> Edificios 3D (Planta + Pisos)</label>
+      <label class="toggle"><input type="checkbox" id="layerPnoaRoofs" checked /> Tejados reales (Ortofoto PNOA)</label>
+      <label class="toggle"><input type="checkbox" id="layerStreets" checked /> Calles y nombres (OSM)</label>
+      <label class="toggle"><input type="checkbox" id="layerTrees" checked /> Árboles y vegetación (PNOA)</label>
+      <label class="toggle"><input type="checkbox" id="layerWireframe" /> Malla de relieve (debug)</label>
+
+      <hr />
+      <h3>Entorno</h3>
+      <div class="slider-row">
+        <label for="reliefScale">Relieve: <span id="reliefScaleVal">1.0x</span></label>
+        <input type="range" id="reliefScale" min="0" max="3" step="0.1" value="1.0" />
+      </div>
+      <div class="slider-row">
+        <label for="sunHour">Hora solar: <span id="sunHourVal">11:30</span></label>
+        <input type="range" id="sunHour" min="7" max="20" step="0.5" value="11.5" />
+      </div>
+
+      <hr />
+      <div class="stats-grid">
+        <div><strong id="statBuildings">0</strong><span>Edificios</span></div>
+        <div><strong id="statWalls">0</strong><span>Fachadas</span></div>
+        <div><strong id="statStreets">0</strong><span>Calles</span></div>
+        <div><strong id="statTrees">0</strong><span>Árboles</span></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Panel derecho: Inspector de Edificio + Proyector de Fachadas -->
+  <aside id="rightPanel" class="panel">
+    <div class="panel-header">
+      <h2>Inspector y Fachadas</h2>
+      <button id="toggleRightBtn" class="icon-btn" title="Ocultar/Mostrar">−</button>
+    </div>
+    <div class="panel-body">
+      <div id="buildingInfo" class="card">
+        <p class="muted">Haz clic en cualquier edificio del mapa para ver sus datos, plantas, superficie y fachadas.</p>
+      </div>
+
+      <hr />
+      <h3>Proyector de Fachadas (Foto + GPS + Brújula)</h3>
+      <p class="hint">
+        Calcula con raycasting 2D + normal exterior + oclusión exactamente qué pared del edificio está enfocando la cámara.
+      </p>
+
+      <div class="field-group">
+        <label for="photoFileInput">Foto de fachada (lee EXIF GPS/Brújula si existe):</label>
+        <input type="file" id="photoFileInput" accept="image/*" />
+      </div>
+
+      <div class="btn-row">
+        <button id="useSamplePhotoBtn" class="btn-secondary">Usar foto de prueba</button>
+        <button id="useCatastroPhotoBtn" class="btn-secondary" disabled>Foto Catastro (RC)</button>
+      </div>
+
+      <div class="preview-box">
+        <img id="facadePreview" alt="Vista previa fachada" />
+        <span id="facadePreviewEmpty">Sin foto cargada</span>
+      </div>
+
+      <div class="coords-2col">
+        <div>
+          <label for="camLat">GPS Cámara Lat</label>
+          <input id="camLat" type="number" step="0.00001" />
+        </div>
+        <div>
+          <label for="camLon">GPS Cámara Lon</label>
+          <input id="camLon" type="number" step="0.00001" />
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="pickCamOnMapBtn" class="btn-secondary">Colocar cámara en mapa</button>
+        <button id="aimAtSelectedBtn" class="btn-secondary" disabled>Apuntar al edificio</button>
+      </div>
+
+      <div class="slider-row">
+        <label for="compassSlider">Brújula cámara (Azimut): <strong id="compassVal">0° (N)</strong></label>
+        <input type="range" id="compassSlider" min="0" max="359" step="1" value="0" />
+      </div>
+
+      <div class="slider-row">
+        <label for="fovSlider">Apertura cámara (FOV): <strong id="fovVal">55°</strong></label>
+        <input type="range" id="fovSlider" min="20" max="100" step="5" value="55" />
+      </div>
+
+      <div class="btn-row">
+        <button id="matchWallBtn" class="btn-primary">Calcular y Proyectar Pared</button>
+        <button id="clearRayBtn" class="btn-ghost">Limpiar cono</button>
+      </div>
+
+      <div id="matchResult" class="card result-card">
+        <span class="muted">Sin cálculo todavía.</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- HUD inferior -->
+  <footer id="hud">
+    <span id="hudCoords">Lat: — | Lon: — | Altitud terreno: — m</span>
+    <span id="hudHint">Clic izq: rotar / seleccionar edificio · Rueda: zoom · Clic der: desplazar</span>
+  </footer>
+
+  <!-- Overlay de carga -->
+  <div id="loadingOverlay" class="hidden">
+    <div class="loader-box">
+      <div class="spinner"></div>
+      <div id="loadingText">Cargando fuentes geoespaciales...</div>
+    </div>
+  </div>
+
+  <!-- Módulos separados por fuente y constructor (orden determinista, cero backend, compatible file://) -->
+  <script src="./js/config.js"></script>
+  <script src="./js/geo.js"></script>
+  <script src="./js/sources/catastro.js"></script>
+  <script src="./js/sources/ignRelieve.js"></script>
+  <script src="./js/sources/ignOrtofoto.js"></script>
+  <script src="./js/sources/osmCalles.js"></script>
+  <script src="./js/sources/fachadaMatcher.js"></script>
+  <script src="./js/builders/terrainBuilder.js"></script>
+  <script src="./js/builders/buildingBuilder.js"></script>
+  <script src="./js/builders/streetBuilder.js"></script>
+  <script src="./js/main.js"></script>
+</body>
+</html>

@@ -1138,6 +1138,109 @@ input[type="color"] {
     font-weight: 600;
     vertical-align: middle;
 }
+/* Desplegable y filas hijas de grupos en Capas */
+.layer-expand-btn {
+    width: 18px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.14s ease, color 0.12s, background 0.12s;
+}
+.layer-expand-btn:hover {
+    background: #3c3c3c;
+    color: #ffffff;
+}
+.layer-expand-btn.is-expanded {
+    transform: rotate(90deg);
+    color: #9ecbff;
+}
+.layer-expand-spacer {
+    width: 18px;
+    height: 24px;
+    flex-shrink: 0;
+}
+
+.layer-item.is-child {
+    --depth: 1;
+    padding-left: calc(6px + var(--depth) * 12px);
+    padding-right: 6px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    background-color: rgba(255, 255, 255, 0.02);
+    background-image: linear-gradient(rgba(158, 203, 255, 0.25), rgba(158, 203, 255, 0.25));
+    background-size: 1px 100%;
+    background-repeat: no-repeat;
+    background-position: calc((var(--depth) - 1) * 12px + 10px) 0;
+    gap: 5px;
+}
+.layer-item.is-child:hover {
+    background-color: #2b2b2b;
+}
+.layer-item.is-child .layer-drag-handle {
+    width: 14px;
+    height: 28px;
+}
+.layer-drag-handle.is-disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
+}
+.layer-item.is-child .layer-expand-btn,
+.layer-item.is-child .layer-expand-spacer {
+    width: 16px;
+}
+.layer-item.is-child .layer-thumb-wrap {
+    width: 26px;
+    height: 26px;
+}
+.layer-item.is-child .layer-thumb {
+    width: 24px;
+    height: 24px;
+}
+.layer-item.is-child .layer-name {
+    font-size: 11px;
+}
+.layer-item.is-child .layer-actions button {
+    width: 22px;
+    height: 22px;
+}
+
+.layer-order-stack {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 1px;
+    flex-shrink: 0;
+}
+.layer-item.is-child .layer-actions .layer-order-stack button {
+    width: 18px;
+    height: 12px;
+    padding: 0;
+    border-radius: 3px;
+}
+.layer-order-stack .ico {
+    width: 11px;
+    height: 11px;
+    stroke-width: 2.2;
+}
+.layer-actions button.btn-extract-child:hover:not(:disabled) {
+    color: #9ecbff;
+    background: rgba(38, 128, 235, 0.22);
+}
+.layer-item.is-parent-hidden .layer-name,
+.layer-item.is-parent-hidden .layer-thumb-wrap {
+    opacity: 0.42;
+}
+.layer-actions button:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+}
 .layer-rename-input {
     width: 100%;
     min-width: 0;
@@ -1682,6 +1785,12 @@ input[type="color"] {
 
     .layer-drag-handle { width: 24px; height: 36px; }
     .layer-actions button { width: 30px; height: 30px; }
+	.layer-expand-btn { width: 26px; height: 30px; }
+	.layer-item.is-child .layer-drag-handle { width: 22px; height: 32px; }
+    .layer-item.is-child .layer-actions button { width: 28px; height: 28px; }
+    .layer-order-stack { flex-direction: row; gap: 2px; }
+    .layer-item.is-child .layer-actions .layer-order-stack button { width: 26px; height: 28px; }
+    .layer-order-stack .ico { width: 14px; height: 14px; }
     .layers-footer .btn,
     .history-footer .btn { height: 34px; }
 
