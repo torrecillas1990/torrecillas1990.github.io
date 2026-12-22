@@ -41,7 +41,8 @@ const ICONS = {
     eyeOff: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
     image: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
     text: '<svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>',
-    shape: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>'
+    shape: '<svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>',
+    group: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>'
 };
 
 const HISTORY_ICONS = {
@@ -462,6 +463,7 @@ function canvasToFabricImage(sourceCanvas, props, onDone, onError) {
     }
 }
 
+// --- PANEL DE HISTORIAL VISUAL Y MEDIDOR RAM ---
 const historyListEl = $('history-list');
 const historyRamText = $('history-ram-text');
 const historyRamFill = $('history-ram-fill');
@@ -487,6 +489,7 @@ function captureHistoryMeta(snap) {
             type: o.type || 'object',
             name: o.name || o.type || 'Capa',
             src: o.src || '',
+            childCount: Array.isArray(o.objects) ? o.objects.length : 0,
             visible: o.visible !== false,
             locked: !!o.locked,
             blend: o.globalCompositeOperation || 'source-over',
@@ -629,14 +632,16 @@ btnHistoryStepBack.addEventListener('click', undo);
 btnHistoryStepForward.addEventListener('click', redo);
 btnCompactHistory.addEventListener('click', compactHistory);
 
-function saveHistory(triggerAutosave = true, customLabel = null) {
+function saveHistory(triggerAutosave = true, customLabel = null, customIcon = 'edit') {
     if (isHistoryProcessing || isMaskProcessing) return;
     if (historyStep < canvasHistory.length - 1) canvasHistory = canvasHistory.slice(0, historyStep + 1);
 
     const snap = buildDehydratedSnapshot();
     const prevEntry = historyStep >= 0 ? canvasHistory[historyStep] : null;
     const meta = captureHistoryMeta(snap);
-    const inferred = customLabel ? { label: customLabel, icon: 'edit' } : inferHistoryAction(prevEntry ? prevEntry.meta : null, meta);
+    const inferred = customLabel
+        ? { label: customLabel, icon: customIcon }
+        : inferHistoryAction(prevEntry ? prevEntry.meta : null, meta);
 
     canvasHistory.push({
         jsonStr: JSON.stringify({ width: snap.width, height: snap.height, backgroundColor: snap.backgroundColor, json: snap.json }),
@@ -1105,11 +1110,283 @@ $('btn-confirm-export').addEventListener('click', async () => {
 });
 
 // ==========================================
-// 4. GESTOR DE CAPAS PRO Y PROPIEDADES NUMÉRICAS
+// 4. GESTOR DE CAPAS PRO, GRUPOS Y PROPIEDADES NUMÉRICAS
 // ==========================================
 const layersList = $('layers-list'), layersCountBadge = $('layers-count-badge');
 const layerBlendSelect = $('layer-blend-mode'), layerOpacitySlider = $('layer-opacity'), layerOpacityVal = $('layer-opacity-val');
-const btnRenameLayer = $('btnRenameLayer'), btnDuplicateLayer = $('btnDuplicateLayer'), btnMergeLayerDown = $('btnMergeLayerDown'), btnDeleteLayer = $('btnDeleteLayer');
+const btnRenameLayer = $('btnRenameLayer'), btnDuplicateLayer = $('btnDuplicateLayer');
+const btnMergeLayerDown = $('btnMergeLayerDown'), btnDeleteLayer = $('btnDeleteLayer');
+
+const btnToggleMultiSelect = $('btnToggleMultiSelect');
+const layersMultiBar = $('layers-multi-bar');
+const layersMultiCount = $('layers-multi-count');
+const btnMultiSelectAll = $('btnMultiSelectAll');
+const btnMultiGroup = $('btnMultiGroup');
+const btnMultiUngroup = $('btnMultiUngroup');
+const btnMultiGoProps = $('btnMultiGoProps');
+const btnMultiClear = $('btnMultiClear');
+
+let isLayerMultiSelectMode = false;
+let lastClickedLayerObj = null;
+let isSyncingLayerSelection = false;
+
+function getSelectedLayerObjects() {
+    const active = canvas.getActiveObject();
+    if (!active || active.name === 'CropOverlay') return [];
+    if (active.type === 'activeSelection') {
+        return active.getObjects().filter(o => o && o.name !== 'CropOverlay');
+    }
+    return [active];
+}
+
+function setLayerSelection(objects) {
+    if (canvas.isDrawingMode || isPanMode || isCropMode || isWandMode || isBucketMode) {
+        resetToSelectTool();
+    }
+
+    const unique = [];
+    const seen = new Set();
+    for (const o of objects) {
+        if (!o || o.name === 'CropOverlay' || seen.has(o)) continue;
+        if (objects.length > 1 && o.locked) continue;
+        seen.add(o);
+        unique.push(o);
+    }
+
+    isSyncingLayerSelection = true;
+    try {
+        canvas.discardActiveObject();
+        if (unique.length === 1) {
+            canvas.setActiveObject(unique[0]);
+        } else if (unique.length >= 2) {
+            const sel = new fabric.ActiveSelection(unique, { canvas });
+            canvas.setActiveObject(sel);
+            sel.setCoords();
+        }
+        canvas.requestRenderAll();
+    } finally {
+        isSyncingLayerSelection = false;
+    }
+
+    updateLayersPanel();
+    updateInfoBar();
+    syncSelectQuickButtons();
+    syncPropertiesPanel();
+    syncSlidersFromActiveObject();
+    syncTextControlsFromActive();
+}
+
+function toggleLayerInSelection(obj) {
+    if (obj.locked) {
+        return showToast('Desbloquea la capa para incluirla en una selección múltiple.', 'error', 2000);
+    }
+    const current = getSelectedLayerObjects().filter(o => !o.locked);
+    const idx = current.indexOf(obj);
+    if (idx > -1) current.splice(idx, 1);
+    else current.push(obj);
+    lastClickedLayerObj = obj;
+    setLayerSelection(current);
+}
+
+function selectLayerRange(targetObj, additive = false) {
+    const visualObjects = canvas.getObjects().filter(o => o.name !== 'CropOverlay').reverse();
+    const anchor = (lastClickedLayerObj && visualObjects.includes(lastClickedLayerObj))
+        ? lastClickedLayerObj
+        : getSelectedLayerObjects()[0];
+
+    if (!anchor || !visualObjects.includes(anchor)) {
+        lastClickedLayerObj = targetObj;
+        setLayerSelection([targetObj]);
+        return;
+    }
+
+    const idxA = visualObjects.indexOf(anchor);
+    const idxB = visualObjects.indexOf(targetObj);
+    const slice = visualObjects.slice(Math.min(idxA, idxB), Math.max(idxA, idxB) + 1).filter(o => !o.locked);
+
+    if (slice.length === 0) {
+        return showToast('Todas las capas del rango están bloqueadas.', 'error', 2000);
+    }
+
+    const combined = additive
+        ? [...getSelectedLayerObjects().filter(o => !o.locked), ...slice]
+        : slice;
+    setLayerSelection(combined);
+}
+
+function deleteSelectedLayers() {
+    const active = canvas.getActiveObject();
+    if (!active || active.name === 'CropOverlay') return;
+
+    if (active.type === 'activeSelection') {
+        const members = active.getObjects().filter(o => o && o.name !== 'CropOverlay' && !o.locked);
+        if (members.length === 0) return showToast('Las capas seleccionadas están bloqueadas.', 'error');
+
+        isHistoryProcessing = true;
+        canvas.discardActiveObject();
+        members.forEach(o => {
+            canvas.remove(o);
+            disposeFabricObjectResources(o);
+        });
+        isHistoryProcessing = false;
+
+        canvas.renderAll();
+        updateLayersPanel();
+        updateInfoBar();
+        syncSelectQuickButtons();
+        syncPropertiesPanel();
+        saveHistory(true, `Eliminar ${members.length} capas`, 'del');
+        return;
+    }
+
+    if (!guardUnlocked(active)) return;
+    canvas.remove(active);
+    canvas.discardActiveObject();
+    canvas.renderAll();
+}
+
+function groupSelectedLayers() {
+    const active = canvas.getActiveObject();
+    if (!active || active.type !== 'activeSelection') {
+        return showToast('Selecciona al menos 2 capas para agrupar (Ctrl+G).', 'info', 2000);
+    }
+
+    const members = active.getObjects().filter(o => o && o.name !== 'CropOverlay' && !o.locked);
+    if (members.length < 2) {
+        return showToast('Se necesitan al menos 2 capas desbloqueadas para agrupar.', 'error', 2200);
+    }
+
+    const allObjs = canvas.getObjects();
+    const memberSet = new Set(members);
+    const maxIdx = Math.max(...members.map(o => allObjs.indexOf(o)));
+    const targetZ = allObjs.slice(0, maxIdx).filter(o => !memberSet.has(o)).length;
+
+    isHistoryProcessing = true;
+    isSyncingLayerSelection = true;
+    let group = null;
+    try {
+        if (members.length !== active.size()) {
+            canvas.discardActiveObject();
+            const cleanSel = new fabric.ActiveSelection(members, { canvas });
+            canvas.setActiveObject(cleanSel);
+            group = cleanSel.toGroup();
+        } else {
+            group = active.toGroup();
+        }
+
+        const existingGroups = canvas.getObjects().filter(o => o.type === 'group').length;
+        group.set({
+            name: existingGroups > 1 ? `Grupo ${existingGroups}` : 'Grupo',
+            subTargetCheck: false
+        });
+        canvas.moveTo(group, targetZ);
+        if (cropRect) cropRect.bringToFront();
+        group.setCoords();
+        canvas.setActiveObject(group);
+        canvas.requestRenderAll();
+    } finally {
+        isSyncingLayerSelection = false;
+        isHistoryProcessing = false;
+    }
+
+    lastClickedLayerObj = group;
+    updateLayersPanel();
+    updateInfoBar();
+    syncSelectQuickButtons();
+    syncPropertiesPanel();
+    saveHistory(true, `Agrupar (${members.length} capas)`, 'layers');
+    showToast(`Grupo creado con ${members.length} capas.`, 'info', 1600);
+}
+
+function ungroupActiveLayer() {
+    const active = canvas.getActiveObject();
+    if (!active || active.type !== 'group') {
+        return showToast('Selecciona un grupo para desagrupar (Ctrl+Shift+G).', 'info', 2000);
+    }
+    if (!guardUnlocked(active)) return;
+
+    const groupName = active.name || 'Grupo';
+    const groupIdx = canvas.getObjects().indexOf(active);
+    const groupOpacity = active.opacity ?? 1;
+    const groupBlend = active.globalCompositeOperation || 'source-over';
+    const children = active.getObjects().slice();
+
+    isHistoryProcessing = true;
+    isSyncingLayerSelection = true;
+    try {
+        if (groupOpacity < 1 || groupBlend !== 'source-over') {
+            children.forEach(child => {
+                if (groupOpacity < 1) child.set('opacity', Number(((child.opacity ?? 1) * groupOpacity).toFixed(3)));
+                if (groupBlend !== 'source-over' && (!child.globalCompositeOperation || child.globalCompositeOperation === 'source-over')) {
+                    child.set('globalCompositeOperation', groupBlend);
+                }
+            });
+        }
+
+        // Liberar solo el caché propio del contenedor Group (no sus hijos)
+        if (active._cacheCanvas) {
+            releaseCanvas(active._cacheCanvas);
+            active._cacheCanvas = null;
+            active._cacheContext = null;
+        }
+
+        const sel = active.toActiveSelection();
+        const ungrouped = sel ? sel.getObjects().slice() : children;
+
+        canvas.discardActiveObject();
+        ungrouped.forEach((child, idx) => {
+            child.set({ selectable: !child.locked, evented: !child.locked });
+            canvas.moveTo(child, Math.max(0, groupIdx + idx));
+            child.setCoords();
+        });
+        if (cropRect) cropRect.bringToFront();
+
+        const selectableChildren = ungrouped.filter(c => !c.locked);
+        if (selectableChildren.length >= 2) {
+            const restoredSel = new fabric.ActiveSelection(selectableChildren, { canvas });
+            canvas.setActiveObject(restoredSel);
+            restoredSel.setCoords();
+        } else if (selectableChildren.length === 1) {
+            canvas.setActiveObject(selectableChildren[0]);
+        }
+        canvas.requestRenderAll();
+    } finally {
+        isSyncingLayerSelection = false;
+        isHistoryProcessing = false;
+    }
+
+    lastClickedLayerObj = children[children.length - 1] || null;
+    updateLayersPanel();
+    updateInfoBar();
+    syncSelectQuickButtons();
+    syncPropertiesPanel();
+    saveHistory(true, `Desagrupar: ${groupName}`, 'layers');
+    showToast(`Grupo desagrupado (${children.length} capas).`, 'info', 1600);
+}
+
+btnToggleMultiSelect.addEventListener('click', () => {
+    isLayerMultiSelectMode = !isLayerMultiSelectMode;
+    btnToggleMultiSelect.classList.toggle('active', isLayerMultiSelectMode);
+    layersList.classList.toggle('is-multi-mode', isLayerMultiSelectMode);
+    syncLayerHeaderControls();
+    if (isLayerMultiSelectMode) {
+        showToast('Toca varias capas para seleccionarlas y luego pulsa Alinear.', 'info', 2200);
+    }
+});
+btnMultiSelectAll.addEventListener('click', () => {
+    const unlocked = canvas.getObjects().filter(o => o.name !== 'CropOverlay' && !o.locked);
+    if (unlocked.length === 0) return showToast('No hay capas desbloqueadas para seleccionar.', 'info', 1600);
+    setLayerSelection(unlocked);
+});
+btnMultiGroup.addEventListener('click', groupSelectedLayers);
+btnMultiUngroup.addEventListener('click', ungroupActiveLayer);
+btnMultiGoProps.addEventListener('click', () => switchDockTab('props'));
+btnMultiClear.addEventListener('click', () => {
+    isLayerMultiSelectMode = false;
+    btnToggleMultiSelect.classList.remove('active');
+    layersList.classList.remove('is-multi-mode');
+    setLayerSelection([]);
+});
 
 function setLayerLocked(obj, locked) {
     if (!obj) return;
@@ -1139,23 +1416,55 @@ function renderLayerThumbnail(obj, thumbCanvas) {
 }
 
 function syncLayerHeaderControls() {
-    const activeObj = canvas.getActiveObject(), valid = isEditableSingleLayer(activeObj);
+    const activeObj = canvas.getActiveObject();
+    const selected = getSelectedLayerObjects();
+    const isSingle = isEditableSingleLayer(activeObj);
+    const isMulti = !!activeObj && activeObj.type === 'activeSelection';
+    const isSingleGroup = isSingle && activeObj.type === 'group';
+    const unlockedSelected = selected.filter(o => !o.locked);
     const objects = canvas.getObjects().filter(o => o.name !== 'CropOverlay');
-    const activeIdx = valid ? objects.indexOf(activeObj) : -1, isLocked = valid && !!activeObj.locked;
+    const activeIdx = isSingle ? objects.indexOf(activeObj) : -1;
+    const isLocked = isSingle && !!activeObj.locked;
 
-    layerBlendSelect.disabled = !valid || isLocked;
-    layerOpacitySlider.disabled = !valid || isLocked;
-    if (valid) {
+    layerBlendSelect.disabled = !isSingle || isLocked;
+    layerOpacitySlider.disabled = !isSingle || isLocked;
+    if (isSingle) {
         layerBlendSelect.value = activeObj.globalCompositeOperation || 'source-over';
         const opPct = Math.round((activeObj.opacity ?? 1) * 100);
         layerOpacitySlider.value = opPct; layerOpacityVal.textContent = `${opPct}%`;
     } else {
         layerBlendSelect.value = 'source-over'; layerOpacitySlider.value = 100; layerOpacityVal.textContent = '100%';
     }
-    btnRenameLayer.disabled = !valid;
-    btnDuplicateLayer.disabled = !valid;
-    btnMergeLayerDown.disabled = !valid || isLocked || activeIdx <= 0 || !!(objects[activeIdx - 1] && objects[activeIdx - 1].locked);
-    btnDeleteLayer.disabled = !valid || isLocked;
+
+    btnRenameLayer.disabled = !isSingle;
+    btnDuplicateLayer.disabled = !isSingle;
+    btnMergeLayerDown.disabled = !isSingle || isLocked || activeIdx <= 0 || !!(objects[activeIdx - 1] && objects[activeIdx - 1].locked);
+    btnDeleteLayer.disabled = isMulti ? unlockedSelected.length === 0 : (!isSingle || isLocked);
+
+    const canGroup = isMulti && unlockedSelected.length >= 2;
+    const canUngroup = isSingleGroup && !isLocked;
+    const showMultiBar = isLayerMultiSelectMode || selected.length >= 2 || isSingleGroup;
+
+    layersMultiBar.classList.toggle('visible', showMultiBar);
+    layersList.classList.toggle('is-multi-mode', isLayerMultiSelectMode);
+
+    if (showMultiBar) {
+        if (isSingleGroup && !isLayerMultiSelectMode) {
+            const count = typeof activeObj.size === 'function' ? activeObj.size() : (activeObj._objects?.length || 0);
+            layersMultiCount.textContent = `Grupo · ${count} elem.`;
+        } else {
+            layersMultiCount.textContent = selected.length === 0
+                ? 'Toca capas…'
+                : (selected.length === 1 ? '1 capa sel.' : `${selected.length} capas sel.`);
+        }
+
+        btnMultiSelectAll.style.display = (isSingleGroup && !isLayerMultiSelectMode) ? 'none' : 'inline-flex';
+        btnMultiGroup.style.display = canGroup ? 'inline-flex' : 'none';
+        btnMultiUngroup.style.display = canUngroup ? 'inline-flex' : 'none';
+        btnMultiGoProps.style.display = (isSingleGroup && !isLayerMultiSelectMode) ? 'none' : 'inline-flex';
+        btnMultiGoProps.disabled = selected.length < 2;
+        btnMultiGoProps.textContent = selected.length >= 3 ? 'Distribuir' : 'Alinear';
+    }
 }
 
 layerBlendSelect.addEventListener('change', () => {
@@ -1170,7 +1479,11 @@ layerOpacitySlider.addEventListener('input', () => {
     const val = parseInt(layerOpacitySlider.value, 10);
     layerOpacityVal.textContent = `${val}%`;
     obj.set('opacity', val / 100);
-    if (obj.type === 'image') { $('filter-opacity').value = (val / 100).toFixed(2); $('filter-opacity-val').textContent = `${val}%`; }
+    if (obj.type === 'image') {
+        const fOp = $('filter-opacity'), fOpVal = $('filter-opacity-val');
+        if (fOp) fOp.value = (val / 100).toFixed(2);
+        if (fOpVal) fOpVal.textContent = `${val}%`;
+    }
     canvas.renderAll();
 });
 layerOpacitySlider.addEventListener('change', () => {
@@ -1210,7 +1523,7 @@ function duplicateActiveLayer() {
         canvas.insertAt(cloned, canvas.getObjects().indexOf(activeObj) + 1, false);
         canvas.setActiveObject(cloned);
         canvas.renderAll();
-    }, ['name', 'globalCompositeOperation']);
+    }, SERIALIZED_PROPS);
 }
 
 btnRenameLayer.addEventListener('click', () => {
@@ -1221,11 +1534,7 @@ btnRenameLayer.addEventListener('click', () => {
 });
 btnDuplicateLayer.addEventListener('click', duplicateActiveLayer);
 btnMergeLayerDown.addEventListener('click', () => { const obj = canvas.getActiveObject(); if (isEditableSingleLayer(obj)) mergeLayerDown(obj); });
-btnDeleteLayer.addEventListener('click', () => {
-    const obj = canvas.getActiveObject();
-    if (!isEditableSingleLayer(obj) || !guardUnlocked(obj)) return;
-    canvas.remove(obj); canvas.discardActiveObject(); canvas.renderAll();
-});
+btnDeleteLayer.addEventListener('click', deleteSelectedLayers);
 
 function attachLayerDragReorder(handle, li) {
     handle.addEventListener('pointerdown', (e) => {
@@ -1275,7 +1584,7 @@ function updateLayersPanel() {
     layersList.querySelectorAll('canvas.layer-thumb').forEach(releaseCanvas);
     layersList.innerHTML = '';
     const objects = canvas.getObjects().filter(o => o.name !== 'CropOverlay');
-    const activeObject = canvas.getActiveObject();
+    const selectedSet = new Set(getSelectedLayerObjects());
     if (layersCountBadge) layersCountBadge.textContent = objects.length;
     syncLayerHeaderControls();
     if (objects.length === 0) { layersList.innerHTML = '<li class="layer-empty">Sin capas en el lienzo</li>'; return; }
@@ -1283,12 +1592,19 @@ function updateLayersPanel() {
     for (let i = objects.length - 1; i >= 0; i--) {
         const obj = objects[i], li = document.createElement('li');
         li.className = 'layer-item'; li._fabricObj = obj;
-        if (obj === activeObject) li.classList.add('active');
+        if (selectedSet.has(obj)) li.classList.add('active');
         if (!obj.visible) li.classList.add('is-hidden');
+        if (obj.locked) li.classList.add('is-locked-row');
 
         li.addEventListener('click', (e) => {
-            if (!e.target.closest('button') && !e.target.closest('.layer-drag-handle') && e.target.tagName !== 'INPUT') {
-                canvas.setActiveObject(obj); canvas.renderAll(); updateLayersPanel(); syncSelectQuickButtons(); syncPropertiesPanel();
+            if (e.target.closest('button') || e.target.closest('.layer-drag-handle') || e.target.tagName === 'INPUT') return;
+            if (e.shiftKey) {
+                selectLayerRange(obj, e.ctrlKey || e.metaKey);
+            } else if (isLayerMultiSelectMode || e.ctrlKey || e.metaKey) {
+                toggleLayerInSelection(obj);
+            } else {
+                lastClickedLayerObj = obj;
+                setLayerSelection([obj]);
             }
         });
 
@@ -1296,10 +1612,19 @@ function updateLayersPanel() {
         dragHandle.className = 'layer-drag-handle'; dragHandle.title = 'Arrastrar para reordenar'; dragHandle.innerHTML = ICONS.grip;
         attachLayerDragReorder(dragHandle, li);
 
+        const checkBox = document.createElement('span');
+        checkBox.className = 'layer-check';
+        checkBox.setAttribute('aria-hidden', 'true');
+
         const thumbWrap = document.createElement('div'); thumbWrap.className = 'layer-thumb-wrap';
         const thumbCanvas = document.createElement('canvas'); thumbCanvas.className = 'layer-thumb'; thumbCanvas.width = 64; thumbCanvas.height = 64;
         if (renderLayerThumbnail(obj, thumbCanvas)) thumbWrap.appendChild(thumbCanvas);
-        else { releaseCanvas(thumbCanvas); thumbWrap.innerHTML = obj.type === 'image' ? ICONS.image : (obj.type === 'i-text' ? ICONS.text : ICONS.shape); }
+        else {
+            releaseCanvas(thumbCanvas);
+            thumbWrap.innerHTML = obj.type === 'group'
+                ? ICONS.group
+                : (obj.type === 'image' ? ICONS.image : (obj.type === 'i-text' ? ICONS.text : ICONS.shape));
+        }
 
         const metaDiv = document.createElement('div'); metaDiv.className = 'layer-meta';
         const nameSpan = document.createElement('span'); nameSpan.className = 'layer-name'; nameSpan.title = 'Doble clic para renombrar';
@@ -1307,7 +1632,13 @@ function updateLayersPanel() {
         nameSpan.addEventListener('dblclick', e => { e.stopPropagation(); startRenameLayer(obj, nameSpan); });
 
         const subMeta = document.createElement('span'); subMeta.className = 'layer-submeta';
-        subMeta.textContent = `${BLEND_MODE_LABELS[obj.globalCompositeOperation || 'source-over'] || 'Normal'} · ${Math.round((obj.opacity ?? 1) * 100)}%${obj.locked ? ' · Bloq.' : ''}`;
+        const blendLabel = `${BLEND_MODE_LABELS[obj.globalCompositeOperation || 'source-over'] || 'Normal'} · ${Math.round((obj.opacity ?? 1) * 100)}%${obj.locked ? ' · Bloq.' : ''}`;
+        if (obj.type === 'group') {
+            const count = typeof obj.size === 'function' ? obj.size() : (obj._objects?.length || 0);
+            subMeta.innerHTML = `<span class="layer-group-badge">Grupo · ${count}</span>${blendLabel}`;
+        } else {
+            subMeta.textContent = blendLabel;
+        }
         metaDiv.append(nameSpan, subMeta);
 
         const actionsDiv = document.createElement('div'); actionsDiv.className = 'layer-actions';
@@ -1322,7 +1653,7 @@ function updateLayersPanel() {
         btnVis.onclick = e => { e.stopPropagation(); obj.set('visible', !obj.visible); canvas.renderAll(); updateLayersPanel(); saveHistory(); };
 
         actionsDiv.append(btnLock, btnVis);
-        li.append(dragHandle, thumbWrap, metaDiv, actionsDiv);
+        li.append(dragHandle, checkBox, thumbWrap, metaDiv, actionsDiv);
         layersList.appendChild(li);
     }
 }
@@ -1367,15 +1698,12 @@ function mergeLayerDown(topObj) {
     }, () => { isHistoryProcessing = false; showToast('Memoria insuficiente al fusionar capas.', 'error'); });
 }
 
-// Propiedades numéricas y alineación
+// Propiedades numéricas, alineación y distribución
 const propsEmpty = $('props-empty'), propsContent = $('props-content'), propsLockBanner = $('props-lock-banner'), propsLayerMeta = $('props-layer-meta');
 const propX = $('prop-x'), propY = $('prop-y'), propW = $('prop-w'), propH = $('prop-h'), btnPropLockRatio = $('btn-prop-lock-ratio');
 const propAngle = $('prop-angle'), propAngleSlider = $('prop-angle-slider'), propAlignBtns = document.querySelectorAll('.prop-align-btn');
 const btnPropFitCanvas = $('btn-prop-fit-canvas'), btnPropResetTransform = $('btn-prop-reset-transform');
-const propsAlignTitle = $('props-align-title');
-const propsDistHint = $('props-dist-hint');
-const btnDistH = $('btn-dist-h');
-const btnDistV = $('btn-dist-v');
+const propsAlignTitle = $('props-align-title'), propsDistHint = $('props-dist-hint'), btnDistH = $('btn-dist-h'), btnDistV = $('btn-dist-v');
 
 function syncPropertiesPanel() {
     const obj = canvas.getActiveObject();
@@ -1393,7 +1721,9 @@ function syncPropertiesPanel() {
     propsLockBanner.classList.toggle('visible', locked);
     propsLayerMeta.textContent = isMulti
         ? `${members.length} capas`
-        : (obj.type === 'image' ? 'Imagen' : (obj.type === 'i-text' ? 'Texto' : 'Vector'));
+        : (obj.type === 'group'
+            ? `Grupo (${typeof obj.size === 'function' ? obj.size() : (obj._objects?.length || 0)})`
+            : (obj.type === 'image' ? 'Imagen' : (obj.type === 'i-text' ? 'Texto' : 'Vector')));
 
     const br = obj.getBoundingRect(true, true);
     const angle = Math.round(((obj.angle || 0) + 180) % 360 - 180);
@@ -1475,7 +1805,6 @@ propAlignBtns.forEach(btn => btn.addEventListener('click', () => {
     const obj = canvas.getActiveObject();
     const mode = btn.dataset.align;
 
-    // 1 capa: alinea contra el lienzo
     if (isEditableSingleLayer(obj)) {
         if (!guardUnlocked(obj)) return;
         const br = obj.getBoundingRect(true, true);
@@ -1492,41 +1821,41 @@ propAlignBtns.forEach(btn => btn.addEventListener('click', () => {
         return;
     }
 
-    // 2+ capas: alinea los elementos entre sí respecto a la caja de la selección
     if (obj && obj.type === 'activeSelection') {
         const members = obj.getObjects().filter(o => o && !o.locked);
         if (members.length < 2) return;
 
-        canvas.discardActiveObject();
-        const items = members.map(o => {
-            o.setCoords();
-            return { obj: o, br: o.getBoundingRect(true, true) };
-        });
+        isSyncingLayerSelection = true;
+        try {
+            canvas.discardActiveObject();
+            const items = members.map(o => { o.setCoords(); return { obj: o, br: o.getBoundingRect(true, true) }; });
+            const minL = Math.min(...items.map(i => i.br.left));
+            const maxR = Math.max(...items.map(i => i.br.left + i.br.width));
+            const midX = (minL + maxR) / 2;
+            const minT = Math.min(...items.map(i => i.br.top));
+            const maxB = Math.max(...items.map(i => i.br.top + i.br.height));
+            const midY = (minT + maxB) / 2;
 
-        const minL = Math.min(...items.map(i => i.br.left));
-        const maxR = Math.max(...items.map(i => i.br.left + i.br.width));
-        const midX = (minL + maxR) / 2;
-        const minT = Math.min(...items.map(i => i.br.top));
-        const maxB = Math.max(...items.map(i => i.br.top + i.br.height));
-        const midY = (minT + maxB) / 2;
+            for (const { obj: o, br } of items) {
+                if (mode === 'left') o.set('left', o.left + (minL - br.left));
+                else if (mode === 'center-h') o.set('left', o.left + (midX - (br.left + br.width / 2)));
+                else if (mode === 'right') o.set('left', o.left + (maxR - (br.left + br.width)));
+                else if (mode === 'top') o.set('top', o.top + (minT - br.top));
+                else if (mode === 'center-v') o.set('top', o.top + (midY - (br.top + br.height / 2)));
+                else if (mode === 'bottom') o.set('top', o.top + (maxB - (br.top + br.height)));
+                o.setCoords();
+            }
 
-        for (const { obj: o, br } of items) {
-            if (mode === 'left') o.set('left', o.left + (minL - br.left));
-            else if (mode === 'center-h') o.set('left', o.left + (midX - (br.left + br.width / 2)));
-            else if (mode === 'right') o.set('left', o.left + (maxR - (br.left + br.width)));
-            else if (mode === 'top') o.set('top', o.top + (minT - br.top));
-            else if (mode === 'center-v') o.set('top', o.top + (midY - (br.top + br.height / 2)));
-            else if (mode === 'bottom') o.set('top', o.top + (maxB - (br.top + br.height)));
-            o.setCoords();
+            const sel = new fabric.ActiveSelection(members, { canvas });
+            canvas.setActiveObject(sel);
+            sel.setCoords();
+            canvas.renderAll();
+        } finally {
+            isSyncingLayerSelection = false;
         }
-
-        const sel = new fabric.ActiveSelection(members, { canvas });
-        canvas.setActiveObject(sel);
-        sel.setCoords();
-        canvas.renderAll();
         updateInfoBar();
         syncPropertiesPanel();
-        saveHistory(true, 'Alinear selección');
+        saveHistory(true, 'Alinear selección', 'layers');
     }
 }));
 
@@ -1541,46 +1870,48 @@ function distributeActiveSelection(axis) {
         return showToast('Se necesitan al menos 3 capas desbloqueadas para distribuir.', 'error', 2000);
     }
 
-    canvas.discardActiveObject();
+    let gap = 0;
+    isSyncingLayerSelection = true;
+    try {
+        canvas.discardActiveObject();
+        const items = members.map(o => {
+            o.setCoords();
+            const br = o.getBoundingRect(true, true);
+            return {
+                obj: o,
+                start: axis === 'h' ? br.left : br.top,
+                size: axis === 'h' ? br.width : br.height,
+                end: axis === 'h' ? (br.left + br.width) : (br.top + br.height),
+                center: axis === 'h' ? (br.left + br.width / 2) : (br.top + br.height / 2)
+            };
+        });
+        items.sort((a, b) => (a.center - b.center) || (a.start - b.start));
 
-    const items = members.map(o => {
-        o.setCoords();
-        const br = o.getBoundingRect(true, true);
-        return {
-            obj: o,
-            start: axis === 'h' ? br.left : br.top,
-            size: axis === 'h' ? br.width : br.height,
-            end: axis === 'h' ? (br.left + br.width) : (br.top + br.height),
-            center: axis === 'h' ? (br.left + br.width / 2) : (br.top + br.height / 2)
-        };
-    });
+        const first = items[0], last = items[items.length - 1];
+        const middleSizes = items.slice(1, -1).reduce((acc, it) => acc + it.size, 0);
+        gap = (last.start - first.end - middleSizes) / (items.length - 1);
 
-    items.sort((a, b) => (a.center - b.center) || (a.start - b.start));
+        let cursor = first.end + gap;
+        for (let i = 1; i < items.length - 1; i++) {
+            const it = items[i], delta = cursor - it.start;
+            if (axis === 'h') it.obj.set('left', it.obj.left + delta);
+            else it.obj.set('top', it.obj.top + delta);
+            it.obj.setCoords();
+            cursor += it.size + gap;
+        }
 
-    const first = items[0];
-    const last = items[items.length - 1];
-    const middleSizes = items.slice(1, -1).reduce((acc, it) => acc + it.size, 0);
-    const gap = (last.start - first.end - middleSizes) / (items.length - 1);
-
-    let cursor = first.end + gap;
-    for (let i = 1; i < items.length - 1; i++) {
-        const it = items[i];
-        const delta = cursor - it.start;
-        if (axis === 'h') it.obj.set('left', it.obj.left + delta);
-        else it.obj.set('top', it.obj.top + delta);
-        it.obj.setCoords();
-        cursor += it.size + gap;
+        const sel = new fabric.ActiveSelection(members, { canvas });
+        canvas.setActiveObject(sel);
+        sel.setCoords();
+        canvas.renderAll();
+    } finally {
+        isSyncingLayerSelection = false;
     }
 
-    const sel = new fabric.ActiveSelection(members, { canvas });
-    canvas.setActiveObject(sel);
-    sel.setCoords();
-    canvas.renderAll();
     updateInfoBar();
     syncPropertiesPanel();
-
     const label = axis === 'h' ? 'Distribuir horizontalmente' : 'Distribuir verticalmente';
-    saveHistory(true, label);
+    saveHistory(true, label, 'layers');
     showToast(`${label} (${Math.round(gap)} px entre capas).`, 'info', 1800);
 }
 
@@ -1684,6 +2015,7 @@ window.addEventListener('keydown', (e) => {
         else if (key === 'y') { redo(); e.preventDefault(); }
         else if (key === 'd') { duplicateActiveLayer(); e.preventDefault(); }
         else if (key === 's') { saveProPhotoProject(); e.preventDefault(); }
+        else if (key === 'g') { e.shiftKey ? ungroupActiveLayer() : groupSelectedLayers(); e.preventDefault(); }
         else if (key === 'e' && e.shiftKey) { openExportModal(); e.preventDefault(); }
         else if (key === '0') { fitCanvasToScreen(); e.preventDefault(); }
         else if (key === '1') { setZoom(1); e.preventDefault(); }
@@ -1702,8 +2034,8 @@ window.addEventListener('keydown', (e) => {
         isSpacePanning = true; canvas.defaultCursor = 'grab'; canvas.selection = false; hideBrushCursor(); syncGuidesInteractivity(); e.preventDefault();
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
         if (activeObj && activeObj.name !== 'CropOverlay') {
-            if (!guardUnlocked(activeObj)) return e.preventDefault();
-            canvas.remove(activeObj); canvas.discardActiveObject(); canvas.renderAll(); e.preventDefault();
+            deleteSelectedLayers();
+            e.preventDefault();
         }
     } else if (e.key === 'Escape') {
         resetToSelectTool(); canvas.discardActiveObject(); canvas.renderAll();
@@ -1729,48 +2061,70 @@ window.addEventListener('keyup', (e) => {
 });
 
 const btnFlipX = $('btn-flip-x'), btnFlipY = $('btn-flip-y'), btnRotate90 = $('btn-rotate-90');
+const btnQuickGroup = $('btn-quick-group'), btnQuickUngroup = $('btn-quick-ungroup');
 const btnQuickDuplicate = $('btn-quick-duplicate'), btnQuickDelete = $('btn-quick-delete');
 
 function syncSelectQuickButtons() {
-    const obj = canvas.getActiveObject(), hasValid = !!obj && obj.name !== 'CropOverlay', isLocked = hasValid && !!obj.locked;
-    btnFlipX.disabled = !hasValid || isLocked; btnFlipY.disabled = !hasValid || isLocked; btnRotate90.disabled = !hasValid || isLocked;
-    btnQuickDuplicate.disabled = !hasValid || obj.type === 'activeSelection';
-    btnQuickDelete.disabled = !hasValid || isLocked;
+    const obj = canvas.getActiveObject();
+    const hasValid = !!obj && obj.name !== 'CropOverlay';
+    const isMulti = hasValid && obj.type === 'activeSelection';
+    const isSingleGroup = hasValid && obj.type === 'group';
+    const isLocked = hasValid && !!obj.locked;
+    const unlockedCount = isMulti ? obj.getObjects().filter(o => o && !o.locked).length : 0;
+
+    btnFlipX.disabled = !hasValid || isLocked;
+    btnFlipY.disabled = !hasValid || isLocked;
+    btnRotate90.disabled = !hasValid || isLocked;
+    btnQuickGroup.disabled = !(isMulti && unlockedCount >= 2);
+    btnQuickUngroup.disabled = !(isSingleGroup && !isLocked);
+    btnQuickDuplicate.disabled = !hasValid || isMulti;
+    btnQuickDelete.disabled = isMulti ? unlockedCount === 0 : (!hasValid || isLocked);
+
     contextBar.classList.toggle('has-selection', hasValid);
 }
 
 btnFlipX.addEventListener('click', () => { const o = canvas.getActiveObject(); if (o && guardUnlocked(o)) { o.set('flipX', !o.flipX); canvas.renderAll(); updateLayersPanel(); saveHistory(); } });
 btnFlipY.addEventListener('click', () => { const o = canvas.getActiveObject(); if (o && guardUnlocked(o)) { o.set('flipY', !o.flipY); canvas.renderAll(); updateLayersPanel(); saveHistory(); } });
 btnRotate90.addEventListener('click', () => { const o = canvas.getActiveObject(); if (o && guardUnlocked(o)) { o.rotate((o.angle || 0) + 90); canvas.renderAll(); syncPropertiesPanel(); updateLayersPanel(); saveHistory(); } });
+btnQuickGroup.addEventListener('click', groupSelectedLayers);
+btnQuickUngroup.addEventListener('click', ungroupActiveLayer);
 btnQuickDuplicate.addEventListener('click', duplicateActiveLayer);
-btnQuickDelete.addEventListener('click', () => { const o = canvas.getActiveObject(); if (o && o.name !== 'CropOverlay' && guardUnlocked(o)) { canvas.remove(o); canvas.discardActiveObject(); canvas.renderAll(); } });
+btnQuickDelete.addEventListener('click', deleteSelectedLayers);
 
 const isTemporaryDrawingPath = (obj) => obj && obj.type === 'path' && (isBrushMode || isCloneMode || isLassoMode || isEraserMode || isBlurBrushMode);
 
 canvas.on('object:added', (e) => {
-    if ((e.target && e.target.name === 'CropOverlay') || isTemporaryDrawingPath(e.target)) return;
+    if (isHistoryProcessing || (e.target && e.target.name === 'CropOverlay') || isTemporaryDrawingPath(e.target)) return;
     updateLayersPanel(); updateInfoBar(); syncSelectQuickButtons(); syncPropertiesPanel(); saveHistory();
 });
 canvas.on('object:removed', (e) => {
-    if ((e.target && e.target.name === 'CropOverlay') || isTemporaryDrawingPath(e.target)) return;
-    if (!isHistoryProcessing && e.target) disposeFabricObjectResources(e.target);
+    if (isHistoryProcessing || (e.target && e.target.name === 'CropOverlay') || isTemporaryDrawingPath(e.target)) return;
+    if (e.target) disposeFabricObjectResources(e.target);
     updateLayersPanel(); updateInfoBar(); syncSelectQuickButtons(); syncPropertiesPanel(); saveHistory();
 });
 canvas.on('object:modified', (e) => {
-    if (e.target && e.target.name === 'CropOverlay') return;
+    if (isHistoryProcessing || (e.target && e.target.name === 'CropOverlay')) return;
     updateLayersPanel(); updateInfoBar(); syncPropertiesPanel(); saveHistory();
 });
 canvas.on('object:moving', syncPropertiesPanel);
 canvas.on('object:scaling', syncPropertiesPanel);
 canvas.on('object:rotating', syncPropertiesPanel);
-['selection:created', 'selection:updated', 'selection:cleared'].forEach(ev => canvas.on(ev, () => { updateLayersPanel(); syncSelectQuickButtons(); syncPropertiesPanel(); }));
+['selection:created', 'selection:updated', 'selection:cleared'].forEach(ev => canvas.on(ev, () => {
+    if (isSyncingLayerSelection) return;
+    updateLayersPanel();
+    syncSelectQuickButtons();
+    syncPropertiesPanel();
+}));
 
 // ==========================================
 // 6. CONTROLADORES DE UI, HERRAMIENTAS Y CURSOR EN VIVO
 // ==========================================
-let isPanMode = false, isBrushMode = false, isBucketMode = false, isCloneMode = false, isCropMode = false, isLassoMode = false, isWandMode = false, isEyedropperMode = false, isEraserMode = false, isBlurBrushMode = false;
-let cloneSource = { x: 0, y: 0 }, cloneImageSnapshot = null, cloneDeltaX = 0, cloneDeltaY = 0, isCloneDeltaSet = false, isSettingCloneSource = false, myCloneBrush = null;
-let cropRect = null, cropOrigX = 0, cropOrigY = 0, isDrawingCrop = false, lassoTarget = null, wandTarget = null, bucketTarget = null, eraserTarget = null, blurBrushTarget = null;
+let isPanMode = false, isBrushMode = false, isBucketMode = false, isCloneMode = false, isCropMode = false;
+let isLassoMode = false, isWandMode = false, isEyedropperMode = false, isEraserMode = false, isBlurBrushMode = false;
+let cloneSource = { x: 0, y: 0 }, cloneImageSnapshot = null, cloneDeltaX = 0, cloneDeltaY = 0;
+let isCloneDeltaSet = false, isSettingCloneSource = false, myCloneBrush = null;
+let cropRect = null, cropOrigX = 0, cropOrigY = 0, isDrawingCrop = false;
+let lassoTarget = null, wandTarget = null, bucketTarget = null, eraserTarget = null, blurBrushTarget = null;
 let showBrushPreview = false, showEraserPreview = false, showClonePreview = false, showBlurPreview = false, isCloningActive = false;
 let currentMouseX = 0, currentMouseY = 0;
 
@@ -1780,8 +2134,13 @@ const setActiveUI = (id) => { document.querySelectorAll('.tool-item').forEach(el
 function showContextBar(barId) {
     toolBars.forEach(b => b.classList.remove('active-bar'));
     const bar = barId ? $(barId) : null;
-    if (bar) { bar.classList.add('active-bar'); contextBar.classList.add('has-active-bar'); contextBar.classList.toggle('is-select-default', barId === 'tool-select-bar'); }
-    else contextBar.classList.remove('has-active-bar', 'is-select-default');
+    if (bar) {
+        bar.classList.add('active-bar');
+        contextBar.classList.add('has-active-bar');
+        contextBar.classList.toggle('is-select-default', barId === 'tool-select-bar');
+    } else {
+        contextBar.classList.remove('has-active-bar', 'is-select-default');
+    }
     canvas.calcOffset();
     syncGuidesInteractivity();
 }
@@ -1860,6 +2219,7 @@ container.addEventListener('pointerleave', () => { hideBrushCursor(); clearRuler
 const brushColorInput = $('brush-color'), brushSizeInput = $('brush-size'), brushSizeVal = $('brush-size-val');
 const brushOpacityInput = $('brush-opacity'), brushOpacityVal = $('brush-opacity-val');
 const brushHardnessInput = $('brush-hardness'), brushHardnessVal = $('brush-hardness-val');
+
 const bucketColorInput = $('bucket-color');
 const bucketFillType = $('bucket-fill-type');
 const bucketGradControls = $('bucket-gradient-controls');
@@ -1867,6 +2227,15 @@ const bucketColor2Input = $('bucket-color-2');
 const bucketGradPreview = $('bucket-grad-preview');
 const bucketAngleInput = $('bucket-angle');
 const bucketAngleVal = $('bucket-angle-val');
+
+function syncFreehandBrush() {
+    if (!isBrushMode) return;
+    if (!(canvas.freeDrawingBrush instanceof fabric.PencilBrush)) canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
+    canvas.freeDrawingBrush.width = parseInt(brushSizeInput.value, 10);
+    canvas.freeDrawingBrush.color = hexToRgba(brushColorInput.value, parseInt(brushOpacityInput.value, 10) / 100);
+    canvas.freeDrawingBrush.strokeLineCap = 'round';
+    canvas.freeDrawingBrush.strokeLineJoin = 'round';
+}
 
 function updateBucketGradientUI() {
     const isGrad = bucketFillType.value === 'gradient';
@@ -1876,6 +2245,32 @@ function updateBucketGradientUI() {
     bucketGradPreview.style.background = `linear-gradient(${angle}deg, ${bucketColorInput.value}, ${bucketColor2Input.value})`;
 }
 
+$('tool-brush').addEventListener('click', () => {
+    closeAllTools(); setActiveUI('tool-brush'); canvas.discardActiveObject(); isBrushMode = true;
+    brushColorInput.value = toHexColor(globalColorPicker.value, '#2680eb');
+    canvas.isDrawingMode = true; canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
+    syncFreehandBrush(); showContextBar('tool-brush-bar');
+});
+brushColorInput.addEventListener('input', () => {
+    globalColorPicker.value = brushColorInput.value;
+    bucketColorInput.value = brushColorInput.value;
+    updateBucketGradientUI();
+    syncFreehandBrush();
+});
+brushSizeInput.addEventListener('input', () => {
+    brushSizeVal.textContent = `${brushSizeInput.value}px`;
+    syncFreehandBrush();
+    if (isBrushMode) { showBrushPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
+});
+brushSizeInput.addEventListener('change', () => { showBrushPreview = false; canvas.requestRenderAll(); });
+brushOpacityInput.addEventListener('input', () => { brushOpacityVal.textContent = `${brushOpacityInput.value}%`; syncFreehandBrush(); });
+brushHardnessInput.addEventListener('input', () => {
+    brushHardnessVal.textContent = `${brushHardnessInput.value}%`;
+    if (isBrushMode) { showBrushPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
+});
+brushHardnessInput.addEventListener('change', () => { showBrushPreview = false; canvas.requestRenderAll(); });
+
+// --- BOTE DE PINTURA (SÓLIDO Y DEGRADADO LINEAL) ---
 bucketFillType.addEventListener('change', updateBucketGradientUI);
 bucketColorInput.addEventListener('input', () => {
     globalColorPicker.value = bucketColorInput.value;
@@ -1915,47 +2310,7 @@ $('tool-bucket').addEventListener('click', () => {
     showToast(target ? 'Toca el área que quieres rellenar.' : 'Sin capa activa: toca el lienzo para crear una capa de relleno.', 'info', 2200);
 });
 
-function syncFreehandBrush() {
-    if (!isBrushMode) return;
-    if (!(canvas.freeDrawingBrush instanceof fabric.PencilBrush)) canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
-    canvas.freeDrawingBrush.width = parseInt(brushSizeInput.value, 10);
-    canvas.freeDrawingBrush.color = hexToRgba(brushColorInput.value, parseInt(brushOpacityInput.value, 10) / 100);
-    canvas.freeDrawingBrush.strokeLineCap = 'round';
-    canvas.freeDrawingBrush.strokeLineJoin = 'round';
-}
-
-$('tool-brush').addEventListener('click', () => {
-    closeAllTools(); setActiveUI('tool-brush'); canvas.discardActiveObject(); isBrushMode = true;
-    brushColorInput.value = toHexColor(globalColorPicker.value, '#2680eb');
-    canvas.isDrawingMode = true; canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
-    syncFreehandBrush(); showContextBar('tool-brush-bar');
-});
-brushColorInput.addEventListener('input', () => { globalColorPicker.value = brushColorInput.value; bucketColorInput.value = brushColorInput.value; syncFreehandBrush(); });
-brushSizeInput.addEventListener('input', () => { brushSizeVal.textContent = `${brushSizeInput.value}px`; syncFreehandBrush(); if (isBrushMode) { showBrushPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); } });
-brushSizeInput.addEventListener('change', () => { showBrushPreview = false; canvas.requestRenderAll(); });
-brushOpacityInput.addEventListener('input', () => { brushOpacityVal.textContent = `${brushOpacityInput.value}%`; syncFreehandBrush(); });
-brushHardnessInput.addEventListener('input', () => { brushHardnessVal.textContent = `${brushHardnessInput.value}%`; if (isBrushMode) { showBrushPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); } });
-brushHardnessInput.addEventListener('change', () => { showBrushPreview = false; canvas.requestRenderAll(); });
-
-$('bucket-tolerance').addEventListener('input', e => { $('bucket-tolerance-val').textContent = e.target.value; });
-$('bucket-opacity').addEventListener('input', e => { $('bucket-opacity-val').textContent = `${e.target.value}%`; });
-$('bucket-feather').addEventListener('input', e => { $('bucket-feather-val').textContent = `${e.target.value}px`; });
-$('tool-bucket').addEventListener('click', () => {
-    const active = canvas.getActiveObject();
-    let target = null;
-    if (isEditableSingleLayer(active)) {
-        if (!guardUnlocked(active)) return;
-        target = active;
-    }
-    closeAllTools(); bucketTarget = target; isBucketMode = true;
-    bucketColorInput.value = toHexColor(globalColorPicker.value, '#2680eb');
-    canvas.selection = false; canvas.defaultCursor = 'crosshair';
-    canvas.getObjects().forEach(o => { o.selectable = false; o.evented = false; });
-    canvas.discardActiveObject(); canvas.requestRenderAll();
-    setActiveUI('tool-bucket'); showContextBar('tool-bucket-bar');
-    showToast(target ? 'Toca el área que quieres rellenar con el color activo.' : 'Sin capa activa: toca el lienzo para crear una capa de relleno.', 'info', 2200);
-});
-
+// --- CLONAR ---
 $('tool-clone').addEventListener('click', () => {
     closeAllTools(); setActiveUI('tool-clone'); canvas.discardActiveObject();
     isCloneMode = true; isSettingCloneSource = true; isCloneDeltaSet = false;
@@ -1965,11 +2320,17 @@ $('btn-reset-clone').addEventListener('click', () => {
     isSettingCloneSource = true; isCloneDeltaSet = false; canvas.isDrawingMode = false;
     releaseCloneSnapshot(); hideBrushCursor(); canvas.defaultCursor = 'crosshair'; $('clone-status').textContent = 'Clonar · Fija el origen';
 });
-$('clone-size').addEventListener('input', e => { if (myCloneBrush) myCloneBrush.width = parseInt(e.target.value, 10); if (isCloneMode) { showClonePreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); } });
+$('clone-size').addEventListener('input', e => {
+    if (myCloneBrush) myCloneBrush.width = parseInt(e.target.value, 10);
+    if (isCloneMode) { showClonePreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
+});
 $('clone-size').addEventListener('change', () => { showClonePreview = false; canvas.requestRenderAll(); });
-$('clone-hardness').addEventListener('input', () => { if (isCloneMode) { showClonePreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); } });
+$('clone-hardness').addEventListener('input', () => {
+    if (isCloneMode) { showClonePreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
+});
 $('clone-hardness').addEventListener('change', () => { showClonePreview = false; canvas.requestRenderAll(); });
 
+// --- RECORTAR LIENZO ---
 $('tool-crop').addEventListener('click', () => {
     closeAllTools(); setActiveUI('tool-crop'); canvas.discardActiveObject();
     isCropMode = true; canvas.selection = false; canvas.defaultCursor = 'crosshair';
@@ -1992,6 +2353,7 @@ $('btn-apply-crop').addEventListener('click', () => {
     resetToSelectTool(); updateLayersPanel(); updateInfoBar(); syncPropertiesPanel(); fitCanvasToScreen(); renderWorkspaceOverlays(); saveHistory();
 });
 
+// --- LAZO ---
 $('tool-lasso').addEventListener('click', () => {
     lassoTarget = canvas.getActiveObject();
     if (!isEditableSingleLayer(lassoTarget)) return showToast('Selecciona primero la capa que quieres recortar.', 'error');
@@ -2002,6 +2364,7 @@ $('tool-lasso').addEventListener('click', () => {
     showContextBar('tool-lasso-bar');
 });
 
+// --- VARITA MÁGICA ---
 $('wand-tolerance').addEventListener('input', e => { $('wand-tolerance-val').textContent = e.target.value; });
 $('wand-feather').addEventListener('input', e => { $('wand-feather-val').textContent = `${e.target.value}px`; });
 $('tool-wand').addEventListener('click', () => {
@@ -2016,6 +2379,7 @@ $('tool-wand').addEventListener('click', () => {
     showToast('Toca el color que quieres eliminar o mantener.', 'info', 2000);
 });
 
+// --- BORRADOR ---
 $('tool-eraser').addEventListener('click', () => {
     eraserTarget = canvas.getActiveObject();
     if (!isEditableSingleLayer(eraserTarget)) return showToast('Selecciona primero la capa que quieres borrar.', 'error');
@@ -2025,11 +2389,16 @@ $('tool-eraser').addEventListener('click', () => {
     canvas.freeDrawingBrush.color = 'rgba(215, 55, 63, 0.45)'; canvas.freeDrawingBrush.width = parseInt($('eraser-size').value, 10);
     showContextBar('tool-eraser-bar');
 });
-$('eraser-size').addEventListener('input', e => { if (isEraserMode) { canvas.freeDrawingBrush.width = parseInt(e.target.value, 10); showEraserPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); } });
+$('eraser-size').addEventListener('input', e => {
+    if (isEraserMode) { canvas.freeDrawingBrush.width = parseInt(e.target.value, 10); showEraserPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
+});
 $('eraser-size').addEventListener('change', () => { showEraserPreview = false; canvas.requestRenderAll(); });
-$('eraser-hardness').addEventListener('input', () => { if (isEraserMode) { showEraserPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); } });
+$('eraser-hardness').addEventListener('input', () => {
+    if (isEraserMode) { showEraserPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
+});
 $('eraser-hardness').addEventListener('change', () => { showEraserPreview = false; canvas.requestRenderAll(); });
 
+// --- PINCEL SUAVIZAR ---
 $('tool-blur-brush').addEventListener('click', () => {
     blurBrushTarget = canvas.getActiveObject();
     if (!isEditableSingleLayer(blurBrushTarget)) return showToast('Selecciona primero la capa que quieres suavizar.', 'error');
@@ -2039,7 +2408,9 @@ $('tool-blur-brush').addEventListener('click', () => {
     canvas.freeDrawingBrush.color = 'rgba(38, 128, 235, 0.25)'; canvas.freeDrawingBrush.width = parseInt($('blur-brush-size').value, 10);
     showContextBar('tool-blur-brush-bar');
 });
-$('blur-brush-size').addEventListener('input', e => { if (isBlurBrushMode) { canvas.freeDrawingBrush.width = parseInt(e.target.value, 10); showBlurPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); } });
+$('blur-brush-size').addEventListener('input', e => {
+    if (isBlurBrushMode) { canvas.freeDrawingBrush.width = parseInt(e.target.value, 10); showBlurPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); }
+});
 $('blur-brush-size').addEventListener('change', () => { showBlurPreview = false; canvas.requestRenderAll(); });
 
 // ==========================================
@@ -2062,8 +2433,10 @@ function applyGlobalColor(hexColor) {
         const cleanHex = toHexColor(hexColor);
         globalColorPicker.value = cleanHex;
         if (brushColorInput) brushColorInput.value = cleanHex;
-        if (bucketColorInput) bucketColorInput.value = cleanHex;
-		updateBucketGradientUI();
+        if (bucketColorInput) {
+            bucketColorInput.value = cleanHex;
+            updateBucketGradientUI();
+        }
         if (isBrushMode) syncFreehandBrush();
     }
     const obj = canvas.getActiveObject();
@@ -2656,6 +3029,7 @@ function applyMagicWandAtPoint(sceneX, sceneY) {
     });
 }
 
+// --- MOTOR DE DEGRADADO LINEAL Y BOTE DE PINTURA ---
 function computeLinearGradientCoords(x0, y0, width, height, angleDeg) {
     const rad = ((angleDeg || 0) * Math.PI) / 180;
     const vx = Math.sin(rad);
@@ -2750,7 +3124,6 @@ function applyPaintBucketAtPoint(sceneX, sceneY) {
     };
     const fillOpacity = Math.max(0.05, Math.min(1, (parseInt($('bucket-opacity').value, 10) || 100) / 100));
 
-    // Sin capa objetivo: crea una capa vectorial de relleno (sólido o degradado lineal)
     if (!bucketTarget || !canvas.getObjects().includes(bucketTarget)) {
         const fillValue = fillConfig.type === 'gradient'
             ? new fabric.Gradient({
@@ -2821,6 +3194,7 @@ function applyPaintBucketAtPoint(sceneX, sceneY) {
     });
 }
 
+// --- PROCESADO DE TRAZOS (PINCEL, CLONAR, BORRADOR, LAZO, SUAVIZAR) ---
 canvas.on('path:created', (opt) => {
     const path = opt.path;
 
@@ -2958,7 +3332,7 @@ canvas.on('path:created', (opt) => {
 });
 
 // ==========================================
-// 11. REGLAS, CUADRÍCULA, GUÍAS ARRASTRABLES E IMÁN MAGNÉTICO
+// 11. REGLAS, CUADRÍCULA, GUÍAS ARRASTRABLES E IMÁN INTELIGENTE
 // ==========================================
 const RULER_SIZE = 20;
 const gridOverlayCanvas = $('grid-overlay'), guidesLayerEl = $('guides-layer'), guideDragBadge = $('guide-drag-badge');
@@ -2978,7 +3352,8 @@ function getWorkspaceTransformMetrics() {
 
 function syncGuidesInteractivity() {
     if (!guidesLayerEl) return;
-    const block = lockGuides || isPanMode || isSpacePanning || isCropMode || isBrushMode || isBucketMode || isEraserMode || isCloneMode || isBlurBrushMode || isLassoMode || isWandMode || isEyedropperMode;
+    const block = lockGuides || isPanMode || isSpacePanning || isCropMode || isBrushMode ||
+        isBucketMode || isEraserMode || isCloneMode || isBlurBrushMode || isLassoMode || isWandMode || isEyedropperMode;
     guidesLayerEl.classList.toggle('guides-passthrough', block);
 }
 
@@ -3170,6 +3545,7 @@ $('btnAddGuideH').addEventListener('click', () => { closeAllDropdowns(); if (!sh
 $('btnAddGuideV').addEventListener('click', () => { closeAllDropdowns(); if (!showGuides) { showGuides = true; syncViewMenuUI(); } createGuide('v', Math.round(canvas.width / 2)); scheduleAutosave(); });
 $('btnClearGuides').addEventListener('click', () => { closeAllDropdowns(); clearAllGuides(false); });
 
+// --- IMÁN INTELIGENTE ENTRE CAPAS Y ESPACIADO EQUIDISTANTE ---
 function clearSnappedGuideHighlights() {
     for (const g of userGuides) if (g.el) g.el.classList.remove('is-snapped');
 }
@@ -3219,7 +3595,6 @@ function pushMergedSmartGuide(list, guide) {
     }
 }
 
-// --- DETECCIÓN DE ESPACIADO EQUIDISTANTE ENTRE 3 O MÁS CAPAS ---
 function getAxisBounds(box, axis) {
     return axis === 'h'
         ? { start: box.left, end: box.right, center: box.centerX, size: box.right - box.left, cStart: box.top, cEnd: box.bottom }
@@ -3227,18 +3602,14 @@ function getAxisBounds(box, axis) {
 }
 
 function getCrossOverlap(a, b, axis) {
-    const ab = getAxisBounds(a, axis);
-    const bb = getAxisBounds(b, axis);
-    const lo = Math.max(ab.cStart, bb.cStart);
-    const hi = Math.min(ab.cEnd, bb.cEnd);
+    const ab = getAxisBounds(a, axis), bb = getAxisBounds(b, axis);
+    const lo = Math.max(ab.cStart, bb.cStart), hi = Math.min(ab.cEnd, bb.cEnd);
     return hi > lo ? { lo, hi, mid: (lo + hi) / 2 } : null;
 }
 
 function findNearestPeerInDir(refBox, peers, dir, axis, allowOverlap = 0) {
     const ref = getAxisBounds(refBox, axis);
-    let best = null;
-    let bestDist = Infinity;
-
+    let best = null, bestDist = Infinity;
     for (const p of peers) {
         if (p === refBox || !getCrossOverlap(refBox, p, axis)) continue;
         const pb = getAxisBounds(p, axis);
@@ -3260,66 +3631,45 @@ function findSpacingSnapCandidate(box, peers, thresh, axis) {
     const mb = getAxisBounds(box, axis);
     const left1 = findNearestPeerInDir(box, peers, -1, axis, thresh);
     const right1 = findNearestPeerInDir(box, peers, 1, axis, thresh);
-
     let best = null;
     const consider = (targetStart) => {
-        const delta = targetStart - mb.start;
-        const dist = Math.abs(delta);
-        if (dist < thresh && (!best || dist < best.dist)) {
-            best = { dist, delta, priority: 0.25 };
-        }
+        const delta = targetStart - mb.start, dist = Math.abs(delta);
+        if (dist < thresh && (!best || dist < best.dist)) best = { dist, delta, priority: 0.25 };
     };
 
-    // Caso 1: Capa en medio de dos vecinas (A — M — B)
     if (left1 && right1) {
-        const l1 = getAxisBounds(left1, axis);
-        const r1 = getAxisBounds(right1, axis);
+        const l1 = getAxisBounds(left1, axis), r1 = getAxisBounds(right1, axis);
         const space = r1.start - l1.end;
-        if (space > mb.size + 1) {
-            consider(l1.end + (space - mb.size) / 2);
-        }
+        if (space > mb.size + 1) consider(l1.end + (space - mb.size) / 2);
     }
-
-    // Caso 2: Extendiendo hacia derecha / abajo (A — B — M)
     if (left1) {
         const left2 = findNearestPeerInDir(left1, peers, -1, axis, 0);
         if (left2) {
-            const l1 = getAxisBounds(left1, axis);
-            const l2 = getAxisBounds(left2, axis);
+            const l1 = getAxisBounds(left1, axis), l2 = getAxisBounds(left2, axis);
             const gap = l1.start - l2.end;
             if (gap >= 1) consider(l1.end + gap);
         }
     }
-
-    // Caso 3: Extendiendo hacia izquierda / arriba (M — A — B)
     if (right1) {
         const right2 = findNearestPeerInDir(right1, peers, 1, axis, 0);
         if (right2) {
-            const r1 = getAxisBounds(right1, axis);
-            const r2 = getAxisBounds(right2, axis);
+            const r1 = getAxisBounds(right1, axis), r2 = getAxisBounds(right2, axis);
             const gap = r2.start - r1.end;
             if (gap >= 1) consider(r1.start - gap - mb.size);
         }
     }
-
     return best;
 }
 
 function buildNeighborChain(startBox, peers, dir, axis) {
-    const chain = [startBox];
-    const visited = new Set([startBox]);
+    const chain = [startBox], visited = new Set([startBox]);
     let curr = startBox;
-
     while (true) {
         const next = findNearestPeerInDir(curr, peers, dir, axis, 0.5);
         if (!next || visited.has(next)) break;
-        const cb = getAxisBounds(curr, axis);
-        const nb = getAxisBounds(next, axis);
-        const gap = dir < 0 ? (cb.start - nb.end) : (nb.start - cb.end);
-        if (gap < 0.8) break;
-        chain.push(next);
-        visited.add(next);
-        curr = next;
+        const cb = getAxisBounds(curr, axis), nb = getAxisBounds(next, axis);
+        if ((dir < 0 ? (cb.start - nb.end) : (nb.start - cb.end)) < 0.8) break;
+        chain.push(next); visited.add(next); curr = next;
     }
     return chain;
 }
@@ -3328,21 +3678,19 @@ function collectEquidistantGuides(box, peers, axis) {
     if (peers.length < 2) return [];
     const leftChain = buildNeighborChain(box, peers, -1, axis);
     const rightChain = buildNeighborChain(box, peers, 1, axis);
-    const eps = 1.0;
+    const eps = 1.0, out = [];
 
     const getGap = (first, second) => getAxisBounds(second, axis).start - getAxisBounds(first, axis).end;
-    const makeSegment = (first, second) => {
-        const a = getAxisBounds(first, axis);
-        const b = getAxisBounds(second, axis);
+    const pushSeg = (first, second) => {
+        const a = getAxisBounds(first, axis), b = getAxisBounds(second, axis);
         const ov = getCrossOverlap(first, second, axis);
-        if (!ov || b.start - a.end < 0.8) return null;
-        return { axis, start: a.end, end: b.start, dist: b.start - a.end, cLo: ov.lo, cHi: ov.hi, crossPos: ov.mid };
+        if (ov && b.start - a.end >= 0.8) {
+            out.push({ axis, start: a.end, end: b.start, dist: b.start - a.end, cLo: ov.lo, cHi: ov.hi, crossPos: ov.mid });
+        }
     };
 
     const gapL = leftChain.length > 1 ? getGap(leftChain[1], leftChain[0]) : null;
     const gapR = rightChain.length > 1 ? getGap(rightChain[0], rightChain[1]) : null;
-    const out = [];
-    const pushSeg = (first, second) => { const s = makeSegment(first, second); if (s) out.push(s); };
 
     if (gapL !== null && gapR !== null && Math.abs(gapL - gapR) <= eps) {
         const refGap = (gapL + gapR) / 2;
@@ -3374,7 +3722,6 @@ function collectEquidistantGuides(box, peers, axis) {
             }
         }
     }
-
     return out;
 }
 
@@ -3395,21 +3742,14 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
 
 function drawSpacingGuides(ctx, guides) {
     if (!guides.length) return;
-    const zoom = Math.max(currentZoom, 0.2);
-    const px = 1 / zoom;
-    const tick = 5 * px;
-
+    const zoom = Math.max(currentZoom, 0.2), px = 1 / zoom, tick = 5 * px;
     ctx.save();
     for (const g of guides) {
-        // Banda translúcida sutil en el área del hueco
         ctx.fillStyle = 'rgba(255, 46, 178, 0.08)';
         if (g.axis === 'h') ctx.fillRect(g.start, g.cLo, g.end - g.start, g.cHi - g.cLo);
         else ctx.fillRect(g.cLo, g.start, g.cHi - g.cLo, g.end - g.start);
 
-        // Cota magenta con remates en los extremos
-        ctx.strokeStyle = '#ff2eb2';
-        ctx.lineWidth = 1.2 * px;
-        ctx.setLineDash([]);
+        ctx.strokeStyle = '#ff2eb2'; ctx.lineWidth = 1.2 * px; ctx.setLineDash([]);
         ctx.beginPath();
         if (g.axis === 'h') {
             ctx.moveTo(g.start, g.crossPos); ctx.lineTo(g.end, g.crossPos);
@@ -3422,7 +3762,6 @@ function drawSpacingGuides(ctx, guides) {
         }
         ctx.stroke();
 
-        // Etiqueta en píxeles (tamaño constante en pantalla)
         const label = `${Math.round(g.dist)} px`;
         const midMain = (g.start + g.end) / 2;
         const midX = g.axis === 'h' ? midMain : g.crossPos;
@@ -3433,20 +3772,15 @@ function drawSpacingGuides(ctx, guides) {
         ctx.translate(midX, midY);
         ctx.scale(px, px);
         ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-        const pillW = Math.ceil(ctx.measureText(label).width) + 10;
-        const pillH = 16;
+        const pillW = Math.ceil(ctx.measureText(label).width) + 10, pillH = 16;
 
         let ox = 0, oy = 0;
         if (g.axis === 'h' && gapScreenPx < pillW + 8) oy = -14;
         else if (g.axis === 'v' && gapScreenPx < pillH + 8) ox = pillW / 2 + 8;
 
         drawRoundedRectPath(ctx, ox - pillW / 2, oy - pillH / 2, pillW, pillH, 4);
-        ctx.fillStyle = '#d91b8f';
-        ctx.fill();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#d91b8f'; ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(label, ox, oy + 0.5);
         ctx.restore();
     }
@@ -3458,138 +3792,70 @@ canvas.on('object:moving', (opt) => {
     activeSmartGuides = [];
     activeSpacingGuides = [];
     clearSnappedGuideHighlights();
-
     if (!snapEnabled || (opt.e && (opt.e.ctrlKey || opt.e.metaKey))) return;
 
     const thresh = Math.min(20, Math.max(4, 9 / Math.max(currentZoom, 0.25)));
     const box = getObjectAlignedBox(obj);
     const peerBoxes = getSnapPeerBoxes(obj);
+    const xPts = [box.left, box.centerX, box.right], yPts = [box.top, box.centerY, box.bottom];
+    const canvasXs = [0, canvas.width / 2, canvas.width], canvasYs = [0, canvas.height / 2, canvas.height];
 
-    const xPts = [box.left, box.centerX, box.right];
-    const yPts = [box.top, box.centerY, box.bottom];
-
-    const canvasXs = [0, canvas.width / 2, canvas.width];
-    const canvasYs = [0, canvas.height / 2, canvas.height];
-
-    // Prioridad 0: lienzo, guías y capas; Prioridad 0.25: espaciado equidistante; Prioridad 1: cuadrícula
     const xTargets = canvasXs.map(pos => ({ pos, priority: 0 }));
     const yTargets = canvasYs.map(pos => ({ pos, priority: 0 }));
-
-    if (showGuides) {
-        for (const g of userGuides) (g.axis === 'v' ? xTargets : yTargets).push({ pos: g.pos, priority: 0 });
-    }
-
+    if (showGuides) for (const g of userGuides) (g.axis === 'v' ? xTargets : yTargets).push({ pos: g.pos, priority: 0 });
     for (const p of peerBoxes) {
         xTargets.push({ pos: p.left, priority: 0 }, { pos: p.centerX, priority: 0 }, { pos: p.right, priority: 0 });
         yTargets.push({ pos: p.top, priority: 0 }, { pos: p.centerY, priority: 0 }, { pos: p.bottom, priority: 0 });
     }
-
     if (showGrid) {
         [box.left, box.right].forEach(v => xTargets.push({ pos: Math.round(v / gridSize) * gridSize, priority: 1 }));
         [box.top, box.bottom].forEach(v => yTargets.push({ pos: Math.round(v / gridSize) * gridSize, priority: 1 }));
     }
 
-    const pickBetterCandidate = (a, b) => {
-        if (!a) return b;
-        if (!b) return a;
-        if (b.dist < a.dist - 0.75) return b;
-        if (Math.abs(b.dist - a.dist) <= 0.75 && b.priority < a.priority) return b;
-        return a;
-    };
-
+    const pickBetter = (a, b) => (!a ? b : (!b ? a : (b.dist < a.dist - 0.75 ? b : (Math.abs(b.dist - a.dist) <= 0.75 && b.priority < a.priority ? b : a))));
     const pickBest = (points, targets, spacingCand) => {
         let best = spacingCand || null;
-        for (const pt of points) {
-            for (const t of targets) {
-                const dist = Math.abs(pt - t.pos);
-                if (dist >= thresh) continue;
-                best = pickBetterCandidate(best, { dist, delta: t.pos - pt, priority: t.priority });
-            }
+        for (const pt of points) for (const t of targets) {
+            const dist = Math.abs(pt - t.pos);
+            if (dist < thresh) best = pickBetter(best, { dist, delta: t.pos - pt, priority: t.priority });
         }
         return best;
     };
 
-    const spacingX = findSpacingSnapCandidate(box, peerBoxes, thresh, 'h');
-    const spacingY = findSpacingSnapCandidate(box, peerBoxes, thresh, 'v');
+    const bestX = pickBest(xPts, xTargets, findSpacingSnapCandidate(box, peerBoxes, thresh, 'h'));
+    const bestY = pickBest(yPts, yTargets, findSpacingSnapCandidate(box, peerBoxes, thresh, 'v'));
 
-    const bestX = pickBest(xPts, xTargets, spacingX);
-    const bestY = pickBest(yPts, yTargets, spacingY);
-
-    if (bestX) {
-        obj.set({ left: obj.left + bestX.delta });
-        box.left += bestX.delta; box.centerX += bestX.delta; box.right += bestX.delta;
-    }
-    if (bestY) {
-        obj.set({ top: obj.top + bestY.delta });
-        box.top += bestY.delta; box.centerY += bestY.delta; box.bottom += bestY.delta;
-    }
-    if (bestX || bestY) {
-        obj.setCoords();
-        syncPropertiesPanel();
-    }
+    if (bestX) { obj.set({ left: obj.left + bestX.delta }); box.left += bestX.delta; box.centerX += bestX.delta; box.right += bestX.delta; }
+    if (bestY) { obj.set({ top: obj.top + bestY.delta }); box.top += bestY.delta; box.centerY += bestY.delta; box.bottom += bestY.delta; }
+    if (bestX || bestY) { obj.setCoords(); syncPropertiesPanel(); }
 
     const eps = 0.6;
-    const snappedXs = [box.left, box.centerX, box.right];
-    const snappedYs = [box.top, box.centerY, box.bottom];
+    const snappedXs = [box.left, box.centerX, box.right], snappedYs = [box.top, box.centerY, box.bottom];
 
-    // 1. Lienzo (línea discontinua de extremo a extremo)
-    for (const cx of canvasXs) {
-        if (snappedXs.some(v => Math.abs(v - cx) <= eps)) {
-            pushMergedSmartGuide(activeSmartGuides, { axis: 'v', pos: cx, start: 0, end: canvas.height, kind: 'canvas' });
-        }
-    }
-    for (const cy of canvasYs) {
-        if (snappedYs.some(v => Math.abs(v - cy) <= eps)) {
-            pushMergedSmartGuide(activeSmartGuides, { axis: 'h', pos: cy, start: 0, end: canvas.width, kind: 'canvas' });
-        }
-    }
+    for (const cx of canvasXs) if (snappedXs.some(v => Math.abs(v - cx) <= eps)) pushMergedSmartGuide(activeSmartGuides, { axis: 'v', pos: cx, start: 0, end: canvas.height, kind: 'canvas' });
+    for (const cy of canvasYs) if (snappedYs.some(v => Math.abs(v - cy) <= eps)) pushMergedSmartGuide(activeSmartGuides, { axis: 'h', pos: cy, start: 0, end: canvas.width, kind: 'canvas' });
+    if (showGuides) for (const g of userGuides) if (g.el && (g.axis === 'v' ? snappedXs : snappedYs).some(v => Math.abs(v - g.pos) <= eps)) g.el.classList.add('is-snapped');
 
-    // 2. Guías arrastrables de usuario (resaltadas en magenta)
-    if (showGuides) {
-        for (const g of userGuides) {
-            const pts = g.axis === 'v' ? snappedXs : snappedYs;
-            if (g.el && pts.some(v => Math.abs(v - g.pos) <= eps)) g.el.classList.add('is-snapped');
-        }
-    }
-
-    // 3. Guías inteligentes entre capas (bordes y centros)
     for (const p of peerBoxes) {
-        const peerXs = [p.left, p.centerX, p.right];
-        const peerYs = [p.top, p.centerY, p.bottom];
-
-        for (const px of peerXs) {
+        for (const px of [p.left, p.centerX, p.right]) {
             if (snappedXs.some(v => Math.abs(v - px) <= eps)) {
-                pushMergedSmartGuide(activeSmartGuides, {
-                    axis: 'v', pos: px,
-                    start: Math.min(box.top, p.top),
-                    end: Math.max(box.bottom, p.bottom),
-                    kind: 'object'
-                });
+                pushMergedSmartGuide(activeSmartGuides, { axis: 'v', pos: px, start: Math.min(box.top, p.top), end: Math.max(box.bottom, p.bottom), kind: 'object' });
             }
         }
-        for (const py of peerYs) {
+        for (const py of [p.top, p.centerY, p.bottom]) {
             if (snappedYs.some(v => Math.abs(v - py) <= eps)) {
-                pushMergedSmartGuide(activeSmartGuides, {
-                    axis: 'h', pos: py,
-                    start: Math.min(box.left, p.left),
-                    end: Math.max(box.right, p.right),
-                    kind: 'object'
-                });
+                pushMergedSmartGuide(activeSmartGuides, { axis: 'h', pos: py, start: Math.min(box.left, p.left), end: Math.max(box.right, p.right), kind: 'object' });
             }
         }
     }
 
-    // 4. Indicadores de distancia equidistante entre 3 o más capas
     activeSpacingGuides = [
         ...collectEquidistantGuides(box, peerBoxes, 'h'),
         ...collectEquidistantGuides(box, peerBoxes, 'v')
     ];
 });
 
-canvas.on('object:modified', () => {
-    clearSmartGuides();
-    canvas.requestRenderAll();
-});
+canvas.on('object:modified', () => { clearSmartGuides(); canvas.requestRenderAll(); });
 canvas.on('selection:cleared', clearSmartGuides);
 
 canvas.on('after:render', (opt) => {
@@ -3597,43 +3863,25 @@ canvas.on('after:render', (opt) => {
     if (!ctx) return;
 
     if (activeSmartGuides.length > 0) {
-        const px = 1 / Math.max(currentZoom, 0.2);
-        const tick = 3.5 * px;
-        ctx.save();
-        ctx.strokeStyle = '#ff2eb2';
-        ctx.lineWidth = px;
-
-        const ordered = [
-            ...activeSmartGuides.filter(g => g.kind === 'canvas'),
-            ...activeSmartGuides.filter(g => g.kind === 'object')
-        ];
-
+        const px = 1 / Math.max(currentZoom, 0.2), tick = 3.5 * px;
+        ctx.save(); ctx.strokeStyle = '#ff2eb2'; ctx.lineWidth = px;
+        const ordered = [...activeSmartGuides.filter(g => g.kind === 'canvas'), ...activeSmartGuides.filter(g => g.kind === 'object')];
         for (const g of ordered) {
             ctx.beginPath();
             ctx.setLineDash(g.kind === 'canvas' ? [4 * px, 4 * px] : []);
             if (g.axis === 'v') {
-                ctx.moveTo(g.pos, g.start);
-                ctx.lineTo(g.pos, g.end);
-                if (g.kind === 'object') {
-                    ctx.moveTo(g.pos - tick, g.start); ctx.lineTo(g.pos + tick, g.start);
-                    ctx.moveTo(g.pos - tick, g.end); ctx.lineTo(g.pos + tick, g.end);
-                }
+                ctx.moveTo(g.pos, g.start); ctx.lineTo(g.pos, g.end);
+                if (g.kind === 'object') { ctx.moveTo(g.pos - tick, g.start); ctx.lineTo(g.pos + tick, g.start); ctx.moveTo(g.pos - tick, g.end); ctx.lineTo(g.pos + tick, g.end); }
             } else {
-                ctx.moveTo(g.start, g.pos);
-                ctx.lineTo(g.end, g.pos);
-                if (g.kind === 'object') {
-                    ctx.moveTo(g.start, g.pos - tick); ctx.lineTo(g.start, g.pos + tick);
-                    ctx.moveTo(g.end, g.pos - tick); ctx.lineTo(g.end, g.pos + tick);
-                }
+                ctx.moveTo(g.start, g.pos); ctx.lineTo(g.end, g.pos);
+                if (g.kind === 'object') { ctx.moveTo(g.start, g.pos - tick); ctx.lineTo(g.start, g.pos + tick); ctx.moveTo(g.end, g.pos - tick); ctx.lineTo(g.end, g.pos + tick); }
             }
             ctx.stroke();
         }
         ctx.restore();
     }
 
-    if (activeSpacingGuides.length > 0) {
-        drawSpacingGuides(ctx, activeSpacingGuides);
-    }
+    if (activeSpacingGuides.length > 0) drawSpacingGuides(ctx, activeSpacingGuides);
 
     ctx.save();
     const vpt = canvas.viewportTransform;
@@ -3676,7 +3924,7 @@ $('tool-enhance').addEventListener('click', () => {
     const avg = totalL / (d.length / 4), range = maxL - minL;
     const bAdj = avg < 100 ? ((100 - avg) / 255) * 0.35 : (avg > 160 ? ((160 - avg) / 255) * 0.2 : 0);
     const cAdj = 0.08 + (range < 180 ? ((180 - range) / 255) * 0.3 : 0);
-    obj.filters = obj.filters.filter(f => !['Brightness', 'Contrast', 'Saturation'].includes(f.type));
+    obj.filters = (obj.filters || []).filter(f => !['Brightness', 'Contrast', 'Saturation'].includes(f.type));
     if (bAdj !== 0) obj.filters.push(new fabric.Image.filters.Brightness({ brightness: bAdj }));
     obj.filters.push(new fabric.Image.filters.Contrast({ contrast: cAdj }), new fabric.Image.filters.Saturation({ saturation: 0.12 }));
     obj.applyFilters(); canvas.renderAll(); syncSlidersFromActiveObject(); updateLayersPanel(); saveHistory();
@@ -3714,7 +3962,16 @@ function updateInfoBar() {
     if (infoCanvasSize) infoCanvasSize.textContent = `${Math.round(canvas.width)} × ${Math.round(canvas.height)} px`;
     if (mobileCanvasSize) mobileCanvasSize.textContent = `${Math.round(canvas.width)}×${Math.round(canvas.height)}`;
     const a = canvas.getActiveObject();
-    if (infoLayerSize) infoLayerSize.textContent = (a && a.name !== 'CropOverlay') ? `${Math.round(a.getScaledWidth())} × ${Math.round(a.getScaledHeight())} px` : '-';
+    if (infoLayerSize) {
+        if (a && a.name !== 'CropOverlay') {
+            const br = a.type === 'activeSelection' ? a.getBoundingRect(true, true) : null;
+            const w = br ? br.width : a.getScaledWidth();
+            const h = br ? br.height : a.getScaledHeight();
+            infoLayerSize.textContent = `${Math.round(w)} × ${Math.round(h)} px`;
+        } else {
+            infoLayerSize.textContent = '-';
+        }
+    }
 }
 ['selection:created', 'selection:updated', 'selection:cleared', 'object:scaling', 'object:modified'].forEach(ev => canvas.on(ev, updateInfoBar));
 
@@ -3763,7 +4020,7 @@ function applyFiltersToActiveObject() {
     const sh = parseFloat($('filter-sharpen').value), bl = parseFloat($('filter-blur').value), op = parseFloat($('filter-opacity').value);
     updateFilterReadouts();
 
-    obj.filters = obj.filters.filter(f => !MANAGED_FILTER_TYPES.includes(f.type) && !isSharpenFilter(f));
+    obj.filters = (obj.filters || []).filter(f => !MANAGED_FILTER_TYPES.includes(f.type) && !isSharpenFilter(f));
     if (b !== 0) obj.filters.push(new fabric.Image.filters.Brightness({ brightness: b }));
     if (c !== 0) obj.filters.push(new fabric.Image.filters.Contrast({ contrast: c }));
     if (Math.abs(g - 1) > 0.005) obj.filters.push(new fabric.Image.filters.Gamma({ gamma: [g, g, g] }));
@@ -3831,6 +4088,7 @@ $('tool-filters').addEventListener('click', () => {
 function applyQuickFilter(cls) {
     const obj = canvas.getActiveObject();
     if (!obj || obj.type !== 'image' || !guardUnlocked(obj)) return;
+    obj.filters = obj.filters || [];
     const idx = obj.filters.findIndex(f => f instanceof cls);
     if (idx > -1) obj.filters.splice(idx, 1); else obj.filters.push(new cls());
     obj.applyFilters(); canvas.renderAll(); updateLayersPanel(); saveHistory();
@@ -3917,6 +4175,7 @@ $('welcome-discard-autosave').addEventListener('click', async () => {
     syncSelectQuickButtons();
     syncPropertiesPanel();
     updateFilterReadouts();
+    updateBucketGradientUI();
     renderHistoryPanel();
     syncViewMenuUI();
     renderWorkspaceOverlays();

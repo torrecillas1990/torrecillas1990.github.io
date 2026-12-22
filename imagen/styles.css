@@ -950,6 +950,69 @@ input[type="color"] {
     font-weight: 500;
 }
 
+/* Selección múltiple en el panel de Capas */
+.layers-multi-bar {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 10px;
+    background: rgba(38, 128, 235, 0.14);
+    border-bottom: 1px solid rgba(38, 128, 235, 0.35);
+    flex-shrink: 0;
+}
+.layers-multi-bar.visible {
+    display: flex;
+}
+.layers-multi-count {
+    font-size: 11px;
+    font-weight: 600;
+    color: #cfe4ff;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.layers-multi-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.layers-multi-actions .btn {
+    height: 24px;
+    padding: 0 8px;
+    font-size: 11px;
+}
+
+.layer-check {
+    display: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1.5px solid #666;
+    background: var(--bg-input);
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.12s, border-color 0.12s;
+}
+#layers-list.is-multi-mode .layer-check {
+    display: inline-flex;
+}
+.layer-item.active .layer-check {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+.layer-item.active .layer-check::after {
+    content: "";
+    width: 8px;
+    height: 4px;
+    border-left: 2px solid #ffffff;
+    border-bottom: 2px solid #ffffff;
+    transform: rotate(-45deg) translate(1px, -1px);
+}
+.layer-item.is-locked-row .layer-check {
+    opacity: 0.25;
+}
+
 #layers-list {
     list-style: none;
     margin: 0;

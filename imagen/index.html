@@ -220,6 +220,17 @@
                 </button>
             </div>
             <div class="ctx-divider"></div>
+            <div class="btn-group">
+                <button id="btn-quick-group" class="btn" title="Agrupar selección (Ctrl+G)" disabled>
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M14 5h4a1 1 0 0 1 1 1v4"/><path d="M10 19H6a1 1 0 0 1-1-1v-4"/></svg>
+                    Agrupar
+                </button>
+                <button id="btn-quick-ungroup" class="btn" title="Desagrupar grupo (Ctrl+Shift+G)" disabled>
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><line x1="14" y1="6" x2="20" y2="6"/><line x1="4" y1="18" x2="10" y2="18"/></svg>
+                    Desagrupar
+                </button>
+            </div>
+            <div class="ctx-divider"></div>
             <button id="btn-quick-duplicate" class="btn" title="Duplicar capa (Ctrl+D)" disabled>
                 <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 Duplicar
@@ -395,8 +406,8 @@
                 <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
         </div>
-		
-		<!-- 5C. Bote de Pintura (Sólido y Degradado Lineal) -->
+
+        <!-- 5C. Bote de Pintura (Sólido y Degradado Lineal) -->
         <div id="tool-bucket-bar" class="ctx-panel">
             <span class="ctx-title">Bote de pintura</span>
             <div class="ctx-divider"></div>
@@ -579,7 +590,7 @@
                 <svg class="ico" viewBox="0 0 24 24"><path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/><path d="M14.5 17.5 4.5 15"/></svg>
                 <span class="tool-label">Pincel</span>
             </button>
-			<button class="tool-item" id="tool-bucket" title="Bote de pintura (G)">
+            <button class="tool-item" id="tool-bucket" title="Bote de pintura (G)">
                 <svg class="ico" viewBox="0 0 24 24"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg>
                 <span class="tool-label">Relleno</span>
             </button>
@@ -700,12 +711,30 @@
                             <option value="color">Color</option>
                             <option value="luminosity">Luminosidad</option>
                         </select>
+                        <button id="btnToggleMultiSelect" class="btn btn-toggle" style="height: 26px; padding: 0 8px; font-size: 11px;" title="Modo selección múltiple (también Ctrl/Shift+clic)">
+                            <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="5" width="6" height="6" rx="1"/><polyline points="4.5 8 5.8 9.3 8 6.8"/><line x1="13" y1="8" x2="21" y2="8"/><rect x="3" y="13" width="6" height="6" rx="1"/><polyline points="4.5 16 5.8 17.3 8 14.8"/><line x1="13" y1="16" x2="21" y2="16"/></svg>
+                            Multi
+                        </button>
                     </div>
                     <label class="layers-opacity-wrap">
                         <span>Opacidad</span>
                         <input type="range" id="layer-opacity" min="0" max="100" value="100" disabled>
                         <strong id="layer-opacity-val">100%</strong>
                     </label>
+                </div>
+
+                <!-- Barra contextual de selección múltiple y grupos -->
+                <div id="layers-multi-bar" class="layers-multi-bar">
+                    <span id="layers-multi-count" class="layers-multi-count">0 sel.</span>
+                    <div class="layers-multi-actions">
+                        <button id="btnMultiSelectAll" class="btn" title="Seleccionar todas las capas desbloqueadas">Todo</button>
+                        <button id="btnMultiGroup" class="btn" title="Agrupar capas seleccionadas (Ctrl+G)" style="display: none;">Agrupar</button>
+                        <button id="btnMultiUngroup" class="btn" title="Desagrupar grupo activo (Ctrl+Shift+G)" style="display: none;">Desagrupar</button>
+                        <button id="btnMultiGoProps" class="btn btn-primary" title="Ir a Alinear y Distribuir" disabled>Alinear</button>
+                        <button id="btnMultiClear" class="btn btn-ghost btn-icon" style="width: 24px;" title="Limpiar selección">
+                            <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
+                    </div>
                 </div>
 
                 <ul id="layers-list"></ul>
