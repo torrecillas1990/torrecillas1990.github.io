@@ -1,8 +1,9 @@
-const CACHE_NAME = 'prophoto-editor-v2';
+const CACHE_NAME = 'prophoto-editor-v10';
 
 const LOCAL_SHELL = [
     './',
     './index.html',
+    './styles.css',
     './app.js',
     './manifest.json',
     './recursos/favicon.ico'
@@ -24,7 +25,7 @@ self.addEventListener('install', (event) => {
     })());
 });
 
-// Activación: elimina cachés antiguas
+// Activación: elimina cachés de versiones anteriores
 self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys()
@@ -71,7 +72,7 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 2. Archivos propios: Network-First con fallback a caché (evita desincronizar HTML y JS)
+    // 2. Archivos propios (HTML, CSS, JS, iconos): Network-First con fallback a caché
     if (url.origin === self.location.origin) {
         event.respondWith((async () => {
             try {
