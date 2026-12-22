@@ -488,6 +488,19 @@ input[type="color"] {
     border-radius: var(--radius);
 }
 
+#bucket-gradient-controls {
+    display: none;
+    align-items: center;
+    gap: 6px;
+}
+#bucket-grad-preview {
+    width: 28px;
+    height: 20px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
 /* ==========================================
    ESPACIO PRINCIPAL (RAIL + LIENZO + DOCK)
 ========================================== */

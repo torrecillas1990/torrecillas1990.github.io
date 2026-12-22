@@ -395,6 +395,52 @@
                 <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
         </div>
+		
+		<!-- 5C. Bote de Pintura (Sólido y Degradado Lineal) -->
+        <div id="tool-bucket-bar" class="ctx-panel">
+            <span class="ctx-title">Bote de pintura</span>
+            <div class="ctx-divider"></div>
+            <select id="bucket-fill-type" class="field-select" title="Tipo de relleno">
+                <option value="solid">Sólido</option>
+                <option value="gradient">Degradado lineal</option>
+            </select>
+            <input type="color" id="bucket-color" value="#2680eb" title="Color principal">
+
+            <div id="bucket-gradient-controls">
+                <button type="button" id="btn-bucket-swap-colors" class="btn btn-icon" title="Invertir colores del degradado">
+                    <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                </button>
+                <input type="color" id="bucket-color-2" value="#b046d4" title="Color secundario">
+                <span id="bucket-grad-preview" title="Vista previa del degradado"></span>
+                <label class="ctx-label">
+                    Ángulo
+                    <input type="range" id="bucket-angle" min="0" max="360" step="5" value="45" style="width: 76px;">
+                    <span id="bucket-angle-val" class="ctx-val">45°</span>
+                </label>
+            </div>
+
+            <div class="ctx-divider"></div>
+            <label class="ctx-label">
+                Tolerancia
+                <input type="range" id="bucket-tolerance" min="0" max="100" step="1" value="28" style="width: 76px;">
+                <span id="bucket-tolerance-val" class="ctx-val">28</span>
+            </label>
+            <label class="ctx-label">
+                Opacidad
+                <input type="range" id="bucket-opacity" min="5" max="100" step="1" value="100" style="width: 72px;">
+                <span id="bucket-opacity-val" class="ctx-val">100%</span>
+            </label>
+            <label class="ctx-label">
+                Suavizar
+                <input type="range" id="bucket-feather" min="0" max="4" step="0.5" value="1" style="width: 60px;">
+                <span id="bucket-feather-val" class="ctx-val">1px</span>
+            </label>
+            <label class="ctx-label" style="cursor: pointer;">
+                <input type="checkbox" id="bucket-contiguous" checked style="accent-color: var(--accent); cursor: pointer;">
+                Contiguo
+            </label>
+            <button id="btn-cancel-bucket" class="btn btn-danger bar-close-btn">Terminar</button>
+        </div>
 
         <!-- 6. Ajustes Fotográficos Avanzados -->
         <div id="tool-filters-bar" class="ctx-panel">
@@ -532,6 +578,10 @@
             <button class="tool-item" id="tool-brush" title="Pincel libre (B)">
                 <svg class="ico" viewBox="0 0 24 24"><path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/><path d="M14.5 17.5 4.5 15"/></svg>
                 <span class="tool-label">Pincel</span>
+            </button>
+			<button class="tool-item" id="tool-bucket" title="Bote de pintura (G)">
+                <svg class="ico" viewBox="0 0 24 24"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg>
+                <span class="tool-label">Relleno</span>
             </button>
             <button class="tool-item" id="tool-clone" title="Tampón de clonar (S)">
                 <svg class="ico" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-6 0c0 2 1 2 1 3.5V13"/></svg>

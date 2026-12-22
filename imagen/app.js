@@ -517,6 +517,8 @@ function inferHistoryAction(prevMeta, nextMeta) {
         const added = nextObjs.find((o, idx) => !prevObjs[idx] || prevObjs[idx].name !== o.name || prevObjs[idx].type !== o.type) || nextObjs[nextObjs.length - 1];
         const name = added ? added.name : 'Capa';
         if (name.includes('(copia)')) return { label: `Duplicar: ${name.replace(' (copia)', '')}`, icon: 'layers' };
+        if (name === 'Relleno') return { label: 'Relleno de lienzo', icon: 'brush' };
+        if (name === 'Relleno Degradado') return { label: 'Relleno degradado', icon: 'brush' };
         if (name === 'Pincel' || name === 'Pincel Suave' || name.startsWith('Clonación')) return { label: name, icon: 'brush' };
         return { label: `Añadir: ${name}`, icon: 'add' };
     }
@@ -541,6 +543,7 @@ function inferHistoryAction(prevMeta, nextMeta) {
             if (isEraserMode) return { label: `Borrador: ${n.name}`, icon: 'brush' };
             if (isBlurBrushMode) return { label: `Suavizar: ${n.name}`, icon: 'brush' };
             if (isWandMode) return { label: `Varita mágica: ${n.name}`, icon: 'ai' };
+            if (isBucketMode) return { label: `Bote de pintura: ${n.name}`, icon: 'brush' };
             return { label: `Recorte lazo: ${n.name}`, icon: 'crop' };
         }
         if (p.name !== n.name) return { label: `Renombrar: ${n.name}`, icon: 'edit' };
@@ -1526,7 +1529,7 @@ container.addEventListener('drop', (e) => {
 let isSpacePanning = false, arrowNudgeDirty = false;
 const TOOL_SHORTCUTS = {
     v: 'tool-select', h: 'tool-pan', c: 'tool-crop', l: 'tool-lasso', w: 'tool-wand', b: 'tool-brush',
-    s: 'tool-clone', e: 'tool-eraser', r: 'tool-blur-brush', t: 'tool-text', u: 'tool-shapes', i: 'tool-color', a: 'tool-filters'
+    g: 'tool-bucket', s: 'tool-clone', e: 'tool-eraser', r: 'tool-blur-brush', t: 'tool-text', u: 'tool-shapes', i: 'tool-color', a: 'tool-filters'
 };
 
 function stepActiveBrushSize(delta) {
@@ -1634,9 +1637,9 @@ canvas.on('object:rotating', syncPropertiesPanel);
 // ==========================================
 // 6. CONTROLADORES DE UI, HERRAMIENTAS Y CURSOR EN VIVO
 // ==========================================
-let isPanMode = false, isBrushMode = false, isCloneMode = false, isCropMode = false, isLassoMode = false, isWandMode = false, isEyedropperMode = false, isEraserMode = false, isBlurBrushMode = false;
+let isPanMode = false, isBrushMode = false, isBucketMode = false, isCloneMode = false, isCropMode = false, isLassoMode = false, isWandMode = false, isEyedropperMode = false, isEraserMode = false, isBlurBrushMode = false;
 let cloneSource = { x: 0, y: 0 }, cloneImageSnapshot = null, cloneDeltaX = 0, cloneDeltaY = 0, isCloneDeltaSet = false, isSettingCloneSource = false, myCloneBrush = null;
-let cropRect = null, cropOrigX = 0, cropOrigY = 0, isDrawingCrop = false, lassoTarget = null, wandTarget = null, eraserTarget = null, blurBrushTarget = null;
+let cropRect = null, cropOrigX = 0, cropOrigY = 0, isDrawingCrop = false, lassoTarget = null, wandTarget = null, bucketTarget = null, eraserTarget = null, blurBrushTarget = null;
 let showBrushPreview = false, showEraserPreview = false, showClonePreview = false, showBlurPreview = false, isCloningActive = false;
 let currentMouseX = 0, currentMouseY = 0;
 
@@ -1655,9 +1658,9 @@ function showContextBar(barId) {
 function releaseCloneSnapshot() { if (cloneImageSnapshot) { releaseCanvas(cloneImageSnapshot); cloneImageSnapshot = null; } }
 
 function closeAllTools() {
-    isPanMode = isBrushMode = isCloneMode = isCropMode = isLassoMode = isWandMode = isEyedropperMode = isEraserMode = isBlurBrushMode = false;
+    isPanMode = isBrushMode = isBucketMode = isCloneMode = isCropMode = isLassoMode = isWandMode = isEyedropperMode = isEraserMode = isBlurBrushMode = false;
     showBrushPreview = showEraserPreview = showClonePreview = showBlurPreview = isCloningActive = false;
-    wandTarget = null;
+    wandTarget = null; bucketTarget = null;
     releaseCloneSnapshot();
     canvas.isDrawingMode = false; canvas.freeDrawingCursor = 'crosshair'; canvas.selection = true; canvas.defaultCursor = 'default';
     hideBrushCursor();
@@ -1721,11 +1724,65 @@ container.addEventListener('pointermove', (e) => {
 container.addEventListener('pointerleave', () => { hideBrushCursor(); clearRulerCursor(); });
 
 // ==========================================
-// 7. HERRAMIENTAS: PINCEL, CLONAR, CROP, LAZO, VARITA, BORRADOR, SUAVIZAR
+// 7. HERRAMIENTAS: PINCEL, BOTE, CLONAR, CROP, LAZO, VARITA, BORRADOR, SUAVIZAR
 // ==========================================
 const brushColorInput = $('brush-color'), brushSizeInput = $('brush-size'), brushSizeVal = $('brush-size-val');
 const brushOpacityInput = $('brush-opacity'), brushOpacityVal = $('brush-opacity-val');
 const brushHardnessInput = $('brush-hardness'), brushHardnessVal = $('brush-hardness-val');
+const bucketColorInput = $('bucket-color');
+const bucketFillType = $('bucket-fill-type');
+const bucketGradControls = $('bucket-gradient-controls');
+const bucketColor2Input = $('bucket-color-2');
+const bucketGradPreview = $('bucket-grad-preview');
+const bucketAngleInput = $('bucket-angle');
+const bucketAngleVal = $('bucket-angle-val');
+
+function updateBucketGradientUI() {
+    const isGrad = bucketFillType.value === 'gradient';
+    bucketGradControls.style.display = isGrad ? 'inline-flex' : 'none';
+    const angle = parseInt(bucketAngleInput.value, 10) || 0;
+    bucketAngleVal.textContent = `${angle}°`;
+    bucketGradPreview.style.background = `linear-gradient(${angle}deg, ${bucketColorInput.value}, ${bucketColor2Input.value})`;
+}
+
+bucketFillType.addEventListener('change', updateBucketGradientUI);
+bucketColorInput.addEventListener('input', () => {
+    globalColorPicker.value = bucketColorInput.value;
+    brushColorInput.value = bucketColorInput.value;
+    updateBucketGradientUI();
+});
+bucketColor2Input.addEventListener('input', updateBucketGradientUI);
+bucketAngleInput.addEventListener('input', updateBucketGradientUI);
+
+$('btn-bucket-swap-colors').addEventListener('click', () => {
+    const tmp = bucketColorInput.value;
+    bucketColorInput.value = bucketColor2Input.value;
+    bucketColor2Input.value = tmp;
+    globalColorPicker.value = bucketColorInput.value;
+    brushColorInput.value = bucketColorInput.value;
+    updateBucketGradientUI();
+});
+
+$('bucket-tolerance').addEventListener('input', e => { $('bucket-tolerance-val').textContent = e.target.value; });
+$('bucket-opacity').addEventListener('input', e => { $('bucket-opacity-val').textContent = `${e.target.value}%`; });
+$('bucket-feather').addEventListener('input', e => { $('bucket-feather-val').textContent = `${e.target.value}px`; });
+
+$('tool-bucket').addEventListener('click', () => {
+    const active = canvas.getActiveObject();
+    let target = null;
+    if (isEditableSingleLayer(active)) {
+        if (!guardUnlocked(active)) return;
+        target = active;
+    }
+    closeAllTools(); bucketTarget = target; isBucketMode = true;
+    bucketColorInput.value = toHexColor(globalColorPicker.value, '#2680eb');
+    updateBucketGradientUI();
+    canvas.selection = false; canvas.defaultCursor = 'crosshair';
+    canvas.getObjects().forEach(o => { o.selectable = false; o.evented = false; });
+    canvas.discardActiveObject(); canvas.requestRenderAll();
+    setActiveUI('tool-bucket'); showContextBar('tool-bucket-bar');
+    showToast(target ? 'Toca el área que quieres rellenar.' : 'Sin capa activa: toca el lienzo para crear una capa de relleno.', 'info', 2200);
+});
 
 function syncFreehandBrush() {
     if (!isBrushMode) return;
@@ -1742,12 +1799,31 @@ $('tool-brush').addEventListener('click', () => {
     canvas.isDrawingMode = true; canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
     syncFreehandBrush(); showContextBar('tool-brush-bar');
 });
-brushColorInput.addEventListener('input', () => { globalColorPicker.value = brushColorInput.value; syncFreehandBrush(); });
+brushColorInput.addEventListener('input', () => { globalColorPicker.value = brushColorInput.value; bucketColorInput.value = brushColorInput.value; syncFreehandBrush(); });
 brushSizeInput.addEventListener('input', () => { brushSizeVal.textContent = `${brushSizeInput.value}px`; syncFreehandBrush(); if (isBrushMode) { showBrushPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); } });
 brushSizeInput.addEventListener('change', () => { showBrushPreview = false; canvas.requestRenderAll(); });
 brushOpacityInput.addEventListener('input', () => { brushOpacityVal.textContent = `${brushOpacityInput.value}%`; syncFreehandBrush(); });
 brushHardnessInput.addEventListener('input', () => { brushHardnessVal.textContent = `${brushHardnessInput.value}%`; if (isBrushMode) { showBrushPreview = true; canvas.requestRenderAll(); refreshBrushCursorSize(); } });
 brushHardnessInput.addEventListener('change', () => { showBrushPreview = false; canvas.requestRenderAll(); });
+
+$('bucket-tolerance').addEventListener('input', e => { $('bucket-tolerance-val').textContent = e.target.value; });
+$('bucket-opacity').addEventListener('input', e => { $('bucket-opacity-val').textContent = `${e.target.value}%`; });
+$('bucket-feather').addEventListener('input', e => { $('bucket-feather-val').textContent = `${e.target.value}px`; });
+$('tool-bucket').addEventListener('click', () => {
+    const active = canvas.getActiveObject();
+    let target = null;
+    if (isEditableSingleLayer(active)) {
+        if (!guardUnlocked(active)) return;
+        target = active;
+    }
+    closeAllTools(); bucketTarget = target; isBucketMode = true;
+    bucketColorInput.value = toHexColor(globalColorPicker.value, '#2680eb');
+    canvas.selection = false; canvas.defaultCursor = 'crosshair';
+    canvas.getObjects().forEach(o => { o.selectable = false; o.evented = false; });
+    canvas.discardActiveObject(); canvas.requestRenderAll();
+    setActiveUI('tool-bucket'); showContextBar('tool-bucket-bar');
+    showToast(target ? 'Toca el área que quieres rellenar con el color activo.' : 'Sin capa activa: toca el lienzo para crear una capa de relleno.', 'info', 2200);
+});
 
 $('tool-clone').addEventListener('click', () => {
     closeAllTools(); setActiveUI('tool-clone'); canvas.discardActiveObject();
@@ -1855,6 +1931,8 @@ function applyGlobalColor(hexColor) {
         const cleanHex = toHexColor(hexColor);
         globalColorPicker.value = cleanHex;
         if (brushColorInput) brushColorInput.value = cleanHex;
+        if (bucketColorInput) bucketColorInput.value = cleanHex;
+		updateBucketGradientUI();
         if (isBrushMode) syncFreehandBrush();
     }
     const obj = canvas.getActiveObject();
@@ -2131,6 +2209,11 @@ canvas.on('mouse:down', (opt) => {
         return;
     }
 
+    if (isBucketMode) {
+        if (!isMaskProcessing) applyPaintBucketAtPoint(pointer.x, pointer.y);
+        return;
+    }
+
     if (isCloneMode) {
         if (isSettingCloneSource) {
             cloneSource = { x: pointer.x, y: pointer.y }; isSettingCloneSource = false; releaseCloneSnapshot();
@@ -2193,13 +2276,12 @@ canvas.on('mouse:up', () => {
     }
     if (isCropMode && isDrawingCrop) { isDrawingCrop = false; cropRect.setCoords(); canvas.defaultCursor = 'default'; }
     if (isCloneMode) { isCloningActive = false; canvas.requestRenderAll(); }
-    verticalGuide = null; horizontalGuide = null;
-    clearSnappedGuideHighlights();
+    clearSmartGuides();
     canvas.requestRenderAll();
 });
 
 // ==========================================
-// 10. MOTOR DE MÁSCARAS POR BOUNDING BOX Y VARITA MÁGICA
+// 10. MOTOR DE MÁSCARAS POR BOUNDING BOX, VARITA MÁGICA Y BOTE DE PINTURA
 // ==========================================
 function getObjectSceneBox(obj, extraPad = 0) {
     obj.setCoords();
@@ -2315,20 +2397,23 @@ function replaceLayerWithRaster(targetLayer, outCanvas, outBox, onAfterInsert) {
     });
 }
 
-// Varita Mágica: scanline flood fill iterativo sobre bounding box
-function computeMagicWandMask(data, w, h, startX, startY, tolerance, contiguous) {
+// Flood fill iterativo compartido entre Varita Mágica y Bote de Pintura
+function computeMagicWandMask(data, w, h, startX, startY, tolerance, contiguous, allowTransparentSeed = false) {
     const total = w * h, mask = new Uint8Array(total), sOff = (startY * w + startX) * 4;
     const sr = data[sOff], sg = data[sOff + 1], sb = data[sOff + 2], sa = data[sOff + 3];
-    if (sa < 10) return { mask, count: 0, transparentSeed: true };
+    const seedIsTransparent = sa < 10;
+    if (seedIsTransparent && !allowTransparentSeed) return { mask, count: 0, transparentSeed: true };
 
     const rgbThreshSq = ((tolerance / 100) * 442) ** 2;
     const alphaThresh = Math.max(24, Math.round((tolerance / 100) * 255));
-    const matches = (idx) => {
-        const o = idx * 4, a = data[o + 3];
-        if (a < 10 || Math.abs(a - sa) > alphaThresh) return false;
-        const dr = data[o] - sr, dg = data[o + 1] - sg, db = data[o + 2] - sb;
-        return (dr * dr + dg * dg + db * db) <= rgbThreshSq;
-    };
+    const matches = seedIsTransparent
+        ? (idx) => data[idx * 4 + 3] <= alphaThresh
+        : (idx) => {
+            const o = idx * 4, a = data[o + 3];
+            if (a < 10 || Math.abs(a - sa) > alphaThresh) return false;
+            const dr = data[o] - sr, dg = data[o + 1] - sg, db = data[o + 2] - sb;
+            return (dr * dr + dg * dg + db * db) <= rgbThreshSq;
+        };
 
     let count = 0;
     if (!contiguous) {
@@ -2408,7 +2493,7 @@ function applyMagicWandAtPoint(sceneX, sceneY) {
     const tol = parseInt($('wand-tolerance').value, 10) || 0, feather = parseFloat($('wand-feather').value) || 0;
     const contiguous = $('wand-contiguous').checked, mode = $('wand-mode').value;
 
-    const { mask, count, transparentSeed } = computeMagicWandMask(imgData.data, pixelW, pixelH, seedX, seedY, tol, contiguous);
+    const { mask, count, transparentSeed } = computeMagicWandMask(imgData.data, pixelW, pixelH, seedX, seedY, tol, contiguous, false);
     if (transparentSeed) { releaseCanvas(tempC); isMaskProcessing = false; return showToast('Has tocado una zona transparente.', 'info', 1400); }
     if (count === 0) { releaseCanvas(tempC); isMaskProcessing = false; return; }
 
@@ -2437,6 +2522,171 @@ function applyMagicWandAtPoint(sceneX, sceneY) {
             finalImg.set({ selectable: false, evented: false }); canvas.discardActiveObject();
             wandTarget = finalImg; canvas.defaultCursor = 'crosshair';
         }
+    });
+}
+
+function computeLinearGradientCoords(x0, y0, width, height, angleDeg) {
+    const rad = ((angleDeg || 0) * Math.PI) / 180;
+    const vx = Math.sin(rad);
+    const vy = -Math.cos(rad);
+    const halfLen = (Math.abs(width * vx) + Math.abs(height * vy)) / 2;
+    const cx = x0 + width / 2;
+    const cy = y0 + height / 2;
+    return {
+        x1: cx - vx * halfLen,
+        y1: cy - vy * halfLen,
+        x2: cx + vx * halfLen,
+        y2: cy + vy * halfLen
+    };
+}
+
+function getMaskPixelBounds(mask, w, h) {
+    let minX = w, minY = h, maxX = -1, maxY = -1;
+    for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+            if (mask[row + x]) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+    if (maxX < minX || maxY < minY) return { x: 0, y: 0, width: w, height: h };
+    return { x: minX, y: minY, width: Math.max(1, maxX - minX + 1), height: Math.max(1, maxY - minY + 1) };
+}
+
+function createCanvasFillStyle(ctx, fillConfig, bounds) {
+    if (fillConfig.type === 'gradient') {
+        const { x1, y1, x2, y2 } = computeLinearGradientCoords(bounds.x, bounds.y, bounds.width, bounds.height, fillConfig.angle);
+        const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+        grad.addColorStop(0, fillConfig.color1);
+        grad.addColorStop(1, fillConfig.color2);
+        return grad;
+    }
+    return fillConfig.color1;
+}
+
+function buildColoredBucketMaskCanvas(w, h, mask, featherPx, fillConfig) {
+    const outC = document.createElement('canvas');
+    outC.width = w;
+    outC.height = h;
+    const oCtx = outC.getContext('2d');
+    if (!oCtx) { releaseCanvas(outC); return null; }
+
+    if (featherPx > 0.1) {
+        const pad = Math.ceil(featherPx * 2 + 2), mw = w + pad * 2, mh = h + pad * 2;
+        const rawC = document.createElement('canvas'); rawC.width = mw; rawC.height = mh;
+        const rCtx = rawC.getContext('2d');
+        if (!rCtx) { releaseCanvas(rawC); releaseCanvas(outC); return null; }
+
+        const imgData = rCtx.createImageData(mw, mh), md = imgData.data;
+        for (let my = 0; my < mh; my++) {
+            const srcRow = Math.min(h - 1, Math.max(0, my - pad)) * w, dstRow = my * mw;
+            for (let mx = 0; mx < mw; mx++) {
+                if (mask[srcRow + Math.min(w - 1, Math.max(0, mx - pad))]) md[(dstRow + mx) * 4 + 3] = 255;
+            }
+        }
+        rCtx.putImageData(imgData, 0, 0);
+
+        oCtx.filter = `blur(${featherPx.toFixed(2)}px)`;
+        oCtx.drawImage(rawC, -pad, -pad);
+        oCtx.filter = 'none';
+        releaseCanvas(rawC);
+    } else {
+        const imgData = oCtx.createImageData(w, h), d = imgData.data, total = w * h;
+        for (let i = 0; i < total; i++) {
+            if (mask[i]) d[i * 4 + 3] = 255;
+        }
+        oCtx.putImageData(imgData, 0, 0);
+    }
+
+    const bounds = fillConfig.type === 'gradient' ? getMaskPixelBounds(mask, w, h) : { x: 0, y: 0, width: w, height: h };
+    oCtx.globalCompositeOperation = 'source-in';
+    oCtx.fillStyle = createCanvasFillStyle(oCtx, fillConfig, bounds);
+    oCtx.fillRect(0, 0, w, h);
+    oCtx.globalCompositeOperation = 'source-over';
+    return outC;
+}
+
+function applyPaintBucketAtPoint(sceneX, sceneY) {
+    const fillConfig = {
+        type: bucketFillType.value === 'gradient' ? 'gradient' : 'solid',
+        color1: toHexColor(bucketColorInput.value, '#2680eb'),
+        color2: toHexColor(bucketColor2Input.value, '#b046d4'),
+        angle: parseInt(bucketAngleInput.value, 10) || 0
+    };
+    const fillOpacity = Math.max(0.05, Math.min(1, (parseInt($('bucket-opacity').value, 10) || 100) / 100));
+
+    // Sin capa objetivo: crea una capa vectorial de relleno (sólido o degradado lineal)
+    if (!bucketTarget || !canvas.getObjects().includes(bucketTarget)) {
+        const fillValue = fillConfig.type === 'gradient'
+            ? new fabric.Gradient({
+                type: 'linear',
+                gradientUnits: 'pixels',
+                coords: computeLinearGradientCoords(0, 0, canvas.width, canvas.height, fillConfig.angle),
+                colorStops: [
+                    { offset: 0, color: fillConfig.color1 },
+                    { offset: 1, color: fillConfig.color2 }
+                ]
+            })
+            : fillConfig.color1;
+
+        const fillRect = new fabric.Rect({
+            left: 0,
+            top: 0,
+            width: canvas.width,
+            height: canvas.height,
+            fill: fillValue,
+            opacity: fillOpacity,
+            selectable: false,
+            evented: false,
+            name: fillConfig.type === 'gradient' ? 'Relleno Degradado' : 'Relleno'
+        });
+        canvas.add(fillRect);
+        canvas.discardActiveObject();
+        bucketTarget = fillRect;
+        canvas.renderAll();
+        showToast(fillConfig.type === 'gradient' ? 'Capa de degradado creada.' : 'Capa de relleno creada.', 'info', 1500);
+        return;
+    }
+
+    const targetLayer = bucketTarget;
+    const layerBox = getObjectSceneBox(targetLayer);
+    if (sceneX < layerBox.left || sceneX >= layerBox.left + layerBox.width || sceneY < layerBox.top || sceneY >= layerBox.top + layerBox.height) {
+        return showToast('Toca dentro de la capa seleccionada.', 'info', 1400);
+    }
+
+    isMaskProcessing = true;
+    const { pixelW, pixelH } = computeRasterDimensions(targetLayer, layerBox);
+    const tempC = renderObjectToBox(targetLayer, layerBox, pixelW, pixelH, { forceOpaque: true, forceSourceOver: true, disableCaching: true });
+    if (!tempC) { isMaskProcessing = false; return showToast('Memoria insuficiente para el Bote de Pintura.', 'error'); }
+
+    const seedX = Math.min(pixelW - 1, Math.max(0, Math.floor(((sceneX - layerBox.left) / layerBox.width) * pixelW)));
+    const seedY = Math.min(pixelH - 1, Math.max(0, Math.floor(((sceneY - layerBox.top) / layerBox.height) * pixelH)));
+    const ctx = tempC.getContext('2d', { willReadFrequently: true }), imgData = ctx.getImageData(0, 0, pixelW, pixelH);
+    const tol = parseInt($('bucket-tolerance').value, 10) || 0, feather = parseFloat($('bucket-feather').value) || 0;
+    const contiguous = $('bucket-contiguous').checked;
+
+    const { mask, count } = computeMagicWandMask(imgData.data, pixelW, pixelH, seedX, seedY, tol, contiguous, true);
+    if (count === 0) { releaseCanvas(tempC); isMaskProcessing = false; return; }
+
+    const fillMaskC = buildColoredBucketMaskCanvas(pixelW, pixelH, mask, feather * (pixelW / layerBox.width), fillConfig);
+    if (!fillMaskC) { releaseCanvas(tempC); isMaskProcessing = false; return showToast('Memoria insuficiente al generar el relleno.', 'error'); }
+
+    ctx.save();
+    ctx.globalAlpha = fillOpacity;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(fillMaskC, 0, 0);
+    ctx.restore();
+    releaseCanvas(fillMaskC);
+
+    replaceLayerWithRaster(targetLayer, tempC, layerBox, (finalImg) => {
+        finalImg.set({ selectable: false, evented: false });
+        canvas.discardActiveObject();
+        bucketTarget = finalImg;
+        canvas.defaultCursor = 'crosshair';
     });
 }
 
@@ -2586,7 +2836,8 @@ const btnToggleRulers = $('btnToggleRulers'), btnToggleGrid = $('btnToggleGrid')
 const btnToggleSnap = $('btnToggleSnap'), btnToggleLockGuides = $('btnToggleLockGuides'), gridSizeSelect = $('grid-size-select');
 
 let showRulers = isDesktopViewport(), showGrid = false, showGuides = true, snapEnabled = true, lockGuides = false, gridSize = 50;
-let userGuides = [], nextGuideSeq = 0, rulerCursorClientX = null, rulerCursorClientY = null, verticalGuide = null, horizontalGuide = null;
+let userGuides = [], nextGuideSeq = 0, rulerCursorClientX = null, rulerCursorClientY = null;
+let activeSmartGuides = [], snapPeerCache = null;
 
 function getWorkspaceTransformMetrics() {
     const cRect = container.getBoundingClientRect(), wRect = workspace.getBoundingClientRect();
@@ -2596,7 +2847,7 @@ function getWorkspaceTransformMetrics() {
 
 function syncGuidesInteractivity() {
     if (!guidesLayerEl) return;
-    const block = lockGuides || isPanMode || isSpacePanning || isCropMode || isBrushMode || isEraserMode || isCloneMode || isBlurBrushMode || isLassoMode || isWandMode || isEyedropperMode;
+    const block = lockGuides || isPanMode || isSpacePanning || isCropMode || isBrushMode || isBucketMode || isEraserMode || isCloneMode || isBlurBrushMode || isLassoMode || isWandMode || isEyedropperMode;
     guidesLayerEl.classList.toggle('guides-passthrough', block);
 }
 
@@ -2788,48 +3039,214 @@ $('btnAddGuideH').addEventListener('click', () => { closeAllDropdowns(); if (!sh
 $('btnAddGuideV').addEventListener('click', () => { closeAllDropdowns(); if (!showGuides) { showGuides = true; syncViewMenuUI(); } createGuide('v', Math.round(canvas.width / 2)); scheduleAutosave(); });
 $('btnClearGuides').addEventListener('click', () => { closeAllDropdowns(); clearAllGuides(false); });
 
-function clearSnappedGuideHighlights() { for (const g of userGuides) if (g.el) g.el.classList.remove('is-snapped'); }
+function clearSnappedGuideHighlights() {
+    for (const g of userGuides) if (g.el) g.el.classList.remove('is-snapped');
+}
+
+function clearSmartGuides() {
+    activeSmartGuides = [];
+    snapPeerCache = null;
+    clearSnappedGuideHighlights();
+}
+
+function getObjectAlignedBox(obj) {
+    obj.setCoords();
+    const br = obj.getBoundingRect(true, true);
+    return {
+        left: br.left,
+        right: br.left + br.width,
+        centerX: br.left + br.width / 2,
+        top: br.top,
+        bottom: br.top + br.height,
+        centerY: br.top + br.height / 2
+    };
+}
+
+function getSnapPeerBoxes(movingObj) {
+    if (snapPeerCache && snapPeerCache.target === movingObj) return snapPeerCache.boxes;
+    const boxes = [];
+    for (const o of canvas.getObjects()) {
+        if (!o || !o.visible || o === movingObj || o.name === 'CropOverlay') continue;
+        if (typeof movingObj.contains === 'function' && movingObj.contains(o)) continue;
+        const box = getObjectAlignedBox(o);
+        if ((box.right - box.left) <= 0 || (box.bottom - box.top) <= 0) continue;
+        boxes.push(box);
+    }
+    snapPeerCache = { target: movingObj, boxes };
+    return boxes;
+}
+
+function pushMergedSmartGuide(list, guide) {
+    const pos = Math.round(guide.pos * 2) / 2;
+    const existing = list.find(g => g.axis === guide.axis && g.kind === guide.kind && Math.abs(g.pos - pos) <= 0.6);
+    if (existing) {
+        existing.start = Math.min(existing.start, guide.start);
+        existing.end = Math.max(existing.end, guide.end);
+    } else {
+        list.push({ ...guide, pos });
+    }
+}
 
 canvas.on('object:moving', (opt) => {
     const obj = opt.target;
-    verticalGuide = null; horizontalGuide = null; clearSnappedGuideHighlights();
-    if (!snapEnabled || (opt.e && opt.e.ctrlKey)) return;
+    activeSmartGuides = [];
+    clearSnappedGuideHighlights();
+
+    if (!snapEnabled || (opt.e && (opt.e.ctrlKey || opt.e.metaKey))) return;
 
     const thresh = Math.min(20, Math.max(4, 9 / Math.max(currentZoom, 0.25)));
-    const oc = obj.getCenterPoint(), hw = obj.getScaledWidth() / 2, hh = obj.getScaledHeight() / 2;
-    const xPts = [oc.x - hw, oc.x, oc.x + hw], yPts = [oc.y - hh, oc.y, oc.y + hh];
-    const xT = [{ pos: 0 }, { pos: canvas.width / 2 }, { pos: canvas.width }];
-    const yT = [{ pos: 0 }, { pos: canvas.height / 2 }, { pos: canvas.height }];
+    const box = getObjectAlignedBox(obj);
+    const peerBoxes = getSnapPeerBoxes(obj);
 
-    if (showGuides) for (const g of userGuides) (g.axis === 'v' ? xT : yT).push({ pos: g.pos, guide: g });
-    if (showGrid) {
-        [xPts[0], xPts[2]].forEach(p => xT.push({ pos: Math.round(p / gridSize) * gridSize, isGrid: true }));
-        [yPts[0], yPts[2]].forEach(p => yT.push({ pos: Math.round(p / gridSize) * gridSize, isGrid: true }));
+    const xPts = [box.left, box.centerX, box.right];
+    const yPts = [box.top, box.centerY, box.bottom];
+
+    const canvasXs = [0, canvas.width / 2, canvas.width];
+    const canvasYs = [0, canvas.height / 2, canvas.height];
+
+    // Prioridad 0: guías de usuario, capas y lienzo; Prioridad 1: cuadrícula
+    const xTargets = canvasXs.map(pos => ({ pos, priority: 0 }));
+    const yTargets = canvasYs.map(pos => ({ pos, priority: 0 }));
+
+    if (showGuides) {
+        for (const g of userGuides) (g.axis === 'v' ? xTargets : yTargets).push({ pos: g.pos, priority: 0 });
     }
 
-    let bestX = null, bestY = null;
-    for (const px of xPts) for (const t of xT) { const d = Math.abs(px - t.pos); if (d < thresh && (!bestX || d < bestX.d)) bestX = { d, delta: t.pos - px, t }; }
-    for (const py of yPts) for (const t of yT) { const d = Math.abs(py - t.pos); if (d < thresh && (!bestY || d < bestY.d)) bestY = { d, delta: t.pos - py, t }; }
+    for (const p of peerBoxes) {
+        xTargets.push({ pos: p.left, priority: 0 }, { pos: p.centerX, priority: 0 }, { pos: p.right, priority: 0 });
+        yTargets.push({ pos: p.top, priority: 0 }, { pos: p.centerY, priority: 0 }, { pos: p.bottom, priority: 0 });
+    }
+
+    if (showGrid) {
+        [box.left, box.right].forEach(v => xTargets.push({ pos: Math.round(v / gridSize) * gridSize, priority: 1 }));
+        [box.top, box.bottom].forEach(v => yTargets.push({ pos: Math.round(v / gridSize) * gridSize, priority: 1 }));
+    }
+
+    const pickBest = (points, targets) => {
+        let best = null;
+        for (const pt of points) {
+            for (const t of targets) {
+                const dist = Math.abs(pt - t.pos);
+                if (dist >= thresh) continue;
+                const betterDist = !best || dist < best.dist - 0.75;
+                const tieBetterPrio = best && Math.abs(dist - best.dist) <= 0.75 && t.priority < best.priority;
+                if (betterDist || tieBetterPrio) best = { dist, delta: t.pos - pt, priority: t.priority };
+            }
+        }
+        return best;
+    };
+
+    const bestX = pickBest(xPts, xTargets);
+    const bestY = pickBest(yPts, yTargets);
 
     if (bestX) {
         obj.set({ left: obj.left + bestX.delta });
-        if (bestX.t.guide) bestX.t.guide.el.classList.add('is-snapped'); else if (!bestX.t.isGrid) verticalGuide = bestX.t.pos;
+        box.left += bestX.delta; box.centerX += bestX.delta; box.right += bestX.delta;
     }
     if (bestY) {
         obj.set({ top: obj.top + bestY.delta });
-        if (bestY.t.guide) bestY.t.guide.el.classList.add('is-snapped'); else if (!bestY.t.isGrid) horizontalGuide = bestY.t.pos;
+        box.top += bestY.delta; box.centerY += bestY.delta; box.bottom += bestY.delta;
+    }
+    if (bestX || bestY) obj.setCoords();
+
+    // Recopila todas las alineaciones exactas tras aplicar el imán
+    const eps = 0.6;
+    const snappedXs = [box.left, box.centerX, box.right];
+    const snappedYs = [box.top, box.centerY, box.bottom];
+
+    // 1. Lienzo (línea discontinua de extremo a extremo)
+    for (const cx of canvasXs) {
+        if (snappedXs.some(v => Math.abs(v - cx) <= eps)) {
+            pushMergedSmartGuide(activeSmartGuides, { axis: 'v', pos: cx, start: 0, end: canvas.height, kind: 'canvas' });
+        }
+    }
+    for (const cy of canvasYs) {
+        if (snappedYs.some(v => Math.abs(v - cy) <= eps)) {
+            pushMergedSmartGuide(activeSmartGuides, { axis: 'h', pos: cy, start: 0, end: canvas.width, kind: 'canvas' });
+        }
+    }
+
+    // 2. Guías arrastrables de usuario (resalte en magenta)
+    if (showGuides) {
+        for (const g of userGuides) {
+            const pts = g.axis === 'v' ? snappedXs : snappedYs;
+            if (g.el && pts.some(v => Math.abs(v - g.pos) <= eps)) g.el.classList.add('is-snapped');
+        }
+    }
+
+    // 3. Guías inteligentes entre capas (solo entre los objetos alineados)
+    for (const p of peerBoxes) {
+        const peerXs = [p.left, p.centerX, p.right];
+        const peerYs = [p.top, p.centerY, p.bottom];
+
+        for (const px of peerXs) {
+            if (snappedXs.some(v => Math.abs(v - px) <= eps)) {
+                pushMergedSmartGuide(activeSmartGuides, {
+                    axis: 'v', pos: px,
+                    start: Math.min(box.top, p.top),
+                    end: Math.max(box.bottom, p.bottom),
+                    kind: 'object'
+                });
+            }
+        }
+        for (const py of peerYs) {
+            if (snappedYs.some(v => Math.abs(v - py) <= eps)) {
+                pushMergedSmartGuide(activeSmartGuides, {
+                    axis: 'h', pos: py,
+                    start: Math.min(box.left, p.left),
+                    end: Math.max(box.right, p.right),
+                    kind: 'object'
+                });
+            }
+        }
     }
 });
-canvas.on('object:modified', clearSnappedGuideHighlights);
+
+canvas.on('object:modified', () => {
+    clearSmartGuides();
+    canvas.requestRenderAll();
+});
 
 canvas.on('after:render', (opt) => {
-    const ctx = opt.ctx; if (!ctx) return;
-    if (verticalGuide !== null || horizontalGuide !== null) {
-        ctx.save(); ctx.strokeStyle = '#ff2eb2'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
-        if (verticalGuide !== null) { ctx.beginPath(); ctx.moveTo(verticalGuide, 0); ctx.lineTo(verticalGuide, canvas.height); ctx.stroke(); }
-        if (horizontalGuide !== null) { ctx.beginPath(); ctx.moveTo(0, horizontalGuide); ctx.lineTo(canvas.width, horizontalGuide); ctx.stroke(); }
+    const ctx = opt.ctx;
+    if (!ctx) return;
+
+    if (activeSmartGuides.length > 0) {
+        const px = 1 / Math.max(currentZoom, 0.2);
+        const tick = 3.5 * px;
+        ctx.save();
+        ctx.strokeStyle = '#ff2eb2';
+        ctx.lineWidth = px;
+
+        // Dibuja primero las guías de lienzo y encima las de capa a capa
+        const ordered = [
+            ...activeSmartGuides.filter(g => g.kind === 'canvas'),
+            ...activeSmartGuides.filter(g => g.kind === 'object')
+        ];
+
+        for (const g of ordered) {
+            ctx.beginPath();
+            ctx.setLineDash(g.kind === 'canvas' ? [4 * px, 4 * px] : []);
+            if (g.axis === 'v') {
+                ctx.moveTo(g.pos, g.start);
+                ctx.lineTo(g.pos, g.end);
+                if (g.kind === 'object') {
+                    ctx.moveTo(g.pos - tick, g.start); ctx.lineTo(g.pos + tick, g.start);
+                    ctx.moveTo(g.pos - tick, g.end); ctx.lineTo(g.pos + tick, g.end);
+                }
+            } else {
+                ctx.moveTo(g.start, g.pos);
+                ctx.lineTo(g.end, g.pos);
+                if (g.kind === 'object') {
+                    ctx.moveTo(g.start, g.pos - tick); ctx.lineTo(g.start, g.pos + tick);
+                    ctx.moveTo(g.end, g.pos - tick); ctx.lineTo(g.end, g.pos + tick);
+                }
+            }
+            ctx.stroke();
+        }
         ctx.restore();
     }
+
     ctx.save();
     const vpt = canvas.viewportTransform;
     if (showBrushPreview || showEraserPreview || showClonePreview || showBlurPreview) {
