@@ -92,6 +92,7 @@
     modeOrbitBtn: document.getElementById('modeOrbitBtn'),
     modeWalkBtn: document.getElementById('modeWalkBtn'),
     modeDriveBtn: document.getElementById('modeDriveBtn'),
+    modePhotoBtn: document.getElementById('modePhotoBtn'),
     audioToggleBtn: document.getElementById('audioToggleBtn'),
 
     statusCatastro: document.getElementById('statusCatastro'),
@@ -101,13 +102,40 @@
     statusHydrology: document.getElementById('statusHydrology'),
     statusWeather: document.getElementById('statusWeather'),
     useCorsRelay: document.getElementById('useCorsRelay'),
+    useOvertureBuildings: document.getElementById('useOvertureBuildings'),
     autoStreamSectors: document.getElementById('autoStreamSectors'),
     statusStreaming: document.getElementById('statusStreaming'),
+    statusGpuPerf: document.getElementById('statusGpuPerf'),
     statusGpuMemory: document.getElementById('statusGpuMemory'),
+    perfProfileSelect: document.getElementById('perfProfileSelect'),
+    adaptiveDprToggle: document.getElementById('adaptiveDprToggle'),
     purgeMemoryBtn: document.getElementById('purgeMemoryBtn'),
     usePersistentCache: document.getElementById('usePersistentCache'),
     statusIdbCache: document.getElementById('statusIdbCache'),
     clearIdbCacheBtn: document.getElementById('clearIdbCacheBtn'),
+    prefetchOffline3x3Btn: document.getElementById('prefetchOffline3x3Btn'),
+    offlinePrefetchWrap: document.getElementById('offlinePrefetchWrap'),
+    offlinePrefetchFill: document.getElementById('offlinePrefetchFill'),
+    offlinePrefetchText: document.getElementById('offlinePrefetchText'),
+    touchControlsToggle: document.getElementById('touchControlsToggle'),
+    touchControlsOverlay: document.getElementById('touchControlsOverlay'),
+    touchLookZone: document.getElementById('touchLookZone'),
+    touchJoyBase: document.getElementById('touchJoyBase'),
+    touchJoyKnob: document.getElementById('touchJoyKnob'),
+    touchWalkPad: document.getElementById('touchWalkPad'),
+    touchDrivePad: document.getElementById('touchDrivePad'),
+    touchJumpBtn: document.getElementById('touchJumpBtn'),
+    touchSprintBtn: document.getElementById('touchSprintBtn'),
+    touchDroneBtn: document.getElementById('touchDroneBtn'),
+    touchEnterCarBtn: document.getElementById('touchEnterCarBtn'),
+    touchCamBtn: document.getElementById('touchCamBtn'),
+    touchLightsBtn: document.getElementById('touchLightsBtn'),
+    touchHornBtn: document.getElementById('touchHornBtn'),
+    touchExitCarBtn: document.getElementById('touchExitCarBtn'),
+    touchDriftBtn: document.getElementById('touchDriftBtn'),
+    touchTurboBtn: document.getElementById('touchTurboBtn'),
+    touchBrakeBtn: document.getElementById('touchBrakeBtn'),
+    touchGasBtn: document.getElementById('touchGasBtn'),
     smartViewOpt: document.getElementById('smartViewOpt'),
     lod1Enabled: document.getElementById('lod1Enabled'),
     viewDistanceSlider: document.getElementById('viewDistanceSlider'),
@@ -161,6 +189,9 @@
     photoFileInput: document.getElementById('photoFileInput'),
     useSamplePhotoBtn: document.getElementById('useSamplePhotoBtn'),
     useCatastroPhotoBtn: document.getElementById('useCatastroPhotoBtn'),
+    usePanoramaxPhotoBtn: document.getElementById('usePanoramaxPhotoBtn'),
+    panoramaxThumbsRow: document.getElementById('panoramaxThumbsRow'),
+    batchPanoramaxBtn: document.getElementById('batchPanoramaxBtn'),
 
     previewModePerspBtn: document.getElementById('previewModePerspBtn'),
     previewModeUvBtn: document.getElementById('previewModeUvBtn'),
@@ -234,7 +265,32 @@
     fpsStreetBanner: document.getElementById('fpsStreetBanner'),
     fpsCounterBadge: document.getElementById('fpsCounterBadge'),
     fpsAudioBtn: document.getElementById('fpsAudioBtn'),
+    fpsPhotoBtn: document.getElementById('fpsPhotoBtn'),
+    photoModeOverlay: document.getElementById('photoModeOverlay'),
+    photoVignetteLayer: document.getElementById('photoVignetteLayer'),
+    photoGridLayer: document.getElementById('photoGridLayer'),
+    photoFlashLayer: document.getElementById('photoFlashLayer'),
+    photoFovSlider: document.getElementById('photoFovSlider'),
+    photoFovVal: document.getElementById('photoFovVal'),
+    photoRollSlider: document.getElementById('photoRollSlider'),
+    photoRollVal: document.getElementById('photoRollVal'),
+    photoExposureSlider: document.getElementById('photoExposureSlider'),
+    photoExposureVal: document.getElementById('photoExposureVal'),
+    photoSunSlider: document.getElementById('photoSunSlider'),
+    photoSunVal: document.getElementById('photoSunVal'),
+    photoFilterSelect: document.getElementById('photoFilterSelect'),
+    photoFreezeToggle: document.getElementById('photoFreezeToggle'),
+    photoVignetteToggle: document.getElementById('photoVignetteToggle'),
+    photoGridToggle: document.getElementById('photoGridToggle'),
+    photoHideUiBtn: document.getElementById('photoHideUiBtn'),
+    photoCaptureBtn: document.getElementById('photoCaptureBtn'),
+    photoExitBtn: document.getElementById('photoExitBtn'),
     fpsGpsMapBtn: document.getElementById('fpsGpsMapBtn'),
+    fpsGarageBtn: document.getElementById('fpsGarageBtn'),
+    fpsGarageMenu: document.getElementById('fpsGarageMenu'),
+    closeGarageBtn: document.getElementById('closeGarageBtn'),
+    fpsGarageGrid: document.getElementById('fpsGarageGrid'),
+    fpsGarageColors: document.getElementById('fpsGarageColors'),
     fpsToggleVehicleBtn: document.getElementById('fpsToggleVehicleBtn'),
     fpsTogglePanelsBtn: document.getElementById('fpsTogglePanelsBtn'),
     fpsExitBtn: document.getElementById('fpsExitBtn'),
@@ -265,6 +321,7 @@
     fpsSpeedVal: document.getElementById('fpsSpeedVal'),
     fpsPostureVal: document.getElementById('fpsPostureVal'),
     fpsElevVal: document.getElementById('fpsElevVal'),
+    fpsSurfacePill: document.getElementById('fpsSurfacePill'),
     fpsDriveRow: document.getElementById('fpsDriveRow'),
     fpsGearBadge: document.getElementById('fpsGearBadge'),
     fpsRpmFill: document.getElementById('fpsRpmFill'),
@@ -295,11 +352,45 @@
   const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 3000);
   camera.position.set(120, 110, 140);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  function createSafeWebGLRenderer() {
+    const attempts = [
+      { antialias: true, powerPreference: 'high-performance' },
+      { antialias: false, powerPreference: 'default', failIfMajorPerformanceCaveat: false },
+      { antialias: false, alpha: false, preserveDrawingBuffer: false }
+    ];
+    let lastErr = null;
+    for (let i = 0; i < attempts.length; i++) {
+      try {
+        return new THREE.WebGLRenderer(attempts[i]);
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    // Mostrar aviso claro en la pantalla de inicio si el navegador tiene WebGL completamente desactivado
+    const msgBox = document.createElement('div');
+    msgBox.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#0b111a;color:#e2e8f0;padding:24px;font-family:system-ui,sans-serif;';
+    msgBox.innerHTML =
+      '<div style="max-width:560px;background:#111a28;border:1px solid rgba(239,68,68,.55);border-radius:14px;padding:22px 24px;line-height:1.55">' +
+        '<h2 style="color:#fca5a5;margin-bottom:10px;font-size:18px">⚠️ WebGL está desactivado en tu navegador</h2>' +
+        '<p style="margin-bottom:10px">El navegador no ha permitido crear el contexto gráfico 3D (<code>GL_VENDOR = Disabled</code>), por lo que la aplicación 3D no puede arrancar.</p>' +
+        '<ol style="margin:0 0 12px 18px;font-size:13px;color:#cbd5e1">' +
+          '<li>Abre <strong>chrome://settings/system</strong> (o <strong>edge://settings/system</strong>) y activa <em>"Usar aceleración de gráficos cuando esté disponible"</em>.</li>' +
+          '<li>Cierra por completo el navegador y vuelve a abrirlo.</li>' +
+          '<li>Si persiste, activa <strong>chrome://flags/#ignore-gpu-blocklist</strong> (<em>Override software rendering list</em> → Enabled) y reinicia.</li>' +
+        '</ol>' +
+        '<button onclick="location.reload()" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer">Reintentar</button>' +
+      '</div>';
+    document.body.appendChild(msgBox);
+    throw lastErr || new Error('WebGL no disponible');
+  }
+
+  const renderer = createSafeWebGLRenderer();
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
@@ -414,8 +505,11 @@
     },
     onFootstep: function (stepInfo) {
       const wp = sectorStreamer.queryWaterProximity(stepInfo.x, stepInfo.z);
-      let surf = 'pavement';
+      const sw = sectorStreamer.querySurfaceWeather ? sectorStreamer.querySurfaceWeather(stepInfo.x, stepInfo.z) : null;
+      const ts = sw || (sectorStreamer.queryTerrainSurface ? sectorStreamer.queryTerrainSurface(stepInfo.x, stepInfo.z) : null);
+      let surf = ts ? ts.footstepSurface : 'pavement';
       if (wp.inWater) surf = 'water';
+      else if (sw && (sw.kind === 'ice' || sw.kind === 'snow' || sw.kind === 'deep_snow' || sw.kind === 'puddle')) surf = sw.footstepSurface;
       else if (stepInfo.inBush) surf = 'bush';
       else if (wp.onBeach) surf = 'sand';
       audioEngine.playFootstep(surf, stepInfo.sprinting);
@@ -455,6 +549,7 @@
       refreshIdbCacheUI();
     },
     onBuildingBuilt: function (rec) {
+      perfState.shadowDirty = true;
       // Restaurar automáticamente fachadas guardadas en localStorage en el instante en que el edificio se materializa
       if (rec && rec.walls && rec.walls.length > 0) {
         restoreSavedFacadesForWalls(rec.walls);
@@ -473,6 +568,7 @@
       }
     },
     onWorldUpdated: function (info) {
+      perfState.shadowDirty = true;
       // Sincronizar catálogos globales con todos los sectores cargados
       state.projection = sectorStreamer.anchorProjection;
       state.elevationSampler = sectorStreamer.compositeSampler;
@@ -571,6 +667,7 @@
     speedVal: dom.fpsSpeedVal,
     postureVal: dom.fpsPostureVal,
     elevVal: dom.fpsElevVal,
+    surfacePill: dom.fpsSurfacePill,
     driveRow: dom.fpsDriveRow,
     gearBadge: dom.fpsGearBadge,
     rpmFill: dom.fpsRpmFill,
@@ -624,6 +721,9 @@
     onTogglePanels: function () {
       setFpsPanelsOpen(!state.fpsPanelsOpen);
     },
+    onToggleGarage: function () {
+      toggleGarageMenu();
+    },
     onCapturePose: function (pose) {
       dom.camLat.value = pose.lat.toFixed(5);
       dom.camLon.value = pose.lon.toFixed(5);
@@ -648,6 +748,120 @@
       fpsHud.showToast(msg, ms);
     }
   });
+
+  const touchControls = new GW.Player.TouchControls({
+    root: dom.touchControlsOverlay,
+    lookZone: dom.touchLookZone,
+    joyBase: dom.touchJoyBase,
+    joyKnob: dom.touchJoyKnob,
+    walkPad: dom.touchWalkPad,
+    drivePad: dom.touchDrivePad,
+    btnJump: dom.touchJumpBtn,
+    btnSprint: dom.touchSprintBtn,
+    btnDrone: dom.touchDroneBtn,
+    btnEnterCar: dom.touchEnterCarBtn,
+    btnCam: dom.touchCamBtn,
+    btnLights: dom.touchLightsBtn,
+    btnHorn: dom.touchHornBtn,
+    btnExitCar: dom.touchExitCarBtn,
+    btnDrift: dom.touchDriftBtn,
+    btnTurbo: dom.touchTurboBtn,
+    btnBrake: dom.touchBrakeBtn,
+    btnGas: dom.touchGasBtn
+  }, {
+    onWalkMove: function (x, z, sprint) {
+      fpsController.setTouchMove(x, z, sprint);
+    },
+    onLookDelta: function (dx, dy) {
+      if (state.driveMode) vehicleController.addTouchLook(dx);
+      else if (state.walkMode) fpsController.addTouchLook(dx, dy);
+    },
+    onJump: function () {
+      fpsController.triggerTouchJump();
+    },
+    onToggleDrone: function () {
+      fpsController.toggleFlyMode();
+    },
+    onToggleVehicle: function () {
+      toggleEnterOrSummonVehicle();
+    },
+    onDriveInput: function (patch) {
+      vehicleController.setTouchDrive(patch);
+    },
+    onDriveAction: function (action) {
+      if (action === 'cam') vehicleController.toggleCameraMode();
+      else if (action === 'lights') vehicleController.toggleHeadlights();
+      else if (action === 'horn') vehicleController.triggerHorn();
+    }
+  });
+
+  if (dom.touchControlsToggle) {
+    dom.touchControlsToggle.checked = touchControls.enabled;
+    dom.touchControlsToggle.addEventListener('change', function () {
+      touchControls.setEnabled(dom.touchControlsToggle.checked);
+    });
+  }
+
+  let photoPrevSyncTime = true;
+  const photoMode = new GW.Player.PhotoMode(renderer, scene, camera, {
+    overlay: dom.photoModeOverlay,
+    vignetteLayer: dom.photoVignetteLayer,
+    gridLayer: dom.photoGridLayer,
+    flashLayer: dom.photoFlashLayer,
+    fovSlider: dom.photoFovSlider,
+    fovVal: dom.photoFovVal,
+    rollSlider: dom.photoRollSlider,
+    rollVal: dom.photoRollVal,
+    exposureSlider: dom.photoExposureSlider,
+    exposureVal: dom.photoExposureVal,
+    sunSlider: dom.photoSunSlider,
+    sunVal: dom.photoSunVal,
+    filterSelect: dom.photoFilterSelect,
+    freezeToggle: dom.photoFreezeToggle,
+    vignetteToggle: dom.photoVignetteToggle,
+    gridToggle: dom.photoGridToggle,
+    hideUiBtn: dom.photoHideUiBtn,
+    captureBtn: dom.photoCaptureBtn,
+    exitBtn: dom.photoExitBtn
+  }, {
+    onEnter: function () {
+      photoPrevSyncTime = state.syncSystemTime;
+      if (isInGameMode()) {
+        fpsController.exitPointerLock();
+        vehicleController.exitPointerLock();
+      }
+      controls.enabled = false;
+      state.orbitKeys.clear();
+    },
+    onSunHourChange: function (h) {
+      state.syncSystemTime = false;
+      updateSunPosition(h);
+    },
+    onExit: function () {
+      state.syncSystemTime = photoPrevSyncTime;
+      dom.syncSystemTime.checked = state.syncSystemTime;
+      updateSunPosition(state.syncSystemTime ? null : parseFloat(dom.sunHour.value));
+      if (!isInGameMode()) controls.enabled = true;
+    },
+    onCaptured: function (filename, w, h) {
+      if (isInGameMode()) fpsHud.showToast('Captura PNG guardada (' + w + '×' + h + ')', 2000);
+    }
+  });
+
+  function togglePhotoMode() {
+    if (state.startMenuOpen || !state.worldLoadedOnce) return;
+    if (photoMode.active) {
+      photoMode.exit();
+    } else {
+      const curH = state.syncSystemTime
+        ? (new Date().getHours() + new Date().getMinutes() / 60)
+        : parseFloat(dom.sunHour.value);
+      photoMode.enter(curH);
+    }
+  }
+
+  if (dom.modePhotoBtn) dom.modePhotoBtn.addEventListener('click', togglePhotoMode);
+  if (dom.fpsPhotoBtn) dom.fpsPhotoBtn.addEventListener('click', togglePhotoMode);
 
   function syncPlayerWorldGrids(preserveFpsState) {
     if (!state.projection || !state.elevationSampler) return;
@@ -734,6 +948,14 @@
       dom.fpsToggleVehicleBtn.classList.toggle('active', state.driveMode);
       dom.fpsToggleVehicleBtn.textContent = state.driveMode ? 'Bajar coche (G)' : 'Coche (G)';
     }
+    if (dom.fpsGarageBtn) {
+      dom.fpsGarageBtn.classList.toggle('hidden', !state.driveMode);
+    }
+    if (!state.driveMode && dom.fpsGarageMenu) {
+      dom.fpsGarageMenu.classList.add('hidden');
+      if (dom.fpsGarageBtn) dom.fpsGarageBtn.classList.remove('active');
+    }
+    touchControls.setMode(state.driveMode ? 'drive' : (state.walkMode ? 'walk' : 'orbit'));
   }
 
   function setFpsPanelsOpen(open) {
@@ -1035,6 +1257,73 @@
   dom.fpsTogglePanelsBtn.addEventListener('click', function () { setFpsPanelsOpen(!state.fpsPanelsOpen); });
   dom.fpsToggleVehicleBtn.addEventListener('click', function () { toggleEnterOrSummonVehicle(); });
 
+  // =========================================================================
+  // Submenú de Garaje (Selector de vehículos reales procedurales en conducción)
+  // =========================================================================
+  function renderGarageMenu() {
+    const vm = GW.Builders && GW.Builders.VehicleModels;
+    if (!vm || !dom.fpsGarageGrid || !dom.fpsGarageColors) return;
+    const curId = vehicleController.spec.id || 'compacto';
+    const curCat = vm.getVehicleById(curId);
+
+    dom.fpsGarageGrid.innerHTML = '';
+    for (let i = 0; i < vm.VEHICLE_CATALOG.length; i++) {
+      const cat = vm.VEHICLE_CATALOG[i];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'garage-car-btn' + (cat.id === curId ? ' active' : '');
+      const kmhMax = Math.round(cat.physics.maxSpeed * 3.6);
+      btn.innerHTML =
+        '<span class="garage-car-ico">' + cat.icon + '</span>' +
+        '<span class="garage-car-info">' +
+          '<strong>' + escapeHtml(cat.name) + '</strong>' +
+          '<span>' + escapeHtml(cat.classLabel) + ' · ~' + kmhMax + ' km/h · ' + escapeHtml(cat.description) + '</span>' +
+        '</span>';
+      btn.addEventListener('click', (function (carDef) {
+        return function () {
+          vehicleController.selectVehicleClass(carDef.id, carDef.defaultColor);
+          renderGarageMenu();
+        };
+      })(cat));
+      dom.fpsGarageGrid.appendChild(btn);
+    }
+
+    dom.fpsGarageColors.innerHTML = '';
+    const palette = (curCat && curCat.colors) || [0x16325b, 0xf1f5f9, 0x1e293b, 0xb91c1c];
+    for (let i = 0; i < palette.length; i++) {
+      const hex = palette[i];
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'garage-swatch' + (vehicleController.spec.colorHex === hex ? ' active' : '');
+      sw.style.background = '#' + hex.toString(16).padStart(6, '0');
+      sw.addEventListener('click', (function (cHex) {
+        return function () {
+          vehicleController.setVehicleColor(cHex);
+          renderGarageMenu();
+        };
+      })(hex));
+      dom.fpsGarageColors.appendChild(sw);
+    }
+  }
+
+  function toggleGarageMenu() {
+    if (!state.driveMode || !dom.fpsGarageMenu) return;
+    const isHidden = dom.fpsGarageMenu.classList.contains('hidden');
+    if (isHidden) {
+      vehicleController.exitPointerLock();
+      renderGarageMenu();
+      dom.fpsGarageMenu.classList.remove('hidden');
+      if (dom.fpsGarageBtn) dom.fpsGarageBtn.classList.add('active');
+    } else {
+      dom.fpsGarageMenu.classList.add('hidden');
+      if (dom.fpsGarageBtn) dom.fpsGarageBtn.classList.remove('active');
+    }
+  }
+
+  if (dom.fpsGarageBtn) dom.fpsGarageBtn.addEventListener('click', toggleGarageMenu);
+  if (dom.closeGarageBtn) dom.closeGarageBtn.addEventListener('click', toggleGarageMenu);
+
+
 
   // =========================================================================
   // Utilidades de interacción y edición de fachadas
@@ -1326,6 +1615,7 @@
       metalness: 0.04
     });
     wallEntry.hasProjectedPhoto = true;
+    if (wallEntry.buildingRecord) wallEntry.buildingRecord.hasCustomPhoto = true;
     wallEntry.originalImage = originalImg;
     wallEntry.uv = normalizedUv;
     wallEntry.quad = normalizedQuad;
@@ -1343,6 +1633,9 @@
     }
     wallEntry.mesh.material = wallEntry.defaultMaterial;
     wallEntry.hasProjectedPhoto = false;
+    if (wallEntry.buildingRecord && wallEntry.buildingRecord.walls) {
+      wallEntry.buildingRecord.hasCustomPhoto = wallEntry.buildingRecord.walls.some(function (w) { return w.hasProjectedPhoto; });
+    }
     wallEntry.originalImage = null;
     wallEntry.uv = null;
     wallEntry.quad = null;
@@ -1490,19 +1783,36 @@
     }
   }
 
-  function updateSunLightCenter(cx, cy, cz) {
-    // Ajuste en rejilla de texels (2m) en modo FPS para evitar parpadeo (shimmer) en bordes de sombras
-    const snap = state.walkMode ? 2.0 : 1.0;
+  const lastShadowCenter = { x: NaN, y: NaN, z: NaN, lx: NaN, ly: NaN, lz: NaN };
+
+  function updateSunLightCenter(cx, cy, cz, forceShadow) {
+    // Ajuste en rejilla de texels (2m) para evitar parpadeo (shimmer) y solo refrescar sombras si algo se movió
+    const snap = isInGameMode() ? 2.0 : 1.5;
     const sx = Math.round(cx / snap) * snap;
+    const sy = Math.round(cy * 2) * 0.5;
     const sz = Math.round(cz / snap) * snap;
+    const lx = state.lightDirUnit.x;
+    const ly = state.lightDirUnit.y;
+    const lz = state.lightDirUnit.z;
+
+    const moved = forceShadow ||
+      sx !== lastShadowCenter.x ||
+      Math.abs(sy - lastShadowCenter.y) > 0.45 ||
+      sz !== lastShadowCenter.z ||
+      Math.abs(lx - lastShadowCenter.lx) > 0.002 ||
+      Math.abs(ly - lastShadowCenter.ly) > 0.002 ||
+      Math.abs(lz - lastShadowCenter.lz) > 0.002;
+
+    if (!moved) return;
+
+    lastShadowCenter.x = sx; lastShadowCenter.y = sy; lastShadowCenter.z = sz;
+    lastShadowCenter.lx = lx; lastShadowCenter.ly = ly; lastShadowCenter.lz = lz;
+
     const dist = 360;
-    sunLight.target.position.set(sx, cy, sz);
-    sunLight.position.set(
-      sx + state.lightDirUnit.x * dist,
-      cy + state.lightDirUnit.y * dist,
-      sz + state.lightDirUnit.z * dist
-    );
+    sunLight.target.position.set(sx, sy, sz);
+    sunLight.position.set(sx + lx * dist, sy + ly * dist, sz + lz * dist);
     sunLight.target.updateMatrixWorld();
+    perfState.shadowDirty = true;
   }
 
   function getActiveCoordsForEnvironment() {
@@ -1551,6 +1861,7 @@
     if (state.weatherMode !== 'live') {
       state.currentWeather = GW.Sources.LiveWeather.createPresetWeather(state.weatherMode);
       weatherSystem.applyWeather(state.currentWeather);
+      if (sectorStreamer.syncSurfaceWeatherPreset) sectorStreamer.syncSurfaceWeatherPreset(state.currentWeather, true);
       renderWeatherUI();
       updateSunPosition(state.syncSystemTime ? null : parseFloat(dom.sunHour.value));
       return;
@@ -1575,6 +1886,7 @@
       if (state.weatherMode !== 'live') return;
       state.currentWeather = liveW;
       weatherSystem.applyWeather(liveW);
+      if (sectorStreamer.syncSurfaceWeatherPreset) sectorStreamer.syncSurfaceWeatherPreset(liveW, force);
       renderWeatherUI();
       updateSunPosition(state.syncSystemTime ? null : parseFloat(dom.sunHour.value));
     } catch (err) {
@@ -1813,6 +2125,7 @@
 
     const originSec = await sectorStreamer.resetAndLoadOrigin(lat, lon, radius, {
       useCorsRelay: dom.useCorsRelay.checked,
+      useOvertureBuildings: dom.useOvertureBuildings.checked,
       graphicsQuality: dom.graphicsQualitySelect.value,
       autoStreamEnabled: dom.autoStreamSectors.checked,
       usePersistentCache: dom.usePersistentCache.checked,
@@ -1995,6 +2308,8 @@
 
     dom.aimAtSelectedBtn.disabled = false;
     dom.useCatastroPhotoBtn.disabled = !b.fotoFachadaUrl;
+    if (dom.usePanoramaxPhotoBtn) dom.usePanoramaxPhotoBtn.disabled = false;
+    if (dom.panoramaxThumbsRow) { dom.panoramaxThumbsRow.innerHTML = ''; dom.panoramaxThumbsRow.classList.add('hidden'); }
 
     if (clickedWallUid) {
       const clickedWall = state.wallMap.get(clickedWallUid);
@@ -2232,7 +2547,10 @@
       const p = hits[0].point;
       const ll = state.projection.xzToLatLon(p.x, p.z);
       const elev = state.elevationSampler.getRawElevation(p.x, p.z);
-      dom.hudCoords.textContent = 'Lat: ' + ll.lat.toFixed(5) + ' | Lon: ' + ll.lon.toFixed(5) + ' | Altitud terreno: ' + elev.toFixed(1) + ' m';
+      const tSurf = sectorStreamer.queryTerrainSurface ? sectorStreamer.queryTerrainSurface(p.x, p.z) : null;
+      const swH = sectorStreamer.querySurfaceWeather ? sectorStreamer.querySurfaceWeather(p.x, p.z) : null;
+      const swTagH = (swH && swH.kind !== 'dry') ? (' · ' + swH.label) : '';
+      dom.hudCoords.textContent = 'Lat: ' + ll.lat.toFixed(5) + ' | Lon: ' + ll.lon.toFixed(5) + ' | Alt: ' + elev.toFixed(1) + ' m' + (tSurf ? (' | ' + tSurf.label) : '') + swTagH;
     }
   });
 
@@ -2280,7 +2598,11 @@
       if (hits.length > 0) {
         const ud = hits[0].object.userData || {};
         if (ud.buildingId) {
-          selectBuilding(ud.buildingId, ud.wallUid || null);
+          let pickedWallUid = ud.wallUid || null;
+          if (!pickedWallUid && ud.isBatchedWalls && ud.faceToWallUid && hits[0].faceIndex != null) {
+            pickedWallUid = ud.faceToWallUid[Math.floor(hits[0].faceIndex / 2)] || null;
+          }
+          selectBuilding(ud.buildingId, pickedWallUid);
         } else if (ud.isLod1 && ud.buildingIds && hits[0].instanceId != null) {
           const pickedId = ud.buildingIds[hits[0].instanceId];
           if (pickedId) selectBuilding(pickedId, null);
@@ -2535,6 +2857,9 @@
       e.preventDefault();
       dom.placeSearchInput.focus();
       dom.placeSearchInput.select();
+    } else if (e.code === 'KeyK' && !photoMode.active && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+      e.preventDefault();
+      togglePhotoMode();
     } else if (e.code === 'KeyM' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
       toggleAudioMute();
     } else if (e.code === 'KeyN' && !isInGameMode() && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
@@ -2797,7 +3122,89 @@
     sectorStreamer.setAutoStreamEnabled(dom.autoStreamSectors.checked);
   });
 
+  const perfState = {
+    profile: 'balanced',
+    adaptiveDpr: true,
+    nativeDpr: Math.min(window.devicePixelRatio || 1, 2),
+    maxDpr: Math.min(window.devicePixelRatio || 1, 1.5),
+    minDpr: 0.85,
+    currentDpr: Math.min(window.devicePixelRatio || 1, 1.5),
+    emaFps: 60,
+    lowFpsStreak: 0,
+    highFpsStreak: 0,
+    dprEvalTimer: 1.5,
+    shadowTimer: 0,
+    shadowDirty: true,
+    shadowInterval: 0.033
+  };
+
+  function applyPerformanceProfile(profileName) {
+    perfState.profile = profileName || 'balanced';
+    const devDpr = Math.min(window.devicePixelRatio || 1, 2);
+    perfState.nativeDpr = devDpr;
+
+    let shadowRes = 1024;
+    if (perfState.profile === 'quality') {
+      perfState.maxDpr = devDpr;
+      perfState.minDpr = Math.min(devDpr, 1.0);
+      shadowRes = 2048;
+      viewOptimizer.detailRatio = GW.CONFIG.FPS_DETAIL_RATIO || 0.52;
+      viewOptimizer.shadowDistanceWalk = GW.CONFIG.FPS_SHADOW_DISTANCE || 78;
+      perfState.shadowInterval = 0.016;
+    } else if (perfState.profile === 'performance') {
+      perfState.maxDpr = Math.min(devDpr, 1.0);
+      perfState.minDpr = 0.72;
+      shadowRes = 1024;
+      viewOptimizer.detailRatio = 0.38;
+      viewOptimizer.shadowDistanceWalk = 52;
+      perfState.shadowInterval = 0.066;
+    } else {
+      perfState.maxDpr = Math.min(devDpr, 1.5);
+      perfState.minDpr = 0.85;
+      shadowRes = 1024;
+      viewOptimizer.detailRatio = 0.48;
+      viewOptimizer.shadowDistanceWalk = 68;
+      perfState.shadowInterval = 0.033;
+    }
+
+    perfState.currentDpr = perfState.maxDpr;
+    renderer.setPixelRatio(perfState.currentDpr);
+    if (sunLight.shadow.mapSize.x !== shadowRes) {
+      sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+      if (sunLight.shadow.map) {
+        sunLight.shadow.map.dispose();
+        sunLight.shadow.map = null;
+      }
+      renderer.shadowMap.needsUpdate = true;
+    }
+    viewOptimizer.forceReevaluate();
+  }
+
+  if (dom.perfProfileSelect) {
+    dom.perfProfileSelect.addEventListener('change', function () {
+      applyPerformanceProfile(dom.perfProfileSelect.value);
+    });
+  }
+  if (dom.adaptiveDprToggle) {
+    dom.adaptiveDprToggle.addEventListener('change', function () {
+      perfState.adaptiveDpr = dom.adaptiveDprToggle.checked;
+      if (!perfState.adaptiveDpr) {
+        perfState.currentDpr = perfState.maxDpr;
+        renderer.setPixelRatio(perfState.currentDpr);
+      }
+    });
+  }
+  applyPerformanceProfile(dom.perfProfileSelect ? dom.perfProfileSelect.value : 'balanced');
+
   function refreshGpuMemoryUI() {
+    if (dom.statusGpuPerf && renderer && renderer.info && renderer.info.render) {
+      const rInfo = renderer.info.render;
+      const calls = rInfo.calls || 0;
+      const kTris = Math.round((rInfo.triangles || 0) / 1000);
+      const fpsInt = Math.round(perfState.emaFps);
+      const clsP = fpsInt >= 48 ? 'pill-ok' : (fpsInt >= 30 ? 'pill-warn' : 'pill-err');
+      setPill(dom.statusGpuPerf, fpsInt + ' FPS · ' + calls + ' calls · ' + kTris + 'k▲', clsP);
+    }
     if (!dom.statusGpuMemory || !renderer || !renderer.info || !renderer.info.memory) return;
     const mem = renderer.info.memory;
     const geos = mem.geometries || 0;
@@ -2836,6 +3243,58 @@
     sectorStreamer.setPersistentCacheEnabled(dom.usePersistentCache.checked);
     if (dom.startPersistentCache) dom.startPersistentCache.checked = dom.usePersistentCache.checked;
   });
+
+  let offlinePrefetchCtrl = null;
+
+  if (dom.prefetchOffline3x3Btn) {
+    dom.prefetchOffline3x3Btn.addEventListener('click', async function () {
+      if (offlinePrefetchCtrl) {
+        offlinePrefetchCtrl.abort();
+        offlinePrefetchCtrl = null;
+        return;
+      }
+      if (!state.projection) {
+        alert('Carga primero una zona antes de descargar el área 3×3 offline.');
+        return;
+      }
+      if (!dom.usePersistentCache.checked) {
+        dom.usePersistentCache.checked = true;
+        sectorStreamer.setPersistentCacheEnabled(true);
+      }
+
+      offlinePrefetchCtrl = new AbortController();
+      const prevTxt = dom.prefetchOffline3x3Btn.textContent;
+      dom.prefetchOffline3x3Btn.textContent = '⏹ Cancelar 3×3';
+      if (dom.offlinePrefetchWrap) dom.offlinePrefetchWrap.classList.remove('hidden');
+      if (dom.offlinePrefetchFill) dom.offlinePrefetchFill.style.width = '5%';
+      if (dom.offlinePrefetchText) dom.offlinePrefetchText.textContent = 'Preparando 9 sectores...';
+
+      const res = await sectorStreamer.prefetchOfflineGrid(1, function (p) {
+        const pct = Math.round((p.done / Math.max(1, p.total)) * 100);
+        if (dom.offlinePrefetchFill) dom.offlinePrefetchFill.style.width = Math.max(6, pct) + '%';
+        if (dom.offlinePrefetchText) {
+          const stTxt = p.status === 'cached' ? 'ya en disco' : (p.status === 'downloading' ? 'descargando...' : 'listo');
+          dom.offlinePrefetchText.textContent = p.done + '/' + p.total + ' · Sector ' + p.currentLabel + ' (' + stTxt + ')';
+        }
+      }, offlinePrefetchCtrl.signal);
+
+      offlinePrefetchCtrl = null;
+      dom.prefetchOffline3x3Btn.textContent = prevTxt;
+      await refreshIdbCacheUI();
+
+      if (dom.offlinePrefetchText) {
+        if (res.aborted) {
+          dom.offlinePrefetchText.textContent = 'Descarga cancelada (' + res.downloaded + ' nuevos, ' + res.skipped + ' ya guardados).';
+        } else {
+          if (dom.offlinePrefetchFill) dom.offlinePrefetchFill.style.width = '100%';
+          dom.offlinePrefetchText.textContent = 'Zona 3×3 lista offline: ' + (res.downloaded + res.skipped) + '/' + res.total + ' sectores guardados.';
+        }
+      }
+      if (isInGameMode()) {
+        fpsHud.showToast('Zona 3×3 guardada offline (' + (res.downloaded + res.skipped) + '/9 sectores)', 2500);
+      }
+    });
+  }
 
   dom.clearIdbCacheBtn.addEventListener('click', async function () {
     if (!GW.Sources || !GW.Sources.SectorCacheDB) return;
@@ -3019,6 +3478,157 @@
     if (b && b.fotoFachadaUrl) setFacadePhotoFromUrl(b.fotoFachadaUrl);
   });
 
+  dom.useOvertureBuildings.addEventListener('change', function () {
+    sectorStreamer.setOvertureEnabled(dom.useOvertureBuildings.checked);
+  });
+
+  function applyPanoramaxPhoto(photoObj) {
+    if (!photoObj) return;
+    dom.camLat.value = photoObj.lat.toFixed(5);
+    dom.camLon.value = photoObj.lon.toFixed(5);
+    dom.compassSlider.value = Math.round(photoObj.azimuthDeg) % 360;
+    dom.compassVal.textContent = GW.Geo.formatCardinal(photoObj.azimuthDeg);
+
+    state.loadedPhotoUrl = photoObj.imageUrl;
+    state.activeEditWall = null;
+    state.currentUv = GW.UvEditor.createDefaultUv();
+    state.currentQuad = GW.Perspective.createDefaultQuad();
+
+    loadImageElement(photoObj.imageUrl).then(
+      function (img) {
+        state.loadedOriginalImage = img;
+        syncEditorControlsFromState();
+        runWallMatchingAndProject();
+      },
+      function () {
+        dom.matchResult.innerHTML = '<span style="color:#fca5a5">No se pudo descargar la imagen de Panoramax (CORS/red). Prueba otra miniatura.</span>';
+      }
+    );
+  }
+
+  dom.usePanoramaxPhotoBtn.addEventListener('click', async function () {
+    const b = state.selectedBuilding && state.selectedBuilding.building;
+    if (!b || !GW.Sources || !GW.Sources.Panoramax) return;
+
+    const prevTxt = dom.usePanoramaxPhotoBtn.textContent;
+    dom.usePanoramaxPhotoBtn.disabled = true;
+    dom.usePanoramaxPhotoBtn.textContent = 'Buscando...';
+    dom.matchResult.innerHTML = '<span class="muted">Buscando fotos reales a pie de calle en Panoramax...</span>';
+
+    try {
+      const res = await GW.Sources.Panoramax.searchStreetPhotosNear(b.centroid.lat, b.centroid.lon, { radiusMeters: 55, limit: 16 });
+      if (!res.photos || res.photos.length === 0) {
+        dom.panoramaxThumbsRow.innerHTML = '';
+        dom.panoramaxThumbsRow.classList.add('hidden');
+        dom.matchResult.innerHTML = '<span style="color:#fcd34d">Sin fotos de Panoramax en 55 m alrededor de este edificio.</span>';
+        return;
+      }
+
+      dom.panoramaxThumbsRow.innerHTML = '';
+      for (let i = 0; i < res.photos.length; i++) {
+        const ph = res.photos[i];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pano-thumb-btn' + (i === 0 ? ' active' : '');
+        btn.title = res.source + ' · ' + Math.round(ph.distanceMeters) + ' m' + (ph.date ? (' · ' + ph.date) : '');
+        const im = document.createElement('img');
+        im.src = ph.thumbUrl;
+        im.alt = 'Panoramax #' + (i + 1);
+        btn.appendChild(im);
+        btn.addEventListener('click', (function (photoRef, btnRef) {
+          return function () {
+            const all = dom.panoramaxThumbsRow.querySelectorAll('.pano-thumb-btn');
+            for (let k = 0; k < all.length; k++) all[k].classList.toggle('active', all[k] === btnRef);
+            applyPanoramaxPhoto(photoRef);
+          };
+        })(ph, btn));
+        dom.panoramaxThumbsRow.appendChild(btn);
+      }
+      dom.panoramaxThumbsRow.classList.remove('hidden');
+      applyPanoramaxPhoto(res.photos[0]);
+    } catch (err) {
+      dom.matchResult.innerHTML = '<span style="color:#fca5a5">Error consultando Panoramax: ' + escapeHtml(err && err.message ? err.message : 'Sin conexión') + '</span>';
+    } finally {
+      dom.usePanoramaxPhotoBtn.disabled = false;
+      dom.usePanoramaxPhotoBtn.textContent = prevTxt;
+    }
+  });
+
+  if (dom.batchPanoramaxBtn) {
+    dom.batchPanoramaxBtn.addEventListener('click', async function () {
+      if (!state.projection || !GW.Sources || !GW.Sources.Panoramax || state.wallCatalog.length === 0) {
+        dom.matchResult.innerHTML = '<span style="color:#fcd34d">Carga primero una zona con edificios para texturizar calles.</span>';
+        return;
+      }
+      const prevTxt = dom.batchPanoramaxBtn.textContent;
+      dom.batchPanoramaxBtn.disabled = true;
+      dom.batchPanoramaxBtn.textContent = 'Buscando fotos...';
+
+      try {
+        const focus = getCurrentPlayerPositionXZ();
+        const ll = state.projection.xzToLatLon(focus.x, focus.z);
+        const res = await GW.Sources.Panoramax.searchAreaPhotos(ll.lat, ll.lon, { radiusMeters: 95, limit: 36 });
+        if (!res.photos || res.photos.length === 0) {
+          dom.matchResult.innerHTML = '<span style="color:#fcd34d">Sin fotos planas con brújula en Panoramax a 95 m de tu posición.</span>';
+          return;
+        }
+
+        // Emparejar cada foto con la pared frontal óptima (quedándonos con la mejor por wallUid)
+        const bestByWall = new Map();
+        for (let i = 0; i < res.photos.length; i++) {
+          const ph = res.photos[i];
+          const match = GW.Sources.FachadaMatcher.matchCameraToWall({
+            camLat: ph.lat,
+            camLon: ph.lon,
+            azimuthDeg: ph.azimuthDeg,
+            fovDeg: 58,
+            maxDist: 45,
+            projection: state.projection,
+            wallCatalog: state.wallCatalog
+          });
+          if (!match.matched || match.confidence < 62 || match.incidenceAngleDeg > 48) continue;
+          const w = match.wall;
+          if (w.hasProjectedPhoto) continue;
+          const prev = bestByWall.get(w.wallUid);
+          if (!prev || match.confidence > prev.match.confidence) {
+            bestByWall.set(w.wallUid, { photo: ph, wall: w, match: match });
+          }
+        }
+
+        const targets = Array.from(bestByWall.values())
+          .sort(function (a, b) { return b.match.confidence - a.match.confidence; })
+          .slice(0, 10);
+
+        if (targets.length === 0) {
+          dom.matchResult.innerHTML = '<span style="color:#fcd34d">Se encontraron ' + res.photos.length + ' fotos en Panoramax, pero ninguna apunta frontalmente a fachadas libres cercanas.</span>';
+          return;
+        }
+
+        let applied = 0;
+        for (let i = 0; i < targets.length; i++) {
+          const item = targets[i];
+          dom.batchPanoramaxBtn.textContent = 'Aplicando ' + (i + 1) + '/' + targets.length + '...';
+          try {
+            const img = await loadImageElement(item.photo.imageUrl);
+            const uvFit = GW.UvEditor.computeAutoFitUv(img.width, img.height, item.wall.length, item.wall.height);
+            applyPhotoToWall(item.wall, img, null, uvFit, GW.Perspective.createDefaultQuad(), item.photo.imageUrl, 512);
+            applied++;
+          } catch (e) { /* omitir foto bloqueada */ }
+        }
+
+        dom.matchResult.innerHTML =
+          '<span style="color:#86efac">✨ Texturizadas automáticamente <strong>' + applied +
+          '</strong> fachada(s) reales desde ' + escapeHtml(res.source) + '.</span>';
+        if (isInGameMode()) fpsHud.showToast('Texturizadas ' + applied + ' fachadas desde Panoramax', 2400);
+      } catch (err) {
+        dom.matchResult.innerHTML = '<span style="color:#fca5a5">Error en texturizado en lote: ' + escapeHtml(err && err.message ? err.message : 'Sin conexión') + '</span>';
+      } finally {
+        dom.batchPanoramaxBtn.disabled = false;
+        dom.batchPanoramaxBtn.textContent = prevTxt;
+      }
+    });
+  }
+
   dom.pickCamOnMapBtn.addEventListener('click', function () {
     state.pickingCameraPos = !state.pickingCameraPos;
     dom.pickCamOnMapBtn.textContent = state.pickingCameraPos ? 'Haz clic en la calle...' : 'Colocar cámara en mapa';
@@ -3100,6 +3710,8 @@
   // Bucle principal de renderizado (60 FPS)
   // =========================================================================
   const clock = new THREE.Clock();
+  const TMP_ORBIT_DIR = new THREE.Vector3();
+  const TMP_STREAM_DIR = new THREE.Vector3();
   let elapsedSec = 0;
   let streamFocusTimer = 0;
   let uiOptTimer = 0;
@@ -3116,11 +3728,18 @@
     systemClockTick -= dt;
     weatherCheckTimer -= dt;
 
-    skyDome.updateTime(elapsedSec);
-    sectorStreamer.updateTime(elapsedSec);
+    const worldFrozen = photoMode.isWorldFrozen();
+    const simDt = worldFrozen ? 0 : dt;
+    if (!worldFrozen) {
+      skyDome.updateTime(elapsedSec);
+      sectorStreamer.updateTime(elapsedSec);
+    }
+    if (sectorStreamer.updateSurfaceWeather) {
+      sectorStreamer.updateSurfaceWeather(simDt, state.currentWeather, state.lastHorizonColor);
+    }
 
     // Efectos 3D meteorológicos (lluvia, nieve y relámpagos en tiempo real)
-    const flash = weatherSystem.update(dt, camera.position);
+    const flash = weatherSystem.update(simDt, camera.position);
     skyDome.setLightningFlash(flash);
     if (flash > 0.01) {
       sunLight.intensity = state.baseSunIntensity + flash * 2.2;
@@ -3154,11 +3773,21 @@
     let activeViewStats = null;
     let activeDrivePose = null;
 
-    if (state.driveMode) {
+    if (photoMode.active) {
+      photoMode.update(dt, state.elevationSampler);
+      if (state.trafficCtrl && !worldFrozen) {
+        state.trafficCtrl.update(simDt, null, null);
+      }
+      const pFocus = { x: camera.position.x, z: camera.position.z };
+      activeViewStats = viewOptimizer.update(dt, 'orbit', sectorStreamer, pFocus);
+      skyDome.mesh.position.set(camera.position.x, 0, camera.position.z);
+      updateSunLightCenter(camera.position.x, camera.position.y, camera.position.z);
+    } else if (state.driveMode) {
       const radarEntities = state.trafficCtrl ? state.trafficCtrl.getRadarEntities() : {
         vehicles: [], vehicleCount: 0, pedestrians: [], pedestrianCount: 0
       };
-      const pose = vehicleController.update(dt, radarEntities);
+      const surfaceQueryDrive = function (x, z) { return sectorStreamer.querySurfaceWeather ? sectorStreamer.querySurfaceWeather(x, z) : null; };
+      const pose = vehicleController.update(dt, radarEntities, surfaceQueryDrive);
       if (state.trafficCtrl) {
         state.trafficCtrl.update(dt, pose, null);
       }
@@ -3177,7 +3806,8 @@
           streamFocusTimer = 0.22;
           sectorStreamer.updateFocus(pose.x, pose.z, pose.dirX, pose.dirZ, {
             mode: viewMode,
-            drawDistance: viewOptimizer.getEffectiveDrawDistance(viewMode)
+            drawDistance: viewOptimizer.getEffectiveDrawDistance(viewMode),
+            speedMs: pose.speedMs || 0
           });
         }
       }
@@ -3189,10 +3819,12 @@
       const parkedCarInfo = vehicleController.getParkedCarInfo();
       radarEntities.parkedCar = parkedCarInfo;
 
+      const surfaceQueryWalk = function (x, z) { return sectorStreamer.querySurfaceWeather ? sectorStreamer.querySurfaceWeather(x, z) : null; };
       const pose = fpsController.update(
         dt,
         nearVisible.length > 0 ? nearVisible : sectorStreamer.buildingGroups,
-        radarEntities
+        radarEntities,
+        surfaceQueryWalk
       );
       vehicleController.update(dt, null);
       if (state.trafficCtrl) {
@@ -3223,7 +3855,8 @@
           streamFocusTimer = 0.25;
           sectorStreamer.updateFocus(pose.x, pose.z, -Math.sin(pose.yaw), -Math.cos(pose.yaw), {
             mode: viewMode,
-            drawDistance: viewOptimizer.getEffectiveDrawDistance(viewMode)
+            drawDistance: viewOptimizer.getEffectiveDrawDistance(viewMode),
+            speedMs: pose.speedMs || 0
           });
         }
       }
@@ -3248,7 +3881,7 @@
         if (state.orbitKeys.has('KeyA') || state.orbitKeys.has('ArrowLeft')) moveRight -= 1;
 
         if (moveFwd !== 0 || moveRight !== 0) {
-          const camDir3 = new THREE.Vector3();
+          const camDir3 = TMP_ORBIT_DIR;
           camera.getWorldDirection(camDir3);
           let fx = camDir3.x, fz = camDir3.z;
           const fl = Math.hypot(fx, fz) || 1;
@@ -3294,7 +3927,7 @@
         const camDistNow = camera.position.distanceTo(controls.target);
         setShadowFrustumSize(Math.max(130, Math.min(380, camDistNow * 0.85)));
 
-        const camDirNow = new THREE.Vector3();
+        const camDirNow = TMP_STREAM_DIR;
         camera.getWorldDirection(camDirNow);
         const hLen = Math.hypot(camDirNow.x, camDirNow.z) || 1;
 
@@ -3314,7 +3947,10 @@
         if (state.projection && state.elevationSampler) {
           const llT = state.projection.xzToLatLon(controls.target.x, controls.target.z);
           const evT = state.elevationSampler.getRawElevation(controls.target.x, controls.target.z);
-          dom.hudCoords.textContent = 'Lat: ' + llT.lat.toFixed(5) + ' | Lon: ' + llT.lon.toFixed(5) + ' | Altitud: ' + evT.toFixed(1) + ' m';
+          const tSurfO = sectorStreamer.queryTerrainSurface ? sectorStreamer.queryTerrainSurface(controls.target.x, controls.target.z) : null;
+          const swO = sectorStreamer.querySurfaceWeather ? sectorStreamer.querySurfaceWeather(controls.target.x, controls.target.z) : null;
+          const swTagO = (swO && swO.kind !== 'dry') ? (' · ' + swO.label) : '';
+          dom.hudCoords.textContent = 'Lat: ' + llT.lat.toFixed(5) + ' | Lon: ' + llT.lon.toFixed(5) + ' | Alt: ' + evT.toFixed(1) + ' m' + (tSurfO ? (' | ' + tSurfO.label) : '') + swTagO;
         }
       }
     }
@@ -3371,6 +4007,47 @@
       cameraAltitude: camAltAboveGround,
       drivePose: activeDrivePose
     });
+
+    // Medición EMA de FPS + Escalado dinámico de PixelRatio (Auto-DPR)
+    if (dt > 0.0005) {
+      const instFps = Math.min(120, 1 / dt);
+      perfState.emaFps = perfState.emaFps * 0.92 + instFps * 0.08;
+    }
+    if (perfState.adaptiveDpr && !state.startMenuOpen) {
+      perfState.dprEvalTimer -= dt;
+      if (perfState.dprEvalTimer <= 0) {
+        perfState.dprEvalTimer = 1.2;
+        if (perfState.emaFps < 40 && perfState.currentDpr > perfState.minDpr + 0.02) {
+          perfState.lowFpsStreak++;
+          perfState.highFpsStreak = 0;
+          if (perfState.lowFpsStreak >= 2) {
+            perfState.currentDpr = Math.max(perfState.minDpr, Number((perfState.currentDpr - 0.15).toFixed(2)));
+            renderer.setPixelRatio(perfState.currentDpr);
+            perfState.lowFpsStreak = 0;
+          }
+        } else if (perfState.emaFps > 55 && perfState.currentDpr < perfState.maxDpr - 0.02) {
+          perfState.highFpsStreak++;
+          perfState.lowFpsStreak = 0;
+          if (perfState.highFpsStreak >= 3) {
+            perfState.currentDpr = Math.min(perfState.maxDpr, Number((perfState.currentDpr + 0.10).toFixed(2)));
+            renderer.setPixelRatio(perfState.currentDpr);
+            perfState.highFpsStreak = 0;
+          }
+        } else {
+          perfState.lowFpsStreak = 0;
+          perfState.highFpsStreak = 0;
+        }
+      }
+    }
+
+    // Actualización inteligente del Shadow Map (solo renderiza sombras cuando hay movimiento/tráfico/cambios reales)
+    perfState.shadowTimer -= dt;
+    const hasMovingEntities = isInGameMode() && !worldFrozen;
+    if ((hasMovingEntities || perfState.shadowDirty) && perfState.shadowTimer <= 0) {
+      renderer.shadowMap.needsUpdate = true;
+      perfState.shadowDirty = false;
+      perfState.shadowTimer = hasMovingEntities ? perfState.shadowInterval : 0.08;
+    }
 
     renderer.render(scene, camera);
   }
@@ -3848,6 +4525,7 @@
     if (state.weatherMode !== 'live') {
       state.currentWeather = GW.Sources.LiveWeather.createPresetWeather(state.weatherMode);
       weatherSystem.applyWeather(state.currentWeather);
+      if (sectorStreamer.syncSurfaceWeatherPreset) sectorStreamer.syncSurfaceWeatherPreset(state.currentWeather, true);
       updateSunPosition(state.syncSystemTime ? null : parseFloat(dom.startSunHour.value));
     }
     updateStartMenuSummary();

@@ -173,6 +173,20 @@
       if (this.el.speedVal) this.el.speedVal.textContent = Math.round(pose.speedKmh) + ' km/h';
       if (this.el.postureVal) this.el.postureVal.textContent = pose.posture;
       if (this.el.elevVal) this.el.elevVal.textContent = Math.round(pose.elevation) + ' m';
+      if (this.el.surfacePill) {
+        const sKind = pose.surfaceKind || 'dry';
+        const showSurf = !pose.flyMode && sKind !== 'dry' && pose.surfaceLabel;
+        this.el.surfacePill.classList.toggle('hidden', !showSurf);
+        if (showSurf) {
+          this.el.surfacePill.textContent = pose.surfaceLabel;
+          let cls = 'fps-surface-pill';
+          if (sKind === 'wet') cls += ' surf-wet';
+          else if (sKind === 'puddle') cls += ' surf-puddle';
+          else if (sKind === 'snow' || sKind === 'deep_snow') cls += ' surf-snow';
+          else if (sKind === 'ice') cls += ' surf-ice';
+          this.el.surfacePill.className = cls;
+        }
+      }
       if (this.el.staminaLabel) this.el.staminaLabel.textContent = driving ? 'TURBO' : 'ESTAMINA';
       if (this.el.staminaFill) {
         const pct = Math.round(pose.stamina * 100);

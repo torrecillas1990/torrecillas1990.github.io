@@ -173,6 +173,9 @@
     if (payload.catWfs && payload.catWfs.buildings) {
       bytes += payload.catWfs.buildings.length * 650;
     }
+    if (payload.overture && payload.overture.buildings) {
+      bytes += payload.overture.buildings.length * 520;
+    }
     return bytes;
   }
 
@@ -193,7 +196,8 @@
       dem: payload.dem || null,
       orto: payload.orto || null,
       osmRawData: payload.osmRawData || null,
-      catWfs: payload.catWfs || null
+      catWfs: payload.catWfs || null,
+      overture: payload.overture || null
     };
 
     const ok = await new Promise(function (resolve) {

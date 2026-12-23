@@ -604,6 +604,17 @@
         filt.type = 'highpass';
         filt.frequency.setValueAtTime(2200 + Math.random() * 600, now);
         dur = 0.12;
+      } else if (surface === 'snow') {
+        // Crujido de nieve fresca
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(1650 + Math.random() * 550, now);
+        filt.Q.value = 0.75;
+        dur = 0.135;
+      } else if (surface === 'ice') {
+        // Raspado agudo y breve sobre hielo
+        filt.type = 'highpass';
+        filt.frequency.setValueAtTime(3200 + Math.random() * 900, now);
+        dur = 0.08;
       } else {
         // Asfalto / acera: tacón breve y limpio
         filt.type = 'bandpass';

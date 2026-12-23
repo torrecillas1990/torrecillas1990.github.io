@@ -223,13 +223,54 @@
     }
   }
 
+  let ideeFailedUntil = 0;
+
+  function decodeMapboxRgbPixel(img, px, py) {
+    const x = px < 0 ? 0 : (px > 255 ? 255 : px);
+    const y = py < 0 ? 0 : (py > 255 ? 255 : py);
+    const idx = (y * 256 + x) * 4;
+    const elev = -10000 + (img.data[idx] * 65536 + img.data[idx + 1] * 256 + img.data[idx + 2]) * 0.1;
+    return (elev < -120 || elev > 4500) ? 0 : elev;
+  }
+
   async function fetchTerrainElevation(projection, signal) {
     const dim = (GW.CONFIG.TERRAIN_SEGMENTS || 96) + 1;
     const cols = dim;
     const rows = dim;
+    const b = projection.bounds;
+    const cLat = (b.minLat + b.maxLat) * 0.5;
+    const cLon = (b.minLon + b.maxLon) * 0.5;
+    const inSpain = GW.Geo && GW.Geo.isInsideSpain ? GW.Geo.isInsideSpain(cLat, cLon) : false;
+
+    // 1. Dentro de España: intentar primero IDEE / IGN España XYZ MDT (mayor precisión en ramblas, puertos y sierras)
+    if (inSpain && GW.CONFIG.IDEE_MDT_TILE_URL && Date.now() >= ideeFailedUntil) {
+      try {
+        const ideeRes = await fetchDemTileGrid(projection, cols, rows, signal, {
+          providerKey: 'idee',
+          urlTemplate: GW.CONFIG.IDEE_MDT_TILE_URL,
+          decoder: decodeMapboxRgbPixel,
+          timeoutMs: 5500
+        });
+        if (ideeRes && ideeRes.loadedTiles > 0) {
+          return new ElevationSampler(projection, ideeRes.grid, cols, rows, 'IDEE MDT España');
+        }
+        ideeFailedUntil = Date.now() + 90000;
+      } catch (err) {
+        if (signal && signal.aborted) throw err;
+        ideeFailedUntil = Date.now() + 90000;
+        console.warn('[Relieve] IDEE MDT no disponible, usando Terrarium DEM:', err && err.message ? err.message : err);
+      }
+    }
+
+    // 2. Respaldo global: AWS Terrarium DEM HD
     try {
-      const grid = await fetchTerrariumGrid(projection, cols, rows, signal);
-      return new ElevationSampler(projection, grid, cols, rows, 'MDT DEM HD');
+      const terrRes = await fetchDemTileGrid(projection, cols, rows, signal, {
+        providerKey: 'terr',
+        urlTemplate: GW.CONFIG.TERRARIUM_TILE_URL,
+        decoder: decodeTerrariumPixel,
+        timeoutMs: 8000
+      });
+      return new ElevationSampler(projection, terrRes.grid, cols, rows, 'MDT DEM HD');
     } catch (err) {
       console.warn('[Relieve] Error cargando DEM, usando terreno plano:', err);
       return new ElevationSampler(projection, new Float32Array(cols * rows), cols, rows, 'Plano (0m)');
@@ -244,14 +285,14 @@
     return (elev < -120 || elev > 4500) ? 0 : elev;
   }
 
-  function sampleTerrariumGlobalPixel(tileCanvases, gx, gy) {
+  function sampleDemGlobalPixel(tileCanvases, gx, gy, decoderFn) {
     const tx = Math.floor(gx / 256);
     const ty = Math.floor(gy / 256);
     const px = gx - tx * 256;
     const py = gy - ty * 256;
     const img = tileCanvases.get(tx + '_' + ty);
     if (!img) return null;
-    return decodeTerrariumPixel(img, px, py);
+    return decoderFn(img, px, py);
   }
 
   // Micro-orografía procedural determinista en coordenadas mundo (x, z) para enriquecer crestas y laderas sin costuras
@@ -264,7 +305,12 @@
     return (n1 + n2 + n3) * 0.55 * w;
   }
 
-  async function fetchTerrariumGrid(projection, cols, rows, signal) {
+  async function fetchDemTileGrid(projection, cols, rows, signal, opts) {
+    const providerKey = (opts && opts.providerKey) || 'terr';
+    const urlTemplate = (opts && opts.urlTemplate) || GW.CONFIG.TERRARIUM_TILE_URL;
+    const decoderFn = (opts && opts.decoder) || decodeTerrariumPixel;
+    const timeoutMs = (opts && opts.timeoutMs) || 8000;
+
     const z = 14;
     const b = projection.bounds;
 
@@ -283,18 +329,18 @@
     for (let ty = minTy; ty <= maxTy; ty++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
         (function (xTile, yTile) {
-          const cacheKey = z + '_' + xTile + '_' + yTile;
+          const cacheKey = providerKey + '_' + z + '_' + xTile + '_' + yTile;
           const localKey = xTile + '_' + yTile;
           if (terrariumTileCache.has(cacheKey)) {
             tileCanvases.set(localKey, terrariumTileCache.get(cacheKey));
             return;
           }
-          const url = GW.CONFIG.TERRARIUM_TILE_URL
+          const url = urlTemplate
             .replace('{z}', z)
             .replace('{x}', xTile)
             .replace('{y}', yTile);
           promises.push(
-            loadImageData(url, 8000, signal).then(function (imgData) {
+            loadImageData(url, timeoutMs, signal).then(function (imgData) {
               if (terrariumTileCache.size >= MAX_TILE_CACHE) {
                 const oldestKey = terrariumTileCache.keys().next().value;
                 terrariumTileCache.delete(oldestKey);
@@ -322,10 +368,10 @@
         const fx = gxf - gx0;
         const fy = gyf - gy0;
 
-        const h00 = sampleTerrariumGlobalPixel(tileCanvases, gx0, gy0);
-        const h10 = sampleTerrariumGlobalPixel(tileCanvases, gx0 + 1, gy0);
-        const h01 = sampleTerrariumGlobalPixel(tileCanvases, gx0, gy0 + 1);
-        const h11 = sampleTerrariumGlobalPixel(tileCanvases, gx0 + 1, gy0 + 1);
+        const h00 = sampleDemGlobalPixel(tileCanvases, gx0, gy0, decoderFn);
+        const h10 = sampleDemGlobalPixel(tileCanvases, gx0 + 1, gy0, decoderFn);
+        const h01 = sampleDemGlobalPixel(tileCanvases, gx0, gy0 + 1, decoderFn);
+        const h11 = sampleDemGlobalPixel(tileCanvases, gx0 + 1, gy0 + 1, decoderFn);
 
         const fallback = h00 !== null ? h00 : (h10 !== null ? h10 : (h01 !== null ? h01 : (h11 !== null ? h11 : 0)));
         const v00 = h00 !== null ? h00 : fallback;
@@ -366,7 +412,7 @@
       }
     }
 
-    return grid;
+    return { grid: grid, loadedTiles: tileCanvases.size };
   }
 
   function latLonToTilePixel(lat, lon, zoom) {

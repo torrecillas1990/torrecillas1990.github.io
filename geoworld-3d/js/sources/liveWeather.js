@@ -82,6 +82,7 @@
 
     const effectiveCloud = Math.max(cloudNorm, minCloud);
     const wetness = Math.max(rainIntensity, fogFactor * 0.35);
+    const freezing = (c === 48 || c === 56 || c === 57 || c === 66 || c === 67);
 
     return {
       weatherCode: c,
@@ -93,6 +94,7 @@
       snowIntensity: snowIntensity,
       fogFactor: fogFactor,
       thunderstorm: thunderstorm,
+      freezing: freezing,
       wetness: wetness,
       windSpeedKmh: Math.round(wSpd),
       windDirDeg: Math.round(wDir)

@@ -126,10 +126,10 @@
       }
     }
 
-    return finalizeOrtoFromCanvas(canvas, usedSize, hasImagery, sourceName);
+    return await finalizeOrtoFromCanvas(canvas, usedSize, hasImagery, sourceName);
   }
 
-  function finalizeOrtoFromCanvas(canvas, usedSize, hasImagery, sourceName) {
+  async function finalizeOrtoFromCanvas(canvas, usedSize, hasImagery, sourceName) {
     // Muestreamos a 512x512 para detección rápida de vegetación y síntesis PBR (normal/roughness/agua)
     const analysisDim = 512;
     const analysisCanvas = document.createElement('canvas');
@@ -146,7 +146,9 @@
     }
 
     const pbr = (hasImagery && GW.Builders && GW.Builders.SurfacePbr)
-      ? GW.Builders.SurfacePbr.buildPnoaPbrMaps(analysisCanvas)
+      ? (GW.Builders.SurfacePbr.buildPnoaPbrMapsAsync
+          ? await GW.Builders.SurfacePbr.buildPnoaPbrMapsAsync(analysisCanvas, imageData)
+          : GW.Builders.SurfacePbr.buildPnoaPbrMaps(analysisCanvas))
       : { normalMap: null, roughnessMap: null, waterMaskMap: null, hasWater: false };
 
     // Liberar canvas temporal de análisis de inmediato
@@ -232,7 +234,7 @@
       canvas.height = 0;
       return null;
     }
-    return finalizeOrtoFromCanvas(canvas, dim, true, sourceName || 'Ortofoto (Caché IDB)');
+    return await finalizeOrtoFromCanvas(canvas, dim, true, sourceName || 'Ortofoto (Caché IDB)');
   }
 
   /**
@@ -417,10 +419,27 @@
     });
   }
 
+  async function detectVegetationFromOrtofotoAsync(imageData, projection, buildings, hydrology) {
+    if (!imageData) return { trees: [], bushes: [] };
+    const gwWorker = GW.World && GW.World.GeoWorker;
+    if (gwWorker && gwWorker.isAvailable()) {
+      try {
+        const res = await gwWorker.detectVegetationAsync(imageData, projection, buildings, hydrology);
+        if (res && Array.isArray(res.trees) && Array.isArray(res.bushes)) {
+          return { trees: res.trees, bushes: res.bushes };
+        }
+      } catch (e) {
+        // Fallback síncrono
+      }
+    }
+    return detectVegetationFromOrtofoto(imageData, projection, buildings, hydrology);
+  }
+
   GW.Sources = GW.Sources || {};
   GW.Sources.IgnOrtofoto = {
     fetchIgnOrtofoto: fetchIgnOrtofoto,
     detectVegetationFromOrtofoto: detectVegetationFromOrtofoto,
+    detectVegetationFromOrtofotoAsync: detectVegetationFromOrtofotoAsync,
     exportCanvasToBlob: exportCanvasToBlob,
     restoreOrtoFromBlob: restoreOrtoFromBlob
   };

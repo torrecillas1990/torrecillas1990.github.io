@@ -186,7 +186,15 @@
         const b = rec.building;
         const dx = b.centroid.x - refX;
         const dz = b.centroid.z - refZ;
-        const centerDist = Math.hypot(dx, dz);
+        const distSq = dx * dx + dz * dz;
+        if (smartActive) {
+          const quickMax = (b.heightMeters >= landmarkMinH ? (effectiveDrawDist + 75) : effectiveDrawDist) + rec.radiusXZ;
+          if (distSq > quickMax * quickMax) {
+            rec.setLod(0);
+            continue;
+          }
+        }
+        const centerDist = Math.sqrt(distSq);
         const edgeDist = Math.max(0, centerDist - rec.radiusXZ);
 
         // 1. Test de distancia máxima y Frustum 3D
@@ -215,12 +223,8 @@
         // 2. Selección entre LOD0 (detallado con ventanas) y LOD1 (caja + tejado sin ventanas) con histéresis
         let wantLod0 = true;
         if (this.lod1Enabled) {
-          // Mantener edificios con foto proyectada personalizada un poco más tiempo en LOD0
-          let hasCustomPhoto = false;
-          for (let w = 0; w < rec.walls.length; w++) {
-            if (rec.walls[w].hasProjectedPhoto) { hasCustomPhoto = true; break; }
-          }
-          const customBonus = hasCustomPhoto ? 40 : 0;
+          // Mantener edificios con foto proyectada personalizada un poco más tiempo en LOD0 (O(1))
+          const customBonus = rec.hasCustomPhoto ? 40 : 0;
           const threshold = (rec.lodState === 2)
             ? (detailDist + customBonus + hyst)
             : (detailDist + customBonus - hyst * 0.5);

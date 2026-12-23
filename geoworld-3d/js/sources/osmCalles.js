@@ -59,6 +59,18 @@
       'relation["leisure"="marina"]["type"="multipolygon"](' + bbox + ');' +
       'way["harbour"](' + bbox + ');';
 
+    const urbanNodesPart =
+      'node["highway"~"^(traffic_signals|crossing|bus_stop)$"](' + bbox + ');' +
+      'node["amenity"="bench"](' + bbox + ');';
+
+    const landcoverPart =
+      'way["landuse"~"^(forest|orchard|vineyard|farmland|meadow|grass|recreation_ground|village_green|quarry|brownfield|industrial|commercial|residential|cemetery)$"](' + bbox + ');' +
+      'way["natural"~"^(wood|scrub|heath|grassland|bare_rock|scree|cliff|mud|wetland)$"](' + bbox + ');' +
+      'way["leisure"~"^(park|garden|pitch|golf_course|nature_reserve)$"](' + bbox + ');' +
+      'relation["landuse"~"^(forest|farmland|meadow|residential|industrial)$"]["type"="multipolygon"](' + bbox + ');' +
+      'relation["natural"~"^(wood|scrub|bare_rock|wetland)$"]["type"="multipolygon"](' + bbox + ');' +
+      'relation["leisure"~"^(park|nature_reserve)$"]["type"="multipolygon"](' + bbox + ');';
+
     const query = includeBuildings !== false
       ? '[out:json][timeout:25];(' +
           'way["building"](' + bbox + ');' +
@@ -66,8 +78,10 @@
           'relation["building"]["type"="multipolygon"](' + bbox + ');' +
           'way["highway"](' + bbox + ');' +
           hydroQueryPart +
+          urbanNodesPart +
+          landcoverPart +
         ');out body;>;out skel qt;'
-      : '[out:json][timeout:20];(way["highway"](' + bbox + ');' + hydroQueryPart + ');out body;>;out skel qt;';
+      : '[out:json][timeout:20];(way["highway"](' + bbox + ');' + hydroQueryPart + urbanNodesPart + landcoverPart + ');out body;>;out skel qt;';
 
     const endpoints = GW.CONFIG.OVERPASS_ENDPOINTS;
     let lastErr = null;
@@ -281,10 +295,49 @@
     return parseOsmStreetsFromData(data, projection, Boolean(opts.clipToSectorBounds));
   }
 
+  /**
+   * Extrae nodos reales de mobiliario y señalización urbana de la respuesta Overpass:
+   * semáforos (traffic_signals), pasos de cebra (crossing), paradas de bus (bus_stop) y bancos (bench).
+   */
+  function parseOsmUrbanNodesFromData(data, projection) {
+    const out = { trafficSignals: [], crossings: [], busStops: [], benches: [] };
+    if (!data || !data.elements || !projection) return out;
+    const b = projection.bounds;
+    const elements = data.elements;
+
+    for (let i = 0; i < elements.length; i++) {
+      const el = elements[i];
+      if (el.type !== 'node' || !el.tags) continue;
+      const hw = el.tags.highway;
+      const am = el.tags.amenity;
+      if (hw !== 'traffic_signals' && hw !== 'crossing' && hw !== 'bus_stop' && am !== 'bench') continue;
+
+      const xz = projection.latLonToXZ(el.lat, el.lon);
+      if (xz.x < b.minX || xz.x >= b.maxX || xz.z < b.minZ || xz.z >= b.maxZ) continue;
+
+      if (hw === 'traffic_signals') {
+        out.trafficSignals.push({ id: el.id, x: xz.x, z: xz.z });
+      } else if (hw === 'crossing') {
+        out.crossings.push({
+          id: el.id,
+          x: xz.x,
+          z: xz.z,
+          isZebra: el.tags.crossing !== 'unmarked'
+        });
+      } else if (hw === 'bus_stop') {
+        out.busStops.push({ id: el.id, x: xz.x, z: xz.z, name: el.tags.name || 'Parada Bus' });
+      } else if (am === 'bench') {
+        out.benches.push({ id: el.id, x: xz.x, z: xz.z });
+      }
+    }
+    return out;
+  }
+
   GW.Sources = GW.Sources || {};
   GW.Sources.OsmCalles = {
     fetchCombinedOverpass: fetchCombinedOverpass,
     parseOsmStreetsFromData: parseOsmStreetsFromData,
+    parseOsmUrbanNodesFromData: parseOsmUrbanNodesFromData,
     clipStreetsToBounds: clipStreetsToBounds,
     fetchOsmStreets: fetchOsmStreets
   };

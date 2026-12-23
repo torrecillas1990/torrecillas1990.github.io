@@ -412,6 +412,7 @@
         built: false,
         disposed: false,
         shadowsEnabled: true,
+        hasCustomPhoto: false,
         ensureBuilt: null,
         setShadows: null,
         setLod: null,
@@ -483,7 +484,7 @@
           if (lod1WallMesh.instanceColor) lod1WallMesh.instanceColor.needsUpdate = true;
         }
 
-        // Actualizar materiales de paredes construidas que no tengan foto proyectada
+        // Actualizar materiales de paredes construidas (soporta tanto mallas batched como individuales)
         if (rec.built) {
           for (let w = 0; w < rec.walls.length; w++) {
             const we = rec.walls[w];
@@ -494,8 +495,9 @@
               we.wallRole || 'front'
             );
             we.defaultMaterial = newMat;
-            if (!we.hasProjectedPhoto && we.mesh) {
-              we.mesh.material = newMat;
+            if (!we.hasProjectedPhoto) {
+              if (we.setWallMaterial) we.setWallMaterial(newMat);
+              else if (we.mesh) we.mesh.material = newMat;
             }
           }
           rebuildRecordRoof3D(rec, roofs3dEnabled);
@@ -672,58 +674,162 @@
       skirtMesh.castShadow = false;
       skirtMesh.receiveShadow = true;
       skirtMesh.userData = { buildingId: bld.id };
+      skirtMesh.matrixAutoUpdate = false;
+      skirtMesh.updateMatrix();
       bGroup.add(skirtMesh);
     }
 
-    // 2. Paredes exteriores con material PBR compartido en caché
-    for (let i = 0; i < rec.walls.length; i++) {
-      const we = rec.walls[i];
-      const p0 = we.p0;
-      const p1 = we.p1;
-      const nx = we.normal.x;
-      const nz = we.normal.z;
+    // 2. Paredes exteriores BATCHED en un único Mesh agrupado por material (reduce ~75% los draw calls LOD0)
+    //    Agrupa las paredes que comparten el mismo material PBR en bloques contiguos de índices (geometry.addGroup).
+    //    Si una pared recibe luego una foto real proyectada, se aísla su grupo de material sin perder rendimiento.
+    const wallCount = rec.walls.length;
+    if (wallCount > 0) {
+      const wallMatsInitial = new Array(wallCount);
+      for (let i = 0; i < wallCount; i++) {
+        const we = rec.walls[i];
+        wallMatsInitial[i] = GW.Builders.ProceduralFacades.getFacadeMaterial(
+          rec.styleInfo, bld.floors, we.length, we.wallRole || 'front'
+        );
+        we.defaultMaterial = wallMatsInitial[i];
+      }
 
-      const wallGeo = new THREE.BufferGeometry();
-      const positions = new Float32Array([
-        p0.x, facadeBottomY, p0.z,
-        p0.x, roofY, p0.z,
-        p1.x, roofY, p1.z,
-        p1.x, facadeBottomY, p1.z
-      ]);
-      const normals = new Float32Array([
-        nx, 0, nz,
-        nx, 0, nz,
-        nx, 0, nz,
-        nx, 0, nz
-      ]);
-      const uvs = new Float32Array([
-        1, 0,
-        1, 1,
-        0, 1,
-        0, 0
-      ]);
-      const colors = new Float32Array([
-        0.80, 0.79, 0.78,
-        1.00, 1.00, 1.00,
-        1.00, 1.00, 1.00,
-        0.80, 0.79, 0.78
-      ]);
-      wallGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      wallGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-      wallGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-      wallGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      wallGeo.setIndex([0, 1, 2, 0, 2, 3]);
+      // Ordenar paredes agrupando las que comparten exactamente el mismo material para minimizar grupos de draw call
+      const matOrderMap = new Map();
+      const orderedIndices = [];
+      for (let i = 0; i < wallCount; i++) {
+        const m = wallMatsInitial[i];
+        if (!matOrderMap.has(m)) matOrderMap.set(m, []);
+        matOrderMap.get(m).push(i);
+      }
+      matOrderMap.forEach(function (idxList) {
+        for (let k = 0; k < idxList.length; k++) orderedIndices.push(idxList[k]);
+      });
 
-      const wallMat = GW.Builders.ProceduralFacades.getFacadeMaterial(rec.styleInfo, bld.floors, we.length, we.wallRole || 'front');
-      const wallMesh = new THREE.Mesh(wallGeo, wallMat);
-      wallMesh.castShadow = rec.shadowsEnabled;
-      wallMesh.receiveShadow = true;
-      wallMesh.userData = { buildingId: bld.id, wallUid: we.wallUid };
+      const positions = new Float32Array(wallCount * 4 * 3);
+      const normals = new Float32Array(wallCount * 4 * 3);
+      const uvs = new Float32Array(wallCount * 4 * 2);
+      const colors = new Float32Array(wallCount * 4 * 3);
+      const indices = new Uint16Array(wallCount * 6);
+      const faceToWallUid = new Array(wallCount);
+      const wallCurrentMats = new Array(wallCount);
 
-      we.mesh = wallMesh;
-      we.defaultMaterial = wallMat;
-      bGroup.add(wallMesh);
-      rec.shadowMeshes.push(wallMesh);
+      for (let slot = 0; slot < wallCount; slot++) {
+        const origIdx = orderedIndices[slot];
+        const we = rec.walls[origIdx];
+        const p0 = we.p0;
+        const p1 = we.p1;
+        const nx = we.normal.x;
+        const nz = we.normal.z;
+        const vOff = slot * 4;
+        const pOff = vOff * 3;
+        const uvOff = vOff * 2;
+        const iOff = slot * 6;
+
+        positions[pOff]     = p0.x; positions[pOff + 1]  = facadeBottomY; positions[pOff + 2]  = p0.z;
+        positions[pOff + 3] = p0.x; positions[pOff + 4]  = roofY;         positions[pOff + 5]  = p0.z;
+        positions[pOff + 6] = p1.x; positions[pOff + 7]  = roofY;         positions[pOff + 8]  = p1.z;
+        positions[pOff + 9] = p1.x; positions[pOff + 10] = facadeBottomY; positions[pOff + 11] = p1.z;
+
+        for (let v = 0; v < 4; v++) {
+          normals[pOff + v * 3]     = nx;
+          normals[pOff + v * 3 + 1] = 0;
+          normals[pOff + v * 3 + 2] = nz;
+        }
+
+        uvs[uvOff]     = 1; uvs[uvOff + 1] = 0;
+        uvs[uvOff + 2] = 1; uvs[uvOff + 3] = 1;
+        uvs[uvOff + 4] = 0; uvs[uvOff + 5] = 1;
+        uvs[uvOff + 6] = 0; uvs[uvOff + 7] = 0;
+
+        colors[pOff]     = 0.80; colors[pOff + 1]  = 0.79; colors[pOff + 2]  = 0.78;
+        colors[pOff + 3] = 1.00; colors[pOff + 4]  = 1.00; colors[pOff + 5]  = 1.00;
+        colors[pOff + 6] = 1.00; colors[pOff + 7]  = 1.00; colors[pOff + 8]  = 1.00;
+        colors[pOff + 9] = 0.80; colors[pOff + 10] = 0.79; colors[pOff + 11] = 0.78;
+
+        indices[iOff]     = vOff;
+        indices[iOff + 1] = vOff + 1;
+        indices[iOff + 2] = vOff + 2;
+        indices[iOff + 3] = vOff;
+        indices[iOff + 4] = vOff + 2;
+        indices[iOff + 5] = vOff + 3;
+
+        faceToWallUid[slot] = we.wallUid;
+        wallCurrentMats[slot] = we.defaultMaterial;
+        we.batchSlot = slot;
+      }
+
+      const batchedGeo = new THREE.BufferGeometry();
+      batchedGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      batchedGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      batchedGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      batchedGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      batchedGeo.setIndex(new THREE.BufferAttribute(indices, 1));
+
+      const batchedMesh = new THREE.Mesh(batchedGeo, []);
+      batchedMesh.castShadow = rec.shadowsEnabled;
+      batchedMesh.receiveShadow = true;
+      batchedMesh.userData = {
+        buildingId: bld.id,
+        isBatchedWalls: true,
+        faceToWallUid: faceToWallUid
+      };
+
+      function rebuildBatchedGroups() {
+        batchedGeo.clearGroups();
+        const uniqueMats = [];
+        const matToIdx = new Map();
+        let runStart = 0;
+        let runMat = wallCurrentMats[0];
+
+        function getMatIdx(m) {
+          let idx = matToIdx.get(m);
+          if (idx === undefined) {
+            idx = uniqueMats.length;
+            uniqueMats.push(m);
+            matToIdx.set(m, idx);
+          }
+          return idx;
+        }
+
+        for (let s = 1; s <= wallCount; s++) {
+          const m = s < wallCount ? wallCurrentMats[s] : null;
+          if (m !== runMat) {
+            batchedGeo.addGroup(runStart * 6, (s - runStart) * 6, getMatIdx(runMat));
+            runStart = s;
+            runMat = m;
+          }
+        }
+        batchedMesh.material = uniqueMats.length === 1 ? uniqueMats[0] : uniqueMats;
+      }
+
+      rebuildBatchedGroups();
+
+      // Exponer proxy ligero compatible con we.mesh.material para main.js (proyección de fotos, UV, restauración)
+      for (let slot = 0; slot < wallCount; slot++) {
+        const we = rec.walls[orderedIndices[slot]];
+        (function (wallEntry, slotIdx) {
+          wallEntry.setWallMaterial = function (newMat) {
+            wallCurrentMats[slotIdx] = newMat;
+            rebuildBatchedGroups();
+          };
+          wallEntry.getWallMaterial = function () {
+            return wallCurrentMats[slotIdx];
+          };
+          wallEntry.mesh = {
+            get material() { return wallCurrentMats[slotIdx]; },
+            set material(m) {
+              wallCurrentMats[slotIdx] = m;
+              rebuildBatchedGroups();
+            }
+          };
+        })(we, slot);
+      }
+
+      batchedMesh.matrixAutoUpdate = false;
+      batchedMesh.updateMatrix();
+      rec.batchedWallsMesh = batchedMesh;
+      bGroup.add(batchedMesh);
+      rec.shadowMeshes.push(batchedMesh);
     }
 
     // 3. Patios interiores
@@ -734,6 +840,8 @@
         holeMesh.castShadow = false;
         holeMesh.receiveShadow = true;
         holeMesh.userData = { buildingId: bld.id };
+        holeMesh.matrixAutoUpdate = false;
+        holeMesh.updateMatrix();
         bGroup.add(holeMesh);
       }
     }
@@ -745,6 +853,8 @@
       roofMesh.receiveShadow = true;
       roofMesh.castShadow = rec.shadowsEnabled;
       roofMesh.userData = { buildingId: bld.id, isRoof: true };
+      roofMesh.matrixAutoUpdate = false;
+      roofMesh.updateMatrix();
       rec.roofMesh = roofMesh;
       bGroup.add(roofMesh);
       rec.shadowMeshes.push(roofMesh);
@@ -756,6 +866,8 @@
       const parapetMesh = new THREE.Mesh(parapetGeo, staticMats.parapet);
       parapetMesh.castShadow = false;
       parapetMesh.userData = { buildingId: bld.id };
+      parapetMesh.matrixAutoUpdate = false;
+      parapetMesh.updateMatrix();
       rec.parapetMesh = parapetMesh;
       bGroup.add(parapetMesh);
     }

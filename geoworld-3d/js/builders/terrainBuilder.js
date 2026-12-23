@@ -6,7 +6,7 @@
   let sharedRockGeo = null;
   let sharedRockMat = null;
 
-  function buildTerrainMesh(projection, elevationSampler, ortoData, hydrology) {
+  function buildTerrainMesh(projection, elevationSampler, ortoData, hydrology, terrainClass) {
     const size = projection.bounds.sizeMeters;
     const segs = GW.CONFIG.TERRAIN_SEGMENTS;
     const shared = GW.Builders.SurfacePbr.getSharedEnvironmentTextures();
@@ -19,7 +19,7 @@
     geo.rotateX(-Math.PI / 2);
     geo.translate(centerX, 0, centerZ);
 
-    applyElevationToTerrain(geo, elevationSampler);
+    applyElevationToTerrain(geo, elevationSampler, terrainClass);
 
     const pnoaTex = ortoData && ortoData.texture ? ortoData.texture : null;
     const normalMap = ortoData && ortoData.normalMap ? ortoData.normalMap : null;
@@ -27,6 +27,8 @@
     const hydroMaskMap = hydrology && hydrology.hydroMaskTexture ? hydrology.hydroMaskTexture : null;
     const waterMaskMap = ortoData && ortoData.waterMaskMap ? ortoData.waterMaskMap : null;
     const hasHydro = Boolean(hydrology && (hydrology.hasWater || hydrology.hasBeach) && hydroMaskMap);
+    const landcoverMaskMap = terrainClass && terrainClass.landcoverMaskTexture ? terrainClass.landcoverMaskTexture : null;
+    const hasLandcover = Boolean(landcoverMaskMap);
 
     const customUniforms = {
       uTime: { value: 0 },
@@ -39,7 +41,20 @@
       uHydroMask: { value: hydroMaskMap || shared.groundDetailMap },
       uHasHydro: { value: hasHydro ? 1.0 : 0.0 },
       uHasWater: { value: (!hasHydro && ortoData && ortoData.hasWater && waterMaskMap) ? 1.0 : 0.0 },
-      uDetailScale: { value: 0.26 }
+      uLandcoverMask: { value: landcoverMaskMap || shared.groundDetailMap },
+      uHasLandcover: { value: hasLandcover ? 1.0 : 0.0 },
+      uDetailScale: { value: 0.26 },
+      uRainWetness: { value: 0.0 },
+      uPuddleLevel: { value: 0.0 },
+      uSnowLevel: { value: 0.0 },
+      uIceLevel: { value: 0.0 },
+      uRainIntensity: { value: 0.0 },
+      uAirTempC: { value: 18.0 },
+      uWindDir2: { value: new THREE.Vector2(0.7, 0.7) },
+      uElevMin: { value: 0.0 },
+      uElevMax: { value: 40.0 },
+      uElevBase: { value: 0.0 },
+      uSkyColWeather: { value: new THREE.Color(0xc7e2f8) }
     };
 
     const mat = new THREE.MeshStandardMaterial({
@@ -56,6 +71,8 @@
     // 2) Roca estratificada triplanar-like en laderas escarpadas y acantilados (pendiente > 18°).
     // 3) Arena con ondas eólicas, destellos solares y franja húmeda animada en la rompiente de playas.
     // 4) Lecho marino/fluvial con cáusticas solares animadas visibles bajo la lámina de agua 3D.
+    const noiseHelpers = (GW.World && GW.World.SurfaceWeather) ? GW.World.SurfaceWeather.GLSL_NOISE_HELPERS : '';
+    mat.customProgramCacheKey = function () { return 'gw_terrain_weather_v38'; };
     mat.onBeforeCompile = function (shader) {
       shader.uniforms.uTime = customUniforms.uTime;
       shader.uniforms.uSunDir = customUniforms.uSunDir;
@@ -67,12 +84,54 @@
       shader.uniforms.uHydroMask = customUniforms.uHydroMask;
       shader.uniforms.uHasHydro = customUniforms.uHasHydro;
       shader.uniforms.uHasWater = customUniforms.uHasWater;
+      shader.uniforms.uLandcoverMask = customUniforms.uLandcoverMask;
+      shader.uniforms.uHasLandcover = customUniforms.uHasLandcover;
       shader.uniforms.uDetailScale = customUniforms.uDetailScale;
+      shader.uniforms.uRainWetness = customUniforms.uRainWetness;
+      shader.uniforms.uPuddleLevel = customUniforms.uPuddleLevel;
+      shader.uniforms.uSnowLevel = customUniforms.uSnowLevel;
+      shader.uniforms.uIceLevel = customUniforms.uIceLevel;
+      shader.uniforms.uRainIntensity = customUniforms.uRainIntensity;
+      shader.uniforms.uAirTempC = customUniforms.uAirTempC;
+      shader.uniforms.uWindDir2 = customUniforms.uWindDir2;
+      shader.uniforms.uElevMin = customUniforms.uElevMin;
+      shader.uniforms.uElevMax = customUniforms.uElevMax;
+      shader.uniforms.uElevBase = customUniforms.uElevBase;
+      shader.uniforms.uSkyColWeather = customUniforms.uSkyColWeather;
 
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nvarying vec3 vTerrainWorldPos;\nvarying vec3 vTerrainWorldNormal;'
+          [
+            '#include <common>',
+            'attribute vec3 aWeatherMeta;',
+            'uniform float uSnowLevel;',
+            'uniform vec2 uWindDir2;',
+            'uniform float uElevMin;',
+            'uniform float uElevMax;',
+            'varying vec3 vTerrainWorldPos;',
+            'varying vec3 vTerrainWorldNormal;',
+            'varying vec3 vWeatherMeta;',
+            noiseHelpers
+          ].join('\n')
+        )
+        .replace(
+          '#include <begin_vertex>',
+          [
+            '#include <begin_vertex>',
+            'if (uSnowLevel > 0.04) {',
+            '  float wRelHv = clamp((aWeatherMeta.x - uElevMin) / max(18.0, uElevMax - uElevMin), 0.0, 1.0);',
+            '  float wDriftv = wNoise(vec2(',
+            '    dot(position.xz, uWindDir2) * 0.055 + 4.7,',
+            '    dot(position.xz, vec2(-uWindDir2.y, uWindDir2.x)) * 0.13 + 11.2',
+            '  ));',
+            '  float wSnowLift = uSnowLevel * mix(0.03, 0.22, wRelHv)',
+            '    * (0.55 + 0.45 * wDriftv + 0.25 * clamp(aWeatherMeta.y, 0.0, 1.0))',
+            '    * (1.0 - aWeatherMeta.z);',
+            '  transformed.y += wSnowLift * smoothstep(0.05, 0.20, uSnowLevel);',
+            '}',
+            'vWeatherMeta = aWeatherMeta;'
+          ].join('\n')
         )
         .replace(
           '#include <project_vertex>',
@@ -94,9 +153,24 @@
             'uniform sampler2D uHydroMask;',
             'uniform float uHasHydro;',
             'uniform float uHasWater;',
+            'uniform sampler2D uLandcoverMask;',
+            'uniform float uHasLandcover;',
             'uniform float uDetailScale;',
+            'uniform float uRainWetness;',
+            'uniform float uPuddleLevel;',
+            'uniform float uSnowLevel;',
+            'uniform float uIceLevel;',
+            'uniform float uRainIntensity;',
+            'uniform float uAirTempC;',
+            'uniform vec2 uWindDir2;',
+            'uniform float uElevMin;',
+            'uniform float uElevMax;',
+            'uniform float uElevBase;',
+            'uniform vec3 uSkyColWeather;',
             'varying vec3 vTerrainWorldPos;',
-            'varying vec3 vTerrainWorldNormal;'
+            'varying vec3 vTerrainWorldNormal;',
+            'varying vec3 vWeatherMeta;',
+            noiseHelpers
           ].join('\n')
         )
         .replace(
@@ -112,14 +186,29 @@
             'float slopeAmt = clamp(1.0 - wNorm.y, 0.0, 1.0);',
             'float orthoExG = 2.0 * diffuseColor.g - diffuseColor.r - diffuseColor.b;',
             'diffuseColor.rgb *= detailFactor;',
-            // Micro-detalle de pradera / tierra en zonas naturales verdes a corta distancia
-            'float vegMask = smoothstep(0.03, 0.14, orthoExG) * (1.0 - smoothstep(0.10, 0.24, slopeAmt));',
+            // Clasificación híbrida OSM + Ortofoto + DEM (R=veg, G=agrícola/tierra, B=roca, A=urbano)
+            '#ifdef USE_MAP',
+            'vec4 lcSample = (uHasLandcover > 0.5) ? texture2D(uLandcoverMask, vUv) : vec4(0.0);',
+            '#else',
+            'vec4 lcSample = vec4(0.0);',
+            '#endif',
+            'float urbanProtect = lcSample.a;',
+            'float vegMask = (uHasLandcover > 0.5)',
+            '  ? clamp(lcSample.r * (1.0 - urbanProtect * 0.65) + smoothstep(0.04, 0.16, orthoExG) * (1.0 - urbanProtect) * 0.35, 0.0, 1.0)',
+            '  : (smoothstep(0.03, 0.14, orthoExG) * (1.0 - smoothstep(0.10, 0.24, slopeAmt)));',
             'if (vegMask > 0.05 && closeFade > 0.02) {',
             '  vec3 grassTex = texture2D(uGrassMap, vTerrainWorldPos.xz * 0.14).rgb;',
-            '  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, grassTex, 0.48), vegMask * closeFade * 0.85);',
+            '  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, grassTex, 0.52), vegMask * closeFade * 0.88);',
             '}',
-            // Roca estratificada triplanar-like en laderas escarpadas, sierras y acantilados
-            'float rockBlend = smoothstep(0.065, 0.27, slopeAmt);',
+            // Suelo agrícola / huerta / tierra desnuda con micro-surcos suaves a corta distancia
+            'float farmMask = lcSample.g * (1.0 - urbanProtect * 0.7);',
+            'if (farmMask > 0.06 && closeFade > 0.02) {',
+            '  float furrow = 0.93 + 0.07 * sin(vTerrainWorldPos.x * 2.2 + vTerrainWorldPos.z * 0.6);',
+            '  vec3 soilCol = diffuseColor.rgb * vec3(1.04, 0.98, 0.90) * furrow;',
+            '  diffuseColor.rgb = mix(diffuseColor.rgb, soilCol, farmMask * closeFade * 0.72);',
+            '}',
+            // Roca estratificada en laderas escarpadas, acantilados y zonas bare_rock/quarry OSM
+            'float rockBlend = clamp(max(smoothstep(0.065, 0.27, slopeAmt), lcSample.b * 0.88), 0.0, 1.0);',
             'if (rockBlend > 0.01) {',
             '  vec2 rockUvXZ = vTerrainWorldPos.xz * 0.065;',
             '  vec2 rockUvSide = vec2((vTerrainWorldPos.x + vTerrainWorldPos.z) * 0.055, vTerrainWorldPos.y * 0.11);',
@@ -175,7 +264,80 @@
             '    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 0.98, 1.14) + vec3(shimmer), wMask * 0.85);',
             '  }',
             '}',
-            '#endif'
+            '#endif',
+            // Clima físico sobre el terreno: charcos reflejantes con ondas + nieve/ventisqueros por altura e hielo
+            'float wPuddle = 0.0;',
+            'float wSnowDepth = 0.0;',
+            'float wSnowCover = 0.0;',
+            'float wIce = 0.0;',
+            'if (uPuddleLevel > 0.02 || uSnowLevel > 0.02 || uIceLevel > 0.02 || uRainWetness > 0.02) {',
+            '  float wRawElev = vWeatherMeta.x;',
+            '  float wLocalLow = vWeatherMeta.y;',
+            '  float wRelH = clamp((wRawElev - uElevMin) / max(18.0, uElevMax - uElevMin), 0.0, 1.0);',
+            '  float wFlat = 1.0 - smoothstep(0.035, 0.16, slopeAmt);',
+            '  float wWaterMaskV = 0.0;',
+            '  float wBeachMaskV = 0.0;',
+            '#ifdef USE_MAP',
+            '  if (uHasHydro > 0.5) {',
+            '    vec4 hW = texture2D(uHydroMask, vUv);',
+            '    wWaterMaskV = hW.r;',
+            '    wBeachMaskV = hW.g;',
+            '  }',
+            '#endif',
+            '  float wDryLand = 1.0 - smoothstep(0.25, 0.55, wWaterMaskV);',
+            // Oscurecimiento suave por humedad de lluvia en suelo seco
+            '  if (uRainWetness > 0.02) {',
+            '    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.78, 0.80), uRainWetness * wDryLand * 0.48);',
+            '  }',
+            // Charcos en depresiones/llanos y cotas bajas (exacta paridad con surfaceWeather.js)
+            '  if (uPuddleLevel > 0.02) {',
+            '    float wPuddleN = wNoise(vTerrainWorldPos.xz * 0.085) * 0.68',
+            '                   + wNoise(vTerrainWorldPos.xz * 0.23 + vec2(19.3, 7.1)) * 0.32;',
+            '    float wPuddleScore = wPuddleN + wLocalLow * 0.16 + (0.09 - wRelH * 0.17) + urbanProtect * 0.06;',
+            '    float wPThr = mix(0.86, 0.44, uPuddleLevel);',
+            '    wPuddle = smoothstep(wPThr, wPThr + 0.14, wPuddleScore) * wFlat * smoothstep(0.02, 0.18, uPuddleLevel) * wDryLand;',
+            '    wPuddle *= mix(1.0, 0.15, wBeachMaskV);',
+            '    if (wPuddle > 0.02) {',
+            '      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.55, wPuddle * 0.80);',
+            '      float wRip = uRainIntensity > 0.05 ? wRainRipples(vTerrainWorldPos.xz, uTime) * uRainIntensity : 0.0;',
+            '      vec3 wView = normalize(cameraPosition - vTerrainWorldPos);',
+            '      float wFres = clamp(0.18 + pow(max(1.0 - max(dot(wNorm, wView), 0.0), 0.0001), 3.6) * 0.72, 0.18, 0.86);',
+            '      diffuseColor.rgb = mix(diffuseColor.rgb, uSkyColWeather + vec3(wRip * 0.18), wPuddle * wFres * 0.72);',
+            '    }',
+            '  }',
+            // Nieve con ventisqueros orientados por viento + mayor espesor en cota alta y ladera norte
+            '  if (uSnowLevel > 0.02 || uIceLevel > 0.02) {',
+            '    float wAlong = dot(vTerrainWorldPos.xz, uWindDir2);',
+            '    float wAcross = dot(vTerrainWorldPos.xz, vec2(-uWindDir2.y, uWindDir2.x));',
+            '    float wDriftN = wNoise(vec2(wAlong * 0.055 + 4.7, wAcross * 0.13 + 11.2)) * 0.62',
+            '                  + wNoise(vTerrainWorldPos.xz * 0.17 + vec2(27.1, 3.8)) * 0.28',
+            '                  + wNoise(vTerrainWorldPos.xz * 0.48) * 0.10;',
+            '    float wRelBoost = mix(0.70, 1.38, pow(max(0.0001, wRelH), 0.85));',
+            '    float wLocalTemp = uAirTempC - (wRawElev - uElevBase) * 0.0065;',
+            '    float wCold = clamp((3.0 - wLocalTemp) / 6.0, 0.0, 1.25);',
+            '    float wRetain = 1.0 - smoothstep(0.28, 0.68, slopeAmt) * 0.78;',
+            '    float wRawSnow = (uSnowLevel * 1.15 * wRelBoost * mix(0.65, 1.28, clamp(wCold, 0.0, 1.0)))',
+            '                   + (wDriftN - 0.45) * 0.58 + clamp(wLocalLow, -0.4, 1.0) * 0.24',
+            '                   + clamp(-wNorm.z, -0.4, 0.7) * 0.14 - 0.18;',
+            '    wSnowDepth = clamp(wRawSnow * wRetain * smoothstep(0.01, 0.10, uSnowLevel), 0.0, 1.0) * wDryLand;',
+            '    wSnowCover = smoothstep(0.06, 0.28, wSnowDepth);',
+            '    float wIceN = wNoise(vTerrainWorldPos.xz * 0.14 + vec2(9.2, 15.6));',
+            '    float wRoadIce = urbanProtect * uIceLevel * wFlat * (0.42 + 0.58 * wIceN);',
+            '    float wGroundIce = clamp((wSnowDepth - 0.05) * (1.0 - wSnowDepth) * 2.2 * wFlat * (0.5 + 0.5 * uIceLevel), 0.0, 0.85);',
+            '    wIce = clamp(max(wRoadIce, max(wGroundIce, uIceLevel * wFlat * (wLocalTemp <= 0.5 ? 0.55 : 0.20))), 0.0, 1.0) * wDryLand;',
+            '    if (wSnowCover > 0.01) {',
+            '      vec3 wFreshSnow = mix(vec3(0.76, 0.84, 0.94), vec3(0.95, 0.97, 1.0), smoothstep(0.25, 0.85, wSnowDepth));',
+            '      vec3 wSlushCol = vec3(0.65, 0.69, 0.74);',
+            '      vec3 wSnowTone = mix(wSlushCol, wFreshSnow, clamp(wCold * 0.85 + wRelH * 0.35, 0.0, 1.0));',
+            '      float wGlint = step(0.965, wHash(floor(vTerrainWorldPos.xz * 7.5))) * max(uSunDir.y, 0.0) * smoothstep(0.3, 0.8, wSnowDepth) * closeFade;',
+            '      diffuseColor.rgb = mix(diffuseColor.rgb, wSnowTone + vec3(wGlint * 0.35), wSnowCover);',
+            '    }',
+            '    if (wIce > 0.15 && wSnowCover < 0.72) {',
+            '      vec3 wIceTint = vec3(0.64, 0.76, 0.88);',
+            '      diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, wIceTint, 0.42), wIce * (1.0 - wSnowCover * 0.65) * 0.65);',
+            '    }',
+            '  }',
+            '}'
           ].join('\n')
         )
         .replace(
@@ -185,6 +347,20 @@
             'float slopeR = clamp(1.0 - normalize(vTerrainWorldNormal).y, 0.0, 1.0);',
             'float rockR = smoothstep(0.07, 0.28, slopeR);',
             'roughnessFactor = mix(roughnessFactor, 0.93, rockR);',
+            'if (uRainWetness > 0.01) {',
+            '  float puddleNoise = sin(vTerrainWorldPos.x * 0.21) * cos(vTerrainWorldPos.z * 0.19) * 0.5 + 0.5;',
+            '  float wetGlaze = uRainWetness * (0.50 + 0.35 * smoothstep(0.45, 0.85, puddleNoise)) * (1.0 - rockR * 0.7);',
+            '  roughnessFactor = mix(roughnessFactor, 0.22, clamp(wetGlaze, 0.0, 0.82));',
+            '}',
+            'if (wPuddle > 0.02) {',
+            '  roughnessFactor = mix(roughnessFactor, 0.04, clamp(wPuddle * 1.15, 0.0, 0.96));',
+            '}',
+            'if (wSnowCover > 0.01) {',
+            '  roughnessFactor = mix(roughnessFactor, 0.78, wSnowCover);',
+            '}',
+            'if (wIce > 0.10) {',
+            '  roughnessFactor = mix(roughnessFactor, 0.10, clamp(wIce * 0.95, 0.0, 0.92));',
+            '}',
             '#ifdef USE_MAP',
             'if (uHasHydro > 0.5) {',
             '  vec4 hSampleR = texture2D(uHydroMask, vUv);',
@@ -221,7 +397,7 @@
       mesh: terrainMesh,
       waterMesh: waterCtrl ? waterCtrl.mesh : null,
       updateRelief: function (newSampler) {
-        applyElevationToTerrain(geo, newSampler);
+        applyElevationToTerrain(geo, newSampler, terrainClass);
         if (waterCtrl) waterCtrl.updateRelief(newSampler);
       },
       updateTime: function (elapsedSec) {
@@ -230,7 +406,25 @@
       },
       updateSun: function (sunDir, horizonColor, sunColor) {
         if (sunDir) customUniforms.uSunDir.value.copy(sunDir);
+        if (horizonColor) customUniforms.uSkyColWeather.value.copy(horizonColor);
         if (waterCtrl) waterCtrl.updateSun(sunDir, horizonColor, sunColor);
+      },
+      setRainWetness: function (wetAmt) {
+        customUniforms.uRainWetness.value = Math.max(0, Math.min(1, Number(wetAmt) || 0));
+      },
+      setWeatherSurface: function (payload, skyColor) {
+        if (!payload) return;
+        customUniforms.uRainWetness.value = payload.wetness;
+        customUniforms.uPuddleLevel.value = payload.puddleLevel;
+        customUniforms.uSnowLevel.value = payload.snowLevel;
+        customUniforms.uIceLevel.value = payload.iceLevel;
+        customUniforms.uRainIntensity.value = payload.rainIntensity;
+        customUniforms.uAirTempC.value = payload.airTempC;
+        customUniforms.uWindDir2.value.set(payload.windDirX, payload.windDirZ);
+        customUniforms.uElevMin.value = payload.elevMin;
+        customUniforms.uElevMax.value = payload.elevMax;
+        customUniforms.uElevBase.value = payload.elevBase;
+        if (skyColor) customUniforms.uSkyColWeather.value.copy(skyColor);
       },
       setWaterVisible: function (enabled) {
         if (waterCtrl) waterCtrl.mesh.visible = Boolean(enabled);
@@ -245,6 +439,7 @@
         customUniforms.uGrassMap.value = null;
         customUniforms.uWaterMask.value = null;
         customUniforms.uHydroMask.value = null;
+        customUniforms.uLandcoverMask.value = null;
         if (waterCtrl && waterCtrl.mesh) {
           if (waterCtrl.mesh.geometry) waterCtrl.mesh.geometry.dispose();
           if (waterCtrl.mesh.material) waterCtrl.mesh.material.dispose();
@@ -681,20 +876,61 @@
     updatePositions(elevationSampler);
     group.add(mesh);
 
+    let lastRockSnow = -1;
+    function setSnowLevel(snowLvl) {
+      const s = Math.max(0, Math.min(1, Number(snowLvl) || 0));
+      if (Math.abs(s - lastRockSnow) < 0.04) return;
+      lastRockSnow = s;
+      for (let i = 0; i < rocks.length; i++) {
+        const r = rocks[i];
+        const shade = 0.76 + ((i * 29) % 10) * 0.032;
+        const baseR = (r.coastal ? 0.68 : 0.78) * shade;
+        const baseG = (r.coastal ? 0.67 : 0.73) * shade;
+        const baseB = (r.coastal ? 0.64 : 0.64) * shade;
+        const dust = s * (r.coastal ? 0.45 : 0.78);
+        col.setRGB(
+          baseR + (0.92 - baseR) * dust,
+          baseG + (0.95 - baseG) * dust,
+          baseB + (0.99 - baseB) * dust
+        );
+        mesh.setColorAt(i, col);
+      }
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+
     return {
       group: group,
       count: rocks.length,
       colliders: colliders,
-      updateRelief: updatePositions
+      updateRelief: updatePositions,
+      setSnowLevel: setSnowLevel
     };
   }
 
-  function applyElevationToTerrain(geo, elevationSampler) {
+  function applyElevationToTerrain(geo, elevationSampler, terrainClass) {
     const pos = geo.attributes.position;
+    const meta = new Float32Array(pos.count * 3);
+    const sampleShape = (GW.World && GW.World.SurfaceWeather)
+      ? GW.World.SurfaceWeather.sampleTerrainShape
+      : null;
+
     for (let i = 0; i < pos.count; i++) {
-      pos.setY(i, elevationSampler.getSceneY(pos.getX(i), pos.getZ(i)));
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      pos.setY(i, elevationSampler.getSceneY(x, z));
+      if (sampleShape) {
+        const sh = sampleShape(x, z, elevationSampler);
+        meta[i * 3]     = sh.rawElev;
+        meta[i * 3 + 1] = sh.localLow;
+      } else {
+        meta[i * 3]     = elevationSampler.getRawElevation(x, z);
+        meta[i * 3 + 1] = 0;
+      }
+      const tId = (terrainClass && terrainClass.queryAtXZ) ? terrainClass.queryAtXZ(x, z) : 0;
+      meta[i * 3 + 2] = (tId === 1) ? 1.0 : 0.0;
     }
     pos.needsUpdate = true;
+    geo.setAttribute('aWeatherMeta', new THREE.BufferAttribute(meta, 3));
     geo.computeVertexNormals();
   }
 

@@ -542,9 +542,89 @@
     return tex;
   }
 
+  function createPbrTexturesFromBuffers(dim, normData, roughData, waterData, hasWater) {
+    const normCanvas = makeCanvas(dim, dim);
+    normCanvas.getContext('2d').putImageData(new ImageData(normData, dim, dim), 0, 0);
+    const normalMap = new THREE.CanvasTexture(normCanvas);
+    normalMap.anisotropy = 4;
+    normalMap.userData = { rawOwned: true };
+    normalMap.needsUpdate = true;
+
+    const roughCanvas = makeCanvas(dim, dim);
+    roughCanvas.getContext('2d').putImageData(new ImageData(roughData, dim, dim), 0, 0);
+    const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+    roughnessMap.anisotropy = 4;
+    roughnessMap.userData = { rawOwned: true };
+    roughnessMap.needsUpdate = true;
+
+    const waterRaw = makeCanvas(dim, dim);
+    waterRaw.getContext('2d').putImageData(new ImageData(waterData, dim, dim), 0, 0);
+    const waterSmooth = makeCanvas(dim, dim);
+    const wsCtx = waterSmooth.getContext('2d');
+    wsCtx.filter = 'blur(1.2px)';
+    wsCtx.drawImage(waterRaw, 0, 0);
+    waterRaw.width = 0; waterRaw.height = 0;
+
+    const waterMaskMap = new THREE.CanvasTexture(waterSmooth);
+    waterMaskMap.userData = { rawOwned: true };
+    waterMaskMap.needsUpdate = true;
+
+    return {
+      normalMap: normalMap,
+      roughnessMap: roughnessMap,
+      waterMaskMap: waterMaskMap,
+      hasWater: Boolean(hasWater)
+    };
+  }
+
+  /**
+   * Versión asíncrona fuera del hilo principal (Web Worker) para 0 tirones al cargar sectores.
+   */
+  async function buildPnoaPbrMapsAsync(pnoaCanvas, preReadImageData) {
+    if (!pnoaCanvas) return { normalMap: null, roughnessMap: null, waterMaskMap: null, hasWater: false };
+    const gwWorker = GW.World && GW.World.GeoWorker;
+    if (!gwWorker || !gwWorker.isAvailable()) {
+      return buildPnoaPbrMaps(pnoaCanvas);
+    }
+    const dim = 512;
+    let rgba = preReadImageData && preReadImageData.width === dim && preReadImageData.height === dim
+      ? preReadImageData.data
+      : null;
+
+    if (!rgba) {
+      const work = makeCanvas(dim, dim);
+      const wCtx = work.getContext('2d', { willReadFrequently: true });
+      wCtx.drawImage(pnoaCanvas, 0, 0, dim, dim);
+      try {
+        rgba = wCtx.getImageData(0, 0, dim, dim).data;
+      } catch (e) {
+        work.width = 0; work.height = 0;
+        return { normalMap: null, roughnessMap: null, waterMaskMap: null, hasWater: false };
+      }
+      work.width = 0; work.height = 0;
+    }
+
+    try {
+      const res = await gwWorker.computePnoaPbrAsync(rgba, dim);
+      if (res && res.normBuffer && res.roughBuffer && res.waterBuffer) {
+        return createPbrTexturesFromBuffers(
+          dim,
+          new Uint8ClampedArray(res.normBuffer),
+          new Uint8ClampedArray(res.roughBuffer),
+          new Uint8ClampedArray(res.waterBuffer),
+          res.hasWater
+        );
+      }
+    } catch (e) {
+      // Fallback síncrono
+    }
+    return buildPnoaPbrMaps(pnoaCanvas);
+  }
+
   GW.Builders = GW.Builders || {};
   GW.Builders.SurfacePbr = {
     buildPnoaPbrMaps: buildPnoaPbrMaps,
+    buildPnoaPbrMapsAsync: buildPnoaPbrMapsAsync,
     getSharedEnvironmentTextures: getSharedEnvironmentTextures
   };
 })(window.GeoWorld = window.GeoWorld || {});

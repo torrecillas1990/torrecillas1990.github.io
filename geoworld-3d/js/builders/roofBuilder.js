@@ -999,13 +999,175 @@
       }
     }
 
+    // Fusionar submallas del tejado 3D que comparten (material, castShadow) -> reduce ~65% draw calls en tejados
+    const bakedShadowMeshes = bakeRoofGroupByMaterial(root, ud, Boolean(rec.shadowsEnabled));
+
     return {
       group: root,
       label: label,
       extraHeight: extraHeight,
-      shadowMeshes: shadowMeshes,
+      shadowMeshes: bakedShadowMeshes,
       hideParapet: hideParapet
     };
+  }
+
+  function bakeRoofGroupByMaterial(rootGroup, userData, shadowsEnabled) {
+    rootGroup.updateMatrixWorld(true);
+    const invRoot = new THREE.Matrix4().copy(rootGroup.matrixWorld).invert();
+    const relMat = new THREE.Matrix4();
+    const buckets = new Map();
+    const sourceMeshes = [];
+
+    rootGroup.traverse(function (obj) {
+      if (obj.isMesh && obj.geometry && obj.material && !Array.isArray(obj.material)) {
+        sourceMeshes.push(obj);
+      }
+    });
+
+    if (sourceMeshes.length <= 1) {
+      const sh = [];
+      for (let i = 0; i < sourceMeshes.length; i++) {
+        sourceMeshes[i].matrixAutoUpdate = false;
+        sourceMeshes[i].updateMatrix();
+        if (sourceMeshes[i].castShadow) sh.push(sourceMeshes[i]);
+      }
+      rootGroup.matrixAutoUpdate = false;
+      rootGroup.updateMatrix();
+      return sh;
+    }
+
+    for (let i = 0; i < sourceMeshes.length; i++) {
+      const m = sourceMeshes[i];
+      const castFlag = Boolean(m.castShadow);
+      let matMap = buckets.get(m.material);
+      if (!matMap) {
+        matMap = { shadow: [], noShadow: [] };
+        buckets.set(m.material, matMap);
+      }
+      relMat.multiplyMatrices(invRoot, m.matrixWorld);
+      (castFlag ? matMap.shadow : matMap.noShadow).push({
+        geo: m.geometry,
+        mat4: relMat.clone()
+      });
+    }
+
+    // Limpiar submallas originales y liberar geometrías no compartidas
+    for (let i = 0; i < sourceMeshes.length; i++) {
+      const m = sourceMeshes[i];
+      if (m.parent) m.parent.remove(m);
+      if (m.geometry && (!m.geometry.userData || !m.geometry.userData.shared)) {
+        m.geometry.dispose();
+      }
+    }
+    while (rootGroup.children.length > 0) {
+      rootGroup.remove(rootGroup.children[rootGroup.children.length - 1]);
+    }
+
+    const outShadowMeshes = [];
+    buckets.forEach(function (entry, mat) {
+      const pairs = [
+        { list: entry.shadow, cast: true },
+        { list: entry.noShadow, cast: false }
+      ];
+      for (let p = 0; p < 2; p++) {
+        const list = pairs[p].list;
+        if (list.length === 0) continue;
+        const merged = mergeTransformedGeometries(list);
+        if (!merged) continue;
+        const mesh = new THREE.Mesh(merged, mat);
+        mesh.castShadow = pairs[p].cast && shadowsEnabled;
+        mesh.receiveShadow = true;
+        mesh.userData = userData;
+        mesh.matrixAutoUpdate = false;
+        mesh.updateMatrix();
+        rootGroup.add(mesh);
+        if (pairs[p].cast) outShadowMeshes.push(mesh);
+      }
+    });
+
+    rootGroup.matrixAutoUpdate = false;
+    rootGroup.updateMatrix();
+    return outShadowMeshes;
+  }
+
+  function mergeTransformedGeometries(items) {
+    let totalVerts = 0;
+    let totalIdx = 0;
+    const prepared = [];
+
+    for (let i = 0; i < items.length; i++) {
+      const g = items[i].geo;
+      const posAttr = g.attributes.position;
+      if (!posAttr || posAttr.count === 0) continue;
+      const idxAttr = g.index;
+      const idxCount = idxAttr ? idxAttr.count : posAttr.count;
+      totalVerts += posAttr.count;
+      totalIdx += idxCount;
+      prepared.push({ g: g, mat4: items[i].mat4, vCount: posAttr.count, idxAttr: idxAttr, idxCount: idxCount });
+    }
+    if (totalVerts === 0 || totalIdx === 0) return null;
+
+    const positions = new Float32Array(totalVerts * 3);
+    const normals = new Float32Array(totalVerts * 3);
+    const uvs = new Float32Array(totalVerts * 2);
+    const indices = totalVerts > 65535 ? new Uint32Array(totalIdx) : new Uint16Array(totalIdx);
+
+    const tmpV = new THREE.Vector3();
+    const tmpN = new THREE.Vector3();
+    const normMat = new THREE.Matrix3();
+    let vOff = 0;
+    let iOff = 0;
+
+    for (let i = 0; i < prepared.length; i++) {
+      const item = prepared[i];
+      const pos = item.g.attributes.position;
+      const norm = item.g.attributes.normal;
+      const uv = item.g.attributes.uv;
+      normMat.getNormalMatrix(item.mat4);
+
+      for (let v = 0; v < item.vCount; v++) {
+        tmpV.fromBufferAttribute(pos, v).applyMatrix4(item.mat4);
+        const po = (vOff + v) * 3;
+        positions[po] = tmpV.x;
+        positions[po + 1] = tmpV.y;
+        positions[po + 2] = tmpV.z;
+
+        if (norm) {
+          tmpN.fromBufferAttribute(norm, v).applyMatrix3(normMat).normalize();
+          normals[po] = tmpN.x;
+          normals[po + 1] = tmpN.y;
+          normals[po + 2] = tmpN.z;
+        } else {
+          normals[po] = 0; normals[po + 1] = 1; normals[po + 2] = 0;
+        }
+
+        const uo = (vOff + v) * 2;
+        if (uv) {
+          uvs[uo] = uv.getX(v);
+          uvs[uo + 1] = uv.getY(v);
+        } else {
+          uvs[uo] = 0; uvs[uo + 1] = 0;
+        }
+      }
+
+      if (item.idxAttr) {
+        for (let k = 0; k < item.idxCount; k++) {
+          indices[iOff++] = item.idxAttr.getX(k) + vOff;
+        }
+      } else {
+        for (let k = 0; k < item.idxCount; k++) {
+          indices[iOff++] = k + vOff;
+        }
+      }
+      vOff += item.vCount;
+    }
+
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    out.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    out.setIndex(new THREE.BufferAttribute(indices, 1));
+    return out;
   }
 
   function addCross3D(parent, mat, x, baseY, z, height, userData) {

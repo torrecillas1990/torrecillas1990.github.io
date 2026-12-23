@@ -119,10 +119,23 @@
       this.cameraMode = 'chase';    // 'chase' (3ª persona) | 'cockpit' (1ª persona interior)
 
       // Especificación del vehículo actual
-      this.spec = {
+      const defCat = (GW.Builders && GW.Builders.VehicleModels) ? GW.Builders.VehicleModels.getVehicleById('compacto') : null;
+      this.spec = defCat ? {
+        id: defCat.id,
+        name: defCat.name,
+        classLabel: defCat.classLabel,
+        style: defCat.style,
+        colorHex: defCat.defaultColor,
+        arch: Object.assign({}, defCat.arch),
+        physics: Object.assign({}, defCat.physics)
+      } : {
+        id: 'compacto',
         name: DEFAULT_VEHICLE_SPEC.name,
+        classLabel: 'Compacto',
+        style: 'hatchback',
         colorHex: DEFAULT_VEHICLE_SPEC.colorHex,
-        arch: Object.assign({}, DEFAULT_VEHICLE_SPEC.arch)
+        arch: Object.assign({}, DEFAULT_VEHICLE_SPEC.arch),
+        physics: { maxSpeed: 26.5, accel: 13.8, brake: 25.0, driftGrip: 2.1, grip: 8.8, steerRate: 7.5, boostSpeed: 35.5, boostAccel: 21.5, maxRpm: 6800, gears: [24, 48, 72, 98, 122, 160] }
       };
 
       // Cinemática y físicas (convención coche: frente local = +Z, yaw=0 mira hacia +Z)
@@ -148,8 +161,13 @@
       this.headlightsOn = false;
       this.headlightsManual = null; // null = automático según hora, true/false = manual (tecla L)
       this.hornFlashTimer = 0;
+      this.turnSignal = 0;
+      this.blinkClock = 0;
       this.waitingSector = false;
       this.waitingSectorLabel = '';
+      this.aquaplaning = false;
+      this.surfaceKind = 'dry';
+      this.surfaceLabel = 'Seco';
 
       // Cámara orbital auxiliar alrededor del coche
       this.camYawOffset = 0;
@@ -161,6 +179,7 @@
 
       // Entradas
       this.keys = new Set();
+      this.touchDrive = { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false };
       this.isDragLooking = false;
       this.lastPointer = { x: 0, y: 0 };
 
@@ -274,6 +293,8 @@
       this.mainBodyMesh.castShadow = true;
       this.mainBodyMesh.receiveShadow = true;
       this.chassisGroup.add(this.mainBodyMesh);
+      this.sculptExtrasGroup = new THREE.Group();
+      this.chassisGroup.add(this.sculptExtrasGroup);
 
       this.lowerSkirtMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.trimMat);
       this.chassisGroup.add(this.lowerSkirtMesh);
@@ -310,7 +331,25 @@
       const revGeo = new THREE.BoxGeometry(0.14, 0.10, 0.08);
       this.revLeft = new THREE.Mesh(revGeo, this.reverseLightMat);
       this.revRight = new THREE.Mesh(revGeo, this.reverseLightMat);
-      this.chassisGroup.add(this.hlLeft, this.hlRight, this.tlLeft, this.tlRight, this.revLeft, this.revRight);
+
+      this.brakeCenterMat = new THREE.MeshBasicMaterial({ color: 0xff1e1e });
+      this.brakeCenterMesh = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.07, 0.06), this.brakeCenterMat);
+      this.brakeCenterMesh.visible = false;
+
+      const blinkGeo = new THREE.BoxGeometry(0.14, 0.13, 0.09);
+      this.blinkerLMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+      this.blinkerRMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+      this.blinkerFL = new THREE.Mesh(blinkGeo, this.blinkerLMat);
+      this.blinkerRL = new THREE.Mesh(blinkGeo, this.blinkerLMat);
+      this.blinkerFR = new THREE.Mesh(blinkGeo, this.blinkerRMat);
+      this.blinkerRR = new THREE.Mesh(blinkGeo, this.blinkerRMat);
+      this.blinkerFL.visible = this.blinkerRL.visible = false;
+      this.blinkerFR.visible = this.blinkerRR.visible = false;
+
+      this.chassisGroup.add(
+        this.hlLeft, this.hlRight, this.tlLeft, this.tlRight, this.revLeft, this.revRight,
+        this.brakeCenterMesh, this.blinkerFL, this.blinkerRL, this.blinkerFR, this.blinkerRR
+      );
 
       // Luz real delantera (SpotLight) para iluminar la calzada de noche
       this.headSpotLight = new THREE.SpotLight(0xfff6dc, 0, 58, Math.PI * 0.28, 0.45, 1.3);
@@ -392,21 +431,24 @@
           mat: mat,
           life: 0,
           maxLife: 0.7,
+          baseOpacity: 0.38,
           vx: 0, vy: 0, vz: 0
         });
       }
     }
 
-    _emitSmoke(wx, wy, wz) {
+    _emitSmoke(wx, wy, wz, colorHex, baseOpacity) {
       const p = this.smokeParticles[this.smokeCursor];
       this.smokeCursor = (this.smokeCursor + 1) % MAX_SMOKE;
-      p.life = p.maxLife = 0.55 + Math.random() * 0.35;
-      p.vx = (Math.random() - 0.5) * 1.1;
-      p.vy = 0.65 + Math.random() * 0.55;
-      p.vz = (Math.random() - 0.5) * 1.1;
+      p.life = p.maxLife = 0.48 + Math.random() * 0.35;
+      p.baseOpacity = baseOpacity != null ? baseOpacity : 0.38;
+      p.mat.color.setHex(colorHex != null ? colorHex : 0xdbe4ee);
+      p.vx = (Math.random() - 0.5) * 1.2;
+      p.vy = 0.68 + Math.random() * 0.65;
+      p.vz = (Math.random() - 0.5) * 1.2;
       p.mesh.position.set(wx, wy, wz);
-      p.mesh.scale.setScalar(0.75);
-      p.mat.opacity = 0.42;
+      p.mesh.scale.setScalar(0.72);
+      p.mat.opacity = p.baseOpacity;
       p.mesh.visible = true;
     }
 
@@ -425,7 +467,7 @@
         p.mesh.position.z += p.vz * dt;
         const sc = 0.8 + (1 - frac) * 2.2;
         p.mesh.scale.setScalar(sc);
-        p.mat.opacity = frac * 0.38;
+        p.mat.opacity = frac * (p.baseOpacity || 0.38);
       }
     }
 
@@ -438,25 +480,72 @@
       this.shadowMesh.scale.set(a.wid * 1.24, 1, a.len * 1.16);
       this.shadowMesh.position.y = 0.04;
 
-      // Carrocería principal
-      this.mainBodyMesh.scale.set(a.wid, a.bodyH, a.len);
-      this.mainBodyMesh.position.set(0, clearance + a.bodyH * 0.5, 0);
+      // Limpiar extras esculpidos anteriores
+      if (this.sculptExtrasGroup) {
+        while (this.sculptExtrasGroup.children.length > 0) {
+          const ch = this.sculptExtrasGroup.children[0];
+          this.sculptExtrasGroup.remove(ch);
+          if (ch.geometry) ch.geometry.dispose();
+        }
+      }
+
+      const vm = (GW.Builders && GW.Builders.VehicleModels) ? GW.Builders.VehicleModels : null;
+      const cabBottom = clearance + a.bodyH - 0.03;
+      if (vm && vm.buildVehicleBodyGeometries) {
+        const built = vm.buildVehicleBodyGeometries(this.spec);
+        if (this.mainBodyMesh.geometry) this.mainBodyMesh.geometry.dispose();
+        this.mainBodyMesh.geometry = built.bodyGeo;
+        this.mainBodyMesh.scale.set(1, 1, 1);
+        this.mainBodyMesh.position.set(0, clearance, 0);
+
+        if (built.glassGeo) {
+          if (this.cabinMesh.geometry) this.cabinMesh.geometry.dispose();
+          this.cabinMesh.geometry = built.glassGeo;
+          this.cabinMesh.scale.set(1, 1, 1);
+          this.cabinMesh.position.set(0, clearance, 0);
+          this.roofCapMesh.visible = false;
+        } else {
+          this.cabinMesh.scale.set(a.wid * 0.85, a.cabH, a.cabLen);
+          this.cabinMesh.position.set(0, cabBottom + a.cabH * 0.5, a.cabOffZ);
+          this.roofCapMesh.visible = true;
+          this.roofCapMesh.scale.set(a.wid * 0.82, 0.07, a.cabLen * 0.78);
+          this.roofCapMesh.position.set(0, cabBottom + a.cabH + 0.015, a.cabOffZ - 0.04);
+        }
+
+        const matMap = { body: this.bodyMat, trim: this.trimMat, rim: this.rimMat, glass: this.glassMat };
+        const exList = built.extras || [];
+        for (let i = 0; i < exList.length; i++) {
+          const ex = exList[i];
+          const mat = matMap[ex.mat] || this.trimMat;
+          let g;
+          if (ex.type === 'cyl') {
+            g = new THREE.CylinderGeometry(ex.r, ex.r, ex.l, 10);
+            g.rotateX(Math.PI / 2);
+          } else {
+            g = new THREE.BoxGeometry(ex.w, ex.h, ex.d);
+          }
+          const m = new THREE.Mesh(g, mat);
+          m.position.set(ex.x, clearance + ex.y, ex.z);
+          m.castShadow = true;
+          this.sculptExtrasGroup.add(m);
+        }
+      } else {
+        this.mainBodyMesh.scale.set(a.wid, a.bodyH, a.len);
+        this.mainBodyMesh.position.set(0, clearance + a.bodyH * 0.5, 0);
+        this.cabinMesh.scale.set(a.wid * 0.85, a.cabH, a.cabLen);
+        this.cabinMesh.position.set(0, cabBottom + a.cabH * 0.5, a.cabOffZ);
+        this.roofCapMesh.visible = true;
+        this.roofCapMesh.scale.set(a.wid * 0.82, 0.07, a.cabLen * 0.78);
+        this.roofCapMesh.position.set(0, cabBottom + a.cabH + 0.015, a.cabOffZ - 0.04);
+      }
 
       // Faldón inferior oscuro
-      this.lowerSkirtMesh.scale.set(a.wid * 1.01, a.bodyH * 0.24, a.len * 1.01);
-      this.lowerSkirtMesh.position.set(0, clearance + a.bodyH * 0.12, 0);
+      this.lowerSkirtMesh.scale.set(a.wid * 0.99, a.bodyH * 0.18, a.len * 0.94);
+      this.lowerSkirtMesh.position.set(0, clearance + a.bodyH * 0.09, 0);
 
       // Parrilla delantera
-      this.grilleMesh.scale.set(a.wid * 0.54, a.bodyH * 0.36, 0.08);
-      this.grilleMesh.position.set(0, clearance + a.bodyH * 0.44, a.len * 0.50);
-
-      // Cabina exterior y techo pintado
-      const cabBottom = clearance + a.bodyH - 0.03;
-      this.cabinMesh.scale.set(a.wid * 0.85, a.cabH, a.cabLen);
-      this.cabinMesh.position.set(0, cabBottom + a.cabH * 0.5, a.cabOffZ);
-
-      this.roofCapMesh.scale.set(a.wid * 0.82, 0.07, a.cabLen * 0.78);
-      this.roofCapMesh.position.set(0, cabBottom + a.cabH + 0.015, a.cabOffZ - 0.04);
+      this.grilleMesh.scale.set(a.wid * 0.54, a.bodyH * 0.34, 0.08);
+      this.grilleMesh.position.set(0, clearance + a.bodyH * 0.42, a.len * 0.50);
 
       // Retrovisores
       const mirY = cabBottom + a.cabH * 0.22;
@@ -477,6 +566,12 @@
       this.tlRight.position.set(-lx, ly, -a.len * 0.502);
       this.revLeft.position.set(lx * 0.52, ly - 0.02, -a.len * 0.503);
       this.revRight.position.set(-lx * 0.52, ly - 0.02, -a.len * 0.503);
+      this.brakeCenterMesh.position.set(0, cabBottom + a.cabH - 0.09, a.cabOffZ - a.cabLen * 0.506);
+      const bx = a.wid * 0.46;
+      this.blinkerFL.position.set(bx, ly, a.len * 0.504);
+      this.blinkerFR.position.set(-bx, ly, a.len * 0.504);
+      this.blinkerRL.position.set(bx, ly, -a.len * 0.504);
+      this.blinkerRR.position.set(-bx, ly, -a.len * 0.504);
 
       // SpotLight de faros delanteros
       this.headSpotLight.position.set(0, ly + 0.1, a.len * 0.52);
@@ -565,11 +660,22 @@
           self.toggleHeadlights();
         } else if (e.code === 'KeyH') {
           self.triggerHorn();
+        } else if (e.code === 'KeyQ') {
+          self.turnSignal = self.turnSignal === -1 ? 0 : -1;
+          if (self.callbacks.onToast) self.callbacks.onToast(self.turnSignal ? 'Intermitente izquierdo ON (Q)' : 'Intermitente OFF', 1000);
+        } else if (e.code === 'KeyE') {
+          self.turnSignal = self.turnSignal === 1 ? 0 : 1;
+          if (self.callbacks.onToast) self.callbacks.onToast(self.turnSignal ? 'Intermitente derecho ON (E)' : 'Intermitente OFF', 1000);
+        } else if (e.code === 'KeyB') {
+          self.turnSignal = self.turnSignal === 2 ? 0 : 2;
+          if (self.callbacks.onToast) self.callbacks.onToast(self.turnSignal === 2 ? 'Luces de emergencia ON (B)' : 'Emergencia OFF', 1100);
         } else if (e.code === 'Tab') {
           e.preventDefault();
           if (self.callbacks.onTogglePanels) self.callbacks.onTogglePanels();
         } else if (e.code === 'KeyP') {
           if (self.callbacks.onCapturePose) self.callbacks.onCapturePose(self.getPoseInfo());
+        } else if (e.code === 'KeyC') {
+          if (self.callbacks.onToggleGarage) self.callbacks.onToggleGarage();
         } else if (e.code === 'KeyN') {
           if (self.callbacks.onToggleGpsMap) self.callbacks.onToggleGpsMap();
         } else if (e.code === 'KeyX') {
@@ -747,6 +853,32 @@
     /**
      * Sube al jugador a un vehículo (ya sea uno capturado del tráfico, su coche aparcado o uno nuevo invocado).
      */
+    selectVehicleClass(vehicleId, colorHex) {
+      const vm = GW.Builders && GW.Builders.VehicleModels;
+      if (!vm) return false;
+      const cat = vm.getVehicleById(vehicleId);
+      if (!cat) return false;
+      this.spec.id = cat.id;
+      this.spec.name = cat.name;
+      this.spec.classLabel = cat.classLabel;
+      this.spec.style = cat.style;
+      this.spec.arch = Object.assign({}, cat.arch);
+      this.spec.physics = Object.assign({}, cat.physics);
+      this.spec.colorHex = (colorHex != null) ? colorHex : cat.defaultColor;
+      this._applySpecToMeshes();
+      if (this.spawned) this._alignToTerrain(1.0);
+      if (this.callbacks.onToast) {
+        this.callbacks.onToast('Vehículo cambiado: ' + cat.name + ' (' + cat.classLabel + ')', 1600);
+      }
+      return true;
+    }
+
+    setVehicleColor(colorHex) {
+      if (colorHex == null) return;
+      this.spec.colorHex = colorHex;
+      if (this.bodyMat) this.bodyMat.color.setHex(colorHex);
+    }
+
     enterVehicle(config) {
       const cfg = config || {};
       if (cfg.arch) {
@@ -816,6 +948,9 @@
       this.reversing = false;
       this.drifting = false;
       this.boosting = false;
+      this.aquaplaning = false;
+      this.surfaceKind = 'dry';
+      this.surfaceLabel = 'Seco';
       this.bodyPitchOffset = 0;
       this.bodyRollOffset = 0;
       this.exitPointerLock();
@@ -1310,8 +1445,17 @@
 
       this.headlightMat.emissiveIntensity = (lightsActive ? 2.4 : 0.35) + flashBoost;
       this.headSpotLight.intensity = this.active && lightsActive ? (1.8 + night * 3.0 + flashBoost * 0.4) : 0;
-      this.taillightMat.emissiveIntensity = this.braking ? 3.2 : (lightsActive ? 1.0 : 0.25);
+      this.taillightMat.emissiveIntensity = this.braking ? 3.4 : (lightsActive ? 1.0 : 0.25);
       this.reverseLightMat.emissiveIntensity = this.reversing ? 2.6 : 0.0;
+      if (this.brakeCenterMesh) this.brakeCenterMesh.visible = Boolean(this.braking);
+      this.blinkClock += (dt || 0);
+      const blinkOn = this.turnSignal !== 0 && (Math.sin(this.blinkClock * 13.0) > 0);
+      const lVis = blinkOn && (this.turnSignal === -1 || this.turnSignal === 2);
+      const rVis = blinkOn && (this.turnSignal === 1 || this.turnSignal === 2);
+      if (this.blinkerFL) {
+        this.blinkerFL.visible = this.blinkerRL.visible = lVis;
+        this.blinkerFR.visible = this.blinkerRR.visible = rVis;
+      }
     }
 
     _syncMeshTransforms() {
@@ -1412,20 +1556,103 @@
       }
     }
 
-    update(dt, trafficEntities) {
+    setTouchDrive(patch) {
+      if (!patch) return;
+      if (patch.throttle != null) this.touchDrive.throttle = Math.max(0, Math.min(1, patch.throttle));
+      if (patch.brake != null) this.touchDrive.brake = Math.max(0, Math.min(1, patch.brake));
+      if (patch.steer != null) this.touchDrive.steer = Math.max(-1, Math.min(1, patch.steer));
+      if (patch.handbrake != null) this.touchDrive.handbrake = Boolean(patch.handbrake);
+      if (patch.boost != null) this.touchDrive.boost = Boolean(patch.boost);
+    }
+
+    resetTouchDrive() {
+      this.touchDrive.throttle = 0;
+      this.touchDrive.brake = 0;
+      this.touchDrive.steer = 0;
+      this.touchDrive.handbrake = false;
+      this.touchDrive.boost = false;
+    }
+
+    addTouchLook(dx) {
+      if (!this.active) return;
+      this.camYawOffset = Math.max(-1.25, Math.min(1.25, this.camYawOffset - dx * 0.0045));
+    }
+
+    update(dt, trafficEntities, surfaceQueryFn) {
       this._updateSmoke(dt);
       if (!this.active) {
         if (this.spawned) this._updateLightsVisuals(dt);
         return null;
       }
 
-      const throttle = (this.keys.has('KeyW') || this.keys.has('ArrowUp')) ? 1 : 0;
-      const brakeRev = (this.keys.has('KeyS') || this.keys.has('ArrowDown')) ? 1 : 0;
-      const steerInput =
+      // Muestreo climático de las ruedas delanteras izq/der y centro (charcos, nieve, hielo)
+      const fwdX0 = Math.sin(this.yaw), fwdZ0 = Math.cos(this.yaw);
+      const leftX0 = Math.cos(this.yaw), leftZ0 = -Math.sin(this.yaw);
+      const wFront = this.spec.arch.len * 0.31;
+      const wHalf = this.spec.arch.wid * 0.45;
+      const sC = surfaceQueryFn ? surfaceQueryFn(this.pos.x, this.pos.z) : null;
+      const sL = surfaceQueryFn ? surfaceQueryFn(this.pos.x + fwdX0 * wFront + leftX0 * wHalf, this.pos.z + fwdZ0 * wFront + leftZ0 * wHalf) : null;
+      const sR = surfaceQueryFn ? surfaceQueryFn(this.pos.x + fwdX0 * wFront - leftX0 * wHalf, this.pos.z + fwdZ0 * wFront - leftZ0 * wHalf) : null;
+
+      const puddleAvg = sC ? ((sC.puddle + (sL ? sL.puddle : 0) + (sR ? sR.puddle : 0)) / 3) : 0;
+      const snowDepth = sC ? sC.snowDepth : 0;
+      const iceAmt = sC ? sC.ice : 0;
+      const wetAmt = sC ? sC.wetness : 0;
+      const speedAbsPre = Math.abs(this.forwardSpeed);
+
+      // Hidroplaneo progresivo en charcos a alta velocidad (> ~27 km/h)
+      const hydroFactor = clamp((speedAbsPre - 7.5) / 14.0, 0, 1) * puddleAvg;
+
+      let gripMult = 1.0;
+      let brakeMult = 1.0;
+      let accelMult = 1.0;
+      let extraDrag = 0.0;
+      let oversteerBoost = 0.0;
+
+      if (iceAmt > 0.25) {
+        gripMult = Math.min(gripMult, clamp(0.42 - iceAmt * 0.24, 0.14, 0.42));
+        brakeMult = Math.min(brakeMult, 0.34);
+        accelMult = 0.68;
+        oversteerBoost = 0.42 * iceAmt;
+      }
+      if (snowDepth > 0.10) {
+        gripMult = Math.min(gripMult, clamp(0.68 - snowDepth * 0.42, 0.26, 0.68));
+        brakeMult = Math.min(brakeMult, clamp(0.65 - snowDepth * 0.28, 0.38, 0.65));
+        accelMult = Math.min(accelMult, clamp(0.92 - snowDepth * 0.30, 0.62, 0.92));
+        extraDrag += snowDepth * 1.45;
+        oversteerBoost = Math.max(oversteerBoost, 0.28 * snowDepth);
+      }
+      if (puddleAvg > 0.14) {
+        const hydroGrip = clamp(0.84 - hydroFactor * 0.64, 0.18, 0.84);
+        gripMult = Math.min(gripMult, hydroGrip);
+        brakeMult = Math.min(brakeMult, clamp(0.76 - hydroFactor * 0.32, 0.44, 0.76));
+        extraDrag += puddleAvg * speedAbsPre * 0.065;
+        oversteerBoost = Math.max(oversteerBoost, 0.50 * hydroFactor);
+      } else if (wetAmt > 0.18) {
+        gripMult = Math.min(gripMult, 0.78);
+        brakeMult = Math.min(brakeMult, 0.82);
+      }
+
+      // Tirón asimétrico realista si solo un lado pisa un charco rápido
+      if (sL && sR && speedAbsPre > 5.0) {
+        const puddleDiff = sL.puddle - sR.puddle;
+        if (Math.abs(puddleDiff) > 0.15) {
+          this.yaw += puddleDiff * clamp(speedAbsPre / 22.0, 0, 1) * 0.55 * dt;
+        }
+      }
+
+      this.aquaplaning = hydroFactor > 0.26;
+      this.surfaceKind = this.aquaplaning ? 'puddle' : (sC ? sC.kind : 'dry');
+      this.surfaceLabel = this.aquaplaning ? 'Charco · Hidroplaneo' : (sC ? sC.label : 'Seco');
+
+      const throttle = Math.min(1, ((this.keys.has('KeyW') || this.keys.has('ArrowUp')) ? 1 : 0) + (this.touchDrive.throttle || 0));
+      const brakeRev = Math.min(1, ((this.keys.has('KeyS') || this.keys.has('ArrowDown')) ? 1 : 0) + (this.touchDrive.brake || 0));
+      const kbSteer =
         ((this.keys.has('KeyA') || this.keys.has('ArrowLeft')) ? 1 : 0) -
         ((this.keys.has('KeyD') || this.keys.has('ArrowRight')) ? 1 : 0);
-      const handbrake = this.keys.has('Space');
-      const wantBoost = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && throttle > 0;
+      const steerInput = Math.max(-1, Math.min(1, kbSteer + (this.touchDrive.steer || 0)));
+      const handbrake = this.keys.has('Space') || Boolean(this.touchDrive.handbrake);
+      const wantBoost = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || Boolean(this.touchDrive.boost)) && throttle > 0;
 
       // Gestión de Turbo / Nitro
       if (wantBoost && !this.turboExhausted && this.turbo > 0.02) {
@@ -1439,10 +1666,11 @@
       }
 
       // Aceleración, frenada y marcha atrás
-      const maxForward = this.boosting ? 35.5 : 26.5; // ~128 km/h turbo, ~95 km/h normal
-      const maxReverse = 10.0;                        // ~36 km/h
-      const engineAccel = this.boosting ? 21.5 : 13.8;
-      const brakeDecel = 25.0;
+      const phys = this.spec.physics || { maxSpeed: 26.5, accel: 13.8, brake: 25.0, driftGrip: 2.1, grip: 8.8, steerRate: 7.5, boostSpeed: 35.5, boostAccel: 21.5, maxRpm: 6800, gears: [24, 48, 72, 98, 122, 160] };
+      const maxForward = this.boosting ? phys.boostSpeed : phys.maxSpeed;
+      const maxReverse = 10.0;
+      const engineAccel = (this.boosting ? phys.boostAccel : phys.accel) * accelMult;
+      const brakeDecel = phys.brake * brakeMult;
       const dragCoeff = 0.011;
 
       this.braking = false;
@@ -1475,7 +1703,7 @@
       }
 
       // Resistencia aerodinámica y rozamiento de rodadura
-      const drag = -this.forwardSpeed * Math.abs(this.forwardSpeed) * dragCoeff - this.forwardSpeed * 0.32;
+      const drag = -this.forwardSpeed * Math.abs(this.forwardSpeed) * dragCoeff - this.forwardSpeed * (0.32 + extraDrag);
       this.forwardSpeed += (longAccel + drag) * dt;
       this.forwardSpeed = clamp(this.forwardSpeed, -maxReverse, maxForward);
 
@@ -1487,7 +1715,7 @@
       const speedAbs = Math.abs(this.forwardSpeed);
       const maxSteer = 0.56 / (1.0 + speedAbs * 0.036);
       const targetSteer = steerInput * maxSteer;
-      const steerRate = steerInput !== 0 ? 7.5 : 9.5;
+      const steerRate = steerInput !== 0 ? (phys.steerRate || 7.5) : 9.5;
       this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, dt * steerRate);
 
       // Modelo bicicleta + derrape con freno de mano
@@ -1502,9 +1730,9 @@
       this.yaw += yawRate * dt;
 
       // Velocidad lateral (agarre normal alto vs agarre reducido en derrape)
-      const lateralGrip = (handbrake && speedAbs > 3.5) ? 2.1 : 8.8;
-      // Fuerza centrífuga que empuja la trasera hacia afuera en curva rápida
-      const cornerPush = -yawRate * this.forwardSpeed * (handbrake ? 0.52 : 0.16);
+      const lateralGrip = ((handbrake && speedAbs > 3.5) ? (phys.driftGrip || 2.1) : (phys.grip || 8.8)) * gripMult;
+      // Fuerza centrífuga que empuja la trasera hacia afuera en curva rápida o superficie resbaladiza
+      const cornerPush = -yawRate * this.forwardSpeed * ((handbrake ? 0.52 : 0.16) + oversteerBoost);
       this.lateralSpeed += cornerPush * dt;
       this.lateralSpeed *= Math.max(0, 1.0 - lateralGrip * dt);
       this.lateralSpeed = clamp(this.lateralSpeed, -11.0, 11.0);
@@ -1555,17 +1783,21 @@
       this.bodyPitchOffset += (targetBodyPitch - this.bodyPitchOffset) * Math.min(1, dt * 9.0);
       this.bodyRollOffset += (targetBodyRoll - this.bodyRollOffset) * Math.min(1, dt * 9.0);
 
-      // Humo de neumáticos traseros al derrapar
-      if (this.drifting) {
+      // Humo de neumáticos al derrapar / salpicadura en charcos / estela de nieve
+      const emitSpray = puddleAvg > 0.18 && speedAbs > 4.0;
+      const emitSnow = snowDepth > 0.18 && speedAbs > 3.5;
+      if (this.drifting || emitSpray || emitSnow) {
         this.smokeEmitAccum += dt;
-        if (this.smokeEmitAccum >= 0.045) {
+        if (this.smokeEmitAccum >= (emitSpray ? 0.036 : 0.045)) {
           this.smokeEmitAccum = 0;
           const a = this.spec.arch;
           const rx = this.pos.x - fwdX * (a.len * 0.31);
           const rz = this.pos.z - fwdZ * (a.len * 0.31);
           const wx = a.wid * 0.45;
-          this._emitSmoke(rx + leftX * wx, this.pos.y + 0.14, rz + leftZ * wx);
-          this._emitSmoke(rx - leftX * wx, this.pos.y + 0.14, rz - leftZ * wx);
+          const pCol = emitSpray ? 0xcde7ff : (emitSnow ? 0xf5f9ff : 0xdbe4ee);
+          const pOp = emitSpray ? 0.50 : (emitSnow ? 0.56 : 0.40);
+          this._emitSmoke(rx + leftX * wx, this.pos.y + 0.14, rz + leftZ * wx, pCol, pOp);
+          this._emitSmoke(rx - leftX * wx, this.pos.y + 0.14, rz - leftZ * wx, pCol, pOp);
         }
       }
 
@@ -1595,7 +1827,8 @@
       const hudYaw = Math.atan2(-fwdX, -fwdZ);
 
       let posture = this.cameraMode === 'cockpit' ? 'Cabina' : 'Conduciendo';
-      if (this.drifting) posture = 'Derrape';
+      if (this.aquaplaning) posture = 'Hidroplaneo';
+      else if (this.drifting) posture = 'Derrape';
       else if (this.boosting) posture = 'Turbo';
       else if (this.reversing) posture = 'Marcha Atrás';
 
@@ -1623,6 +1856,9 @@
         gearLabel: this.gearLabel,
         rpm: Math.round(this.rpm),
         drifting: this.drifting,
+        aquaplaning: this.aquaplaning,
+        surfaceKind: this.surfaceKind,
+        surfaceLabel: this.surfaceLabel,
         headlightsOn: this.headlightsOn,
         cameraMode: this.cameraMode,
         vehicleName: this.spec.name,

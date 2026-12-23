@@ -276,7 +276,9 @@
     const vehicles = [];
     let carBodyMesh = null, carCabinMesh = null, carWheelMesh = null;
     let carHeadlightMesh = null, carTaillightMesh = null, carShadowMesh = null;
+    let carBrakeCenterMesh = null, carBlinkerMesh = null;
     let headlightMat = null, taillightMat = null;
+    let blinkClock = 0;
 
     if (maxVehiclePool > 0) {
       const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -329,8 +331,15 @@
       carBodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, maxVehiclePool);
       carCabinMesh = new THREE.InstancedMesh(cabinGeo, cabinMat, maxVehiclePool);
       carWheelMesh = new THREE.InstancedMesh(wheelGeo, wheelMat, maxVehiclePool * 4);
+      const brakeCenterGeo = new THREE.BoxGeometry(0.46, 0.08, 0.07);
+      const brakeCenterMat = new THREE.MeshBasicMaterial({ color: 0xff1e1e });
+      const blinkerGeo = new THREE.BoxGeometry(0.14, 0.13, 0.09);
+      const blinkerMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+
       carHeadlightMesh = new THREE.InstancedMesh(lampGeo, headlightMat, maxVehiclePool * 2);
       carTaillightMesh = new THREE.InstancedMesh(lampGeo, taillightMat, maxVehiclePool * 2);
+      carBrakeCenterMesh = new THREE.InstancedMesh(brakeCenterGeo, brakeCenterMat, maxVehiclePool);
+      carBlinkerMesh = new THREE.InstancedMesh(blinkerGeo, blinkerMat, maxVehiclePool * 4);
       carShadowMesh = new THREE.InstancedMesh(shadowGeo, shadowMat, maxVehiclePool);
 
       carBodyMesh.castShadow = true;
@@ -357,7 +366,7 @@
       if (carBodyMesh.instanceColor) carBodyMesh.instanceColor.needsUpdate = true;
       if (carTaillightMesh.instanceColor) carTaillightMesh.instanceColor.needsUpdate = true;
 
-      vehicleGroup.add(carShadowMesh, carBodyMesh, carCabinMesh, carWheelMesh, carHeadlightMesh, carTaillightMesh);
+      vehicleGroup.add(carShadowMesh, carBodyMesh, carCabinMesh, carWheelMesh, carHeadlightMesh, carTaillightMesh, carBrakeCenterMesh, carBlinkerMesh);
     }
 
     // =========================================================================
@@ -442,6 +451,8 @@
         carWheelMesh.count = activeVehicleCount * 4;
         carHeadlightMesh.count = activeVehicleCount * 2;
         carTaillightMesh.count = activeVehicleCount * 2;
+        if (carBrakeCenterMesh) carBrakeCenterMesh.count = activeVehicleCount;
+        if (carBlinkerMesh) carBlinkerMesh.count = activeVehicleCount * 4;
         carShadowMesh.count = activeVehicleCount;
       }
       if (pedTorsoMesh) {
@@ -464,6 +475,7 @@
 
     function updateVehicles(dt, playerPose, parkedCar) {
       if (!vehicleGroup.visible || activeVehicleCount === 0 || !carBodyMesh) return;
+      blinkClock += dt;
 
       const edges = graphs.vehicleEdges;
       const adj = graphs.vehicleAdj;
@@ -477,16 +489,25 @@
         let targetSpeed = edge.speedMs * v.speedBias;
         const distToEnd = edge.len - v.dist;
 
-        // Preseleccionar siguiente arista para frenar suavemente ante giros cerrados
-        if (v.nextEdgeIdx === -1 && distToEnd < 12) {
+        // Preseleccionar siguiente arista para encender intermitente real y frenar ante giros
+        v.turnSignal = 0; // 0=off, -1=izquierda (+X local), +1=derecha (-X local), 2=emergencia
+        if (v.nextEdgeIdx === -1 && distToEnd < 24) {
           v.nextEdgeIdx = chooseNextVehicleEdge(edge, edges, adj);
         }
         if (v.nextEdgeIdx >= 0) {
           const nextE = edges[v.nextEdgeIdx];
           const turnDot = edge.dirX * nextE.dirX + edge.dirZ * nextE.dirZ;
-          if (turnDot < 0.72 && distToEnd < 10) {
+          const turnCross = edge.dirX * nextE.dirZ - edge.dirZ * nextE.dirX;
+          if (turnDot < 0.80 && distToEnd < 24) {
+            if (turnCross < -0.18) v.turnSignal = -1;      // giro a la izquierda
+            else if (turnCross > 0.18) v.turnSignal = 1;   // giro a la derecha
+          }
+          if (turnDot < 0.72 && distToEnd < 11) {
             targetSpeed = Math.min(targetSpeed, 4.2);
           }
+        }
+        if (v.impactCooldown > 0) {
+          v.turnSignal = 2; // 4 intermitentes de emergencia tras choque
         }
 
         // Comprobar vehículo delante (misma dirección aproximada dentro de cono frontal de 11m)
@@ -712,10 +733,10 @@
           carHeadlightMesh.setMatrixAt(i * 2 + side, dummy.matrix);
         }
 
-        // Luces traseras / freno (2)
+        // Luces traseras / freno (2) + tercera luz de freno superior
         const lzR = -arch.len * 0.502;
-        if (v.braking) brakeColor.setRGB(2.2, 0.12, 0.08);
-        else brakeColor.setRGB(0.65 + nightIntensity * 0.65, 0.06, 0.06);
+        if (v.braking) brakeColor.setRGB(2.8, 0.14, 0.08);
+        else brakeColor.setRGB(0.45 + nightIntensity * 0.75, 0.05, 0.05);
 
         for (let side = 0; side < 2; side++) {
           const sx = side === 0 ? -lx : lx;
@@ -727,6 +748,49 @@
           carTaillightMesh.setMatrixAt(i * 2 + side, dummy.matrix);
           carTaillightMesh.setColorAt(i * 2 + side, brakeColor);
         }
+
+        if (carBrakeCenterMesh) {
+          if (v.braking) {
+            localVec.set(0, rideClearance + arch.bodyH + arch.cabH - 0.10, arch.cabOffZ - arch.cabLen * 0.505).applyQuaternion(quat);
+            dummy.position.set(v.x + localVec.x, v.y + localVec.y, v.z + localVec.z);
+            dummy.quaternion.copy(quat);
+            dummy.scale.set(1, 1, 1);
+          } else {
+            dummy.position.set(0, -500, 0);
+            dummy.scale.set(0, 0, 0);
+          }
+          dummy.updateMatrix();
+          carBrakeCenterMesh.setMatrixAt(i, dummy.matrix);
+        }
+
+        // Intermitentes delanteros y traseros (4 por coche: 0=FL(+X), 1=FR(-X), 2=RL(+X), 3=RR(-X))
+        if (carBlinkerMesh) {
+          const sig = v.turnSignal || 0;
+          const blinkOn = sig !== 0 && (Math.sin(blinkClock * 13.0 + i * 0.9) > 0);
+          const leftOn = blinkOn && (sig === -1 || sig === 2);
+          const rightOn = blinkOn && (sig === 1 || sig === 2);
+          const bx = arch.wid * 0.455;
+          const bSlots = [
+            { on: leftOn,  x:  bx, z: lzF },
+            { on: rightOn, x: -bx, z: lzF },
+            { on: leftOn,  x:  bx, z: lzR },
+            { on: rightOn, x: -bx, z: lzR }
+          ];
+          for (let bIdx = 0; bIdx < 4; bIdx++) {
+            const bs = bSlots[bIdx];
+            if (bs.on) {
+              localVec.set(bs.x, ly, bs.z).applyQuaternion(quat);
+              dummy.position.set(v.x + localVec.x, v.y + localVec.y, v.z + localVec.z);
+              dummy.quaternion.copy(quat);
+              dummy.scale.set(1, 1, 1);
+            } else {
+              dummy.position.set(0, -500, 0);
+              dummy.scale.set(0, 0, 0);
+            }
+            dummy.updateMatrix();
+            carBlinkerMesh.setMatrixAt(i * 4 + bIdx, dummy.matrix);
+          }
+        }
       }
 
       carShadowMesh.instanceMatrix.needsUpdate = true;
@@ -735,6 +799,8 @@
       carWheelMesh.instanceMatrix.needsUpdate = true;
       carHeadlightMesh.instanceMatrix.needsUpdate = true;
       carTaillightMesh.instanceMatrix.needsUpdate = true;
+      if (carBrakeCenterMesh) carBrakeCenterMesh.instanceMatrix.needsUpdate = true;
+      if (carBlinkerMesh) carBlinkerMesh.instanceMatrix.needsUpdate = true;
       if (carTaillightMesh.instanceColor) carTaillightMesh.instanceColor.needsUpdate = true;
     }
 

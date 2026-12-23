@@ -21,7 +21,13 @@
       'https://overpass.kumi.systems/api/interpreter',
       'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
     ],
+    IDEE_MDT_TILE_URL: 'https://xyz-mdt.idee.es/1.0.0/raster-dem/{z}/{x}/{y}.png',
     TERRARIUM_TILE_URL: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+    PANORAMAX_ENDPOINTS: [
+      'https://api.panoramax.xyz/api/search',
+      'https://panoramax.openstreetmap.es/api/search'
+    ],
+    OVERTURE_BUILDINGS_PMTILES_URL: 'https://overturemaps-tiles-us-west-2-beta.s3.amazonaws.com/2025-07-23/buildings.pmtiles',
     NOMINATIM_SEARCH_URL: 'https://nominatim.openstreetmap.org/search',
     PHOTON_SEARCH_URL: 'https://photon.komoot.io/api/',
     OPEN_METEO_URL: 'https://api.open-meteo.com/v1/forecast',

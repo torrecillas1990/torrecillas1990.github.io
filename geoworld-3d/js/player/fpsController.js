@@ -93,6 +93,8 @@
       this.propGrid = new Map();
       this.inBushFactor = 0;
       this.currentStreetName = '';
+      this.surfaceKind = 'dry';
+      this.surfaceLabel = 'Seco';
       this.streetHoldTimer = 0;
       this.waitingSector = false;
       this.waitingSectorLabel = '';
@@ -100,6 +102,7 @@
 
       // Entradas
       this.keys = new Set();
+      this.touchMove = { x: 0, z: 0, sprint: false };
       this.isDragLooking = false;
       this.lastPointer = { x: 0, y: 0 };
       this.mouseSensitivity = 0.0021;
@@ -737,7 +740,25 @@
       }
     }
 
-    update(dt, buildingsGroup, dynamicEntities) {
+    setTouchMove(x, z, sprint) {
+      this.touchMove.x = Math.max(-1, Math.min(1, Number(x) || 0));
+      this.touchMove.z = Math.max(-1, Math.min(1, Number(z) || 0));
+      if (sprint != null) this.touchMove.sprint = Boolean(sprint);
+    }
+
+    addTouchLook(dx, dy) {
+      if (!this.enabled) return;
+      const sens = 0.0046;
+      this.yaw -= dx * sens;
+      this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch - dy * sens));
+    }
+
+    triggerTouchJump() {
+      if (!this.enabled) return;
+      this.jumpBufferTimer = 0.16;
+    }
+
+    update(dt, buildingsGroup, dynamicEntities, surfaceQueryFn) {
       if (!this.enabled) return null;
 
       // Vectores base horizontales (forward = dirección donde mira yaw)
@@ -754,8 +775,12 @@
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) inputFwd -= 1;
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) inputRight += 1;
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) inputRight -= 1;
+      if (Math.abs(this.touchMove.z) > 0.04) inputFwd += this.touchMove.z;
+      if (Math.abs(this.touchMove.x) > 0.04) inputRight += this.touchMove.x;
+      inputFwd = Math.max(-1, Math.min(1, inputFwd));
+      inputRight = Math.max(-1, Math.min(1, inputRight));
 
-      const hasMoveInput = inputFwd !== 0 || inputRight !== 0;
+      const hasMoveInput = Math.abs(inputFwd) > 0.04 || Math.abs(inputRight) > 0.04;
       let wishX = forwardX * inputFwd + rightX * inputRight;
       let wishZ = forwardZ * inputFwd + rightZ * inputRight;
       const wishLen = Math.hypot(wishX, wishZ);
@@ -764,7 +789,7 @@
         wishZ /= wishLen;
       }
 
-      const wantSprint = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && inputFwd > 0;
+      const wantSprint = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchMove.sprint) && inputFwd > 0.25;
       const holdCrouch = this.keys.has('ControlLeft') || this.keys.has('ControlRight');
 
       if (this.flyMode) {
@@ -815,17 +840,46 @@
           if (this.staminaExhausted && this.stamina > 0.25) this.staminaExhausted = false;
         }
 
-        const bushMult = this.inBushFactor > 0 ? (1.0 - this.inBushFactor * 0.45) : 1.0;
-        const maxSpeed = (effectiveCrouch ? CROUCH_SPEED : (this.sprinting ? SPRINT_SPEED : WALK_SPEED)) * bushMult;
+        const surf = surfaceQueryFn ? surfaceQueryFn(this.pos.x, this.pos.z) : null;
+        const snowD = surf ? surf.snowDepth : 0;
+        const iceA = surf ? surf.ice : 0;
+        const puddleA = surf ? surf.puddle : 0;
+        this.surfaceKind = surf ? surf.kind : 'dry';
+        this.surfaceLabel = surf ? surf.label : 'Seco';
 
-        // Aceleración + fricción realista
+        let friction = GROUND_FRICTION;
+        let accel = GROUND_ACCEL;
+        let weatherSpeedMult = 1.0;
+
+        if (iceA > 0.25) {
+          friction = 1.65; // gran inercia al soltar WASD
+          accel = 11.0;    // cuesta más frenar o cambiar de dirección
+        } else if (snowD > 0.12) {
+          friction = Math.max(2.6, 5.2 - snowD * 2.5);
+          accel = Math.max(15.0, 26.0 - snowD * 10.0);
+          weatherSpeedMult = Math.max(0.76, 1.0 - snowD * 0.22);
+        } else if (puddleA > 0.20) {
+          friction = 8.4;
+          weatherSpeedMult = 0.94;
+        }
+
+        const bushMult = this.inBushFactor > 0 ? (1.0 - this.inBushFactor * 0.45) : 1.0;
+        const maxSpeed = (effectiveCrouch ? CROUCH_SPEED : (this.sprinting ? SPRINT_SPEED : WALK_SPEED)) * bushMult * weatherSpeedMult;
+
+        // Aceleración + fricción adaptada al estado climático del suelo
         if (this.grounded) {
-          const drop = Math.min(1, GROUND_FRICTION * dt);
+          const drop = Math.min(1, friction * dt);
           this.vel.x *= (1 - drop);
           this.vel.z *= (1 - drop);
           if (hasMoveInput) {
-            this.vel.x += wishX * GROUND_ACCEL * dt;
-            this.vel.z += wishZ * GROUND_ACCEL * dt;
+            this.vel.x += wishX * accel * dt;
+            this.vel.z += wishZ * accel * dt;
+          }
+          // Deslizamiento cuesta abajo sobre hielo o nieve en laderas pronunciadas
+          if (surf && (iceA > 0.22 || snowD > 0.28) && surf.slope > 0.18) {
+            const slideForce = (iceA > 0.22 ? 6.5 : 3.8) * (surf.slope - 0.14);
+            this.vel.x -= surf.slopeX * slideForce * dt;
+            this.vel.z -= surf.slopeZ * slideForce * dt;
           }
         } else if (hasMoveInput) {
           this.vel.x += wishX * AIR_ACCEL * dt;
@@ -1024,6 +1078,8 @@
         sprinting: this.sprinting,
         flyMode: this.flyMode,
         streetName: this.currentStreetName,
+        surfaceKind: this.surfaceKind,
+        surfaceLabel: this.surfaceLabel,
         waitingSector: this.waitingSector,
         waitingSectorLabel: this.waitingSectorLabel,
         pointerLocked: this.pointerLocked,

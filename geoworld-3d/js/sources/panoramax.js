@@ -127,8 +127,67 @@
     return { photos: photos.slice(0, 8), source: usedEndpoint || 'Panoramax' };
   }
 
+  /**
+   * Consulta un lote de fotografías Panoramax en un radio amplio (~95m) para texturizar automáticamente
+   * múltiples fachadas visibles de la calle actual.
+   */
+  async function searchAreaPhotos(centerLat, centerLon, options) {
+    const opts = options || {};
+    const radiusM = opts.radiusMeters || 95;
+    const limit = opts.limit || 40;
+
+    const dLat = radiusM / 111320;
+    const dLon = radiusM / Math.max(15000, 111320 * Math.cos(centerLat * Math.PI / 180));
+    const bbox = [
+      (centerLon - dLon).toFixed(6),
+      (centerLat - dLat).toFixed(6),
+      (centerLon + dLon).toFixed(6),
+      (centerLat + dLat).toFixed(6)
+    ].join(',');
+
+    const endpoints = (GW.CONFIG && GW.CONFIG.PANORAMAX_ENDPOINTS) || [
+      'https://api.panoramax.xyz/api/search',
+      'https://panoramax.openstreetmap.es/api/search'
+    ];
+
+    let features = [];
+    let source = 'Panoramax';
+    for (let i = 0; i < endpoints.length; i++) {
+      const url = endpoints[i] + '?bbox=' + encodeURIComponent(bbox) + '&limit=' + limit;
+      try {
+        const json = await fetchJsonWithTimeout(url, 9000);
+        if (json && Array.isArray(json.features) && json.features.length > 0) {
+          features = json.features;
+          source = endpoints[i].indexOf('openstreetmap.es') !== -1 ? 'Panoramax ES' : 'Panoramax Global';
+          break;
+        }
+      } catch (e) { /* siguiente espejo */ }
+    }
+
+    const out = [];
+    for (let i = 0; i < features.length; i++) {
+      const f = features[i];
+      if (!f || !f.geometry || !Array.isArray(f.geometry.coordinates)) continue;
+      const lon = f.geometry.coordinates[0];
+      const lat = f.geometry.coordinates[1];
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      const assets = f.assets || {};
+      const imgUrl = (assets.sd && assets.sd.href) || (assets.hd && assets.hd.href) || (assets.visual && assets.visual.href) || null;
+      if (!imgUrl) continue;
+      const props = f.properties || {};
+      const az = extractAzimuth(props);
+      if (az === null) continue;
+      const is360 = String(props['pers:interior_orientation'] && props['pers:interior_orientation'].field_of_view || '') === '360' ||
+        String(props['geovisio:image_type'] || '').toLowerCase() === 'equirectangular';
+      if (is360) continue; // En lote preferimos fotos planas para proyectar fachadas limpias
+      out.push({ id: f.id || ('pxb_' + i), lat: lat, lon: lon, azimuthDeg: az, imageUrl: imgUrl });
+    }
+    return { photos: out, source: source };
+  }
+
   GW.Sources = GW.Sources || {};
   GW.Sources.Panoramax = {
-    searchStreetPhotosNear: searchStreetPhotosNear
+    searchStreetPhotosNear: searchStreetPhotosNear,
+    searchAreaPhotos: searchAreaPhotos
   };
 })(window.GeoWorld = window.GeoWorld || {});

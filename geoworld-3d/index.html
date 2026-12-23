@@ -8,6 +8,7 @@
   <!-- Three.js r147 clásico (compatible directo con doble clic file:// y GitHub Pages sin servidores) -->
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js"></script>
 </head>
 <body class="start-menu-open">
   <div id="viewport"></div>
@@ -48,6 +49,7 @@
       <button id="modeOrbitBtn" class="btn-mode active" title="Cámara orbital libre">Órbita</button>
       <button id="modeWalkBtn" class="btn-mode" title="Explorar a pie en 1ª persona (WASD + Ratón + Colisiones + Minimapa)">Jugar 1ª Persona</button>
       <button id="modeDriveBtn" class="btn-mode" title="Conducir un vehículo por las calles reales OSM (WASD + Derrape + Turbo + Cabina)">Conducir (G)</button>
+      <button id="modePhotoBtn" class="btn-mode" title="Modo Foto / Cámara Cinemática libre con captura PNG HD (K)">📷 Foto (K)</button>
       <button id="audioToggleBtn" class="btn-mode active" title="Activar o silenciar audio procedural Web Audio (M)">🔊 Audio</button>
     </div>
   </header>
@@ -91,6 +93,10 @@
           <input type="checkbox" id="useCorsRelay" checked />
           Intentar Catastro WFS vía CORS público
         </label>
+        <label class="toggle" title="Enriquece alturas y añade edificios faltantes leyendo teselas PMTiles públicas de Overture Maps">
+          <input type="checkbox" id="useOvertureBuildings" checked />
+          Enriquecer con Overture Maps (PMTiles)
+        </label>
       </div>
       <div class="field-group">
         <label class="toggle" title="Carga automáticamente sectores vecinos en segundo plano al caminar o mover la cámara (mundo abierto continuo)">
@@ -102,9 +108,25 @@
           <span id="statusStreaming" class="pill pill-idle">Iniciando...</span>
         </div>
         <div class="status-item">
+          <span class="status-label">Rendimiento GPU</span>
+          <span id="statusGpuPerf" class="pill pill-ok">60 FPS · 0 calls</span>
+        </div>
+        <div class="status-item">
           <span class="status-label">Memoria GPU</span>
           <span id="statusGpuMemory" class="pill pill-idle">0 geo · 0 tex</span>
         </div>
+        <div class="field-group">
+          <label for="perfProfileSelect">Perfil de rendimiento:</label>
+          <select id="perfProfileSelect" title="Ajusta resolución, sombras y distancia LOD0 para priorizar calidad o 60 FPS constantes">
+            <option value="quality">Alta Calidad (DPR 2x · Sombras 2K)</option>
+            <option value="balanced" selected>Equilibrado (DPR adaptativo · 60 FPS)</option>
+            <option value="performance">Alto Rendimiento (Máx. FPS / Portátiles)</option>
+          </select>
+        </div>
+        <label class="toggle" title="Reduce suavemente el pixelRatio cuando los FPS caen por debajo de 42 y lo recupera al superar 55 FPS">
+          <input type="checkbox" id="adaptiveDprToggle" checked />
+          Resolución dinámica adaptativa (Auto-DPR)
+        </label>
         <button id="purgeMemoryBtn" class="btn-secondary btn-mini" type="button" title="Libera sectores lejanos, texturas de fachadas no usadas y teselas DEM antiguas">🧹 Limpiar memoria ahora</button>
         <label class="toggle" title="Guarda en IndexedDB cada sector visitado (DEM, ortofoto y OSM) para recargarlo al instante sin volver a consultar Overpass/PNOA">
           <input type="checkbox" id="usePersistentCache" checked />
@@ -114,7 +136,18 @@
           <span class="status-label">Caché disco</span>
           <span id="statusIdbCache" class="pill pill-idle">0 sec · 0 MB</span>
         </div>
-        <button id="clearIdbCacheBtn" class="btn-ghost btn-mini" type="button" title="Borra todos los sectores guardados en IndexedDB para forzar descarga fresca">🗑️ Vaciar caché disco</button>
+        <div class="btn-row">
+          <button id="prefetchOffline3x3Btn" class="btn-secondary btn-mini" type="button" title="Precarga los 9 sectores (3×3) alrededor de tu posición en IndexedDB para uso offline instantáneo">📥 Descargar 3×3</button>
+          <button id="clearIdbCacheBtn" class="btn-ghost btn-mini" type="button" title="Borra todos los sectores guardados en IndexedDB para forzar descarga fresca">🗑️ Vaciar</button>
+        </div>
+        <div id="offlinePrefetchWrap" class="offline-prefetch-wrap hidden">
+          <div class="offline-prefetch-track"><div id="offlinePrefetchFill" class="offline-prefetch-fill"></div></div>
+          <span id="offlinePrefetchText" class="muted">Preparando descarga 3×3...</span>
+        </div>
+        <label class="toggle" title="Muestra joystick virtual y pedales táctiles en 1ª Persona y Conducción (se activa automáticamente en móvil/tablet)">
+          <input type="checkbox" id="touchControlsToggle" />
+          Controles táctiles (Móvil / Tablet)
+        </label>
       </div>
       <div class="field-group">
         <label class="toggle" title="En 1ª persona solo construye, dibuja y descarga los edificios y sectores que el jugador realmente va a ver">
@@ -244,9 +277,12 @@
       </div>
 
       <div class="btn-row">
-        <button id="useSamplePhotoBtn" class="btn-secondary">Foto de prueba</button>
-        <button id="useCatastroPhotoBtn" class="btn-secondary" disabled>Foto Catastro (RC)</button>
+        <button id="useSamplePhotoBtn" class="btn-secondary">Foto prueba</button>
+        <button id="useCatastroPhotoBtn" class="btn-secondary" disabled>Catastro (RC)</button>
+        <button id="usePanoramaxPhotoBtn" class="btn-secondary" disabled title="Busca fotos reales a pie de calle en Panoramax (sin API key) y proyecta con GPS/brújula">Panoramax</button>
       </div>
+      <div id="panoramaxThumbsRow" class="panoramax-thumbs hidden"></div>
+      <button id="batchPanoramaxBtn" class="btn-secondary btn-mini" type="button" title="Busca fotos de calle en Panoramax alrededor de tu posición y texturiza automáticamente las fachadas frontales coincidentes">✨ Texturizar calle en lote (Panoramax)</button>
 
       <!-- Selector de modo de vista previa -->
       <div class="preview-toolbar">
@@ -488,7 +524,9 @@
     <div class="fps-quick-bar">
       <span id="fpsCounterBadge" class="fps-chip">60 FPS</span>
       <button id="fpsAudioBtn" class="fps-btn" title="Activar o silenciar sonido procedural (M)">🔊</button>
+      <button id="fpsPhotoBtn" class="fps-btn" title="Abrir Modo Foto / Cámara Cinemática (K)">📷 Foto</button>
       <button id="fpsGpsMapBtn" class="fps-btn fps-btn-gps" title="Abrir mapa GPS y elegir destino (N)">GPS (N)</button>
+      <button id="fpsGarageBtn" class="fps-btn fps-btn-garage hidden" title="Elegir clase y color de vehículo (C)">Garaje (C)</button>
       <button id="fpsToggleVehicleBtn" class="fps-btn fps-btn-drive" title="Subir o bajar del vehículo (G)">Coche (G)</button>
       <button id="fpsTogglePanelsBtn" class="fps-btn" title="Mostrar u ocultar paneles de edición (Tab)">Paneles (Tab)</button>
       <button id="fpsExitBtn" class="fps-btn fps-btn-exit" title="Volver a vista aérea orbital">Salir a Órbita</button>
@@ -540,6 +578,54 @@
       <canvas id="fpsMinimapCanvas" width="168" height="168"></canvas>
     </div>
 
+    <!-- Controles táctiles virtuales para Móvil / Tablet (joystick + mirada 360° + pedales) -->
+    <div id="touchControlsOverlay" class="touch-controls hidden">
+      <div id="touchLookZone" class="touch-look-zone"></div>
+
+      <div class="touch-joy-wrap">
+        <div id="touchJoyBase" class="touch-joy-base">
+          <div id="touchJoyKnob" class="touch-joy-knob"></div>
+        </div>
+      </div>
+
+      <!-- Botonera modo A Pie / Dron -->
+      <div id="touchWalkPad" class="touch-action-pad">
+        <button id="touchJumpBtn" class="touch-btn touch-btn-primary" type="button">Saltar</button>
+        <button id="touchSprintBtn" class="touch-btn" type="button">Correr</button>
+        <button id="touchDroneBtn" class="touch-btn" type="button">Dron</button>
+        <button id="touchEnterCarBtn" class="touch-btn" type="button">🚗 Coche</button>
+      </div>
+
+      <!-- Botonera modo Conducción -->
+      <div id="touchDrivePad" class="touch-action-pad touch-drive-pad hidden">
+        <div class="touch-drive-top">
+          <button id="touchCamBtn" class="touch-btn touch-btn-sm" type="button">Cám</button>
+          <button id="touchLightsBtn" class="touch-btn touch-btn-sm" type="button">Luces</button>
+          <button id="touchHornBtn" class="touch-btn touch-btn-sm" type="button">Claxon</button>
+          <button id="touchExitCarBtn" class="touch-btn touch-btn-sm" type="button">Bajar</button>
+        </div>
+        <div class="touch-drive-pedals">
+          <button id="touchDriftBtn" class="touch-btn touch-btn-sm" type="button">Derrape</button>
+          <button id="touchTurboBtn" class="touch-btn touch-btn-turbo" type="button">Turbo</button>
+          <button id="touchBrakeBtn" class="touch-btn touch-btn-brake" type="button">Freno</button>
+          <button id="touchGasBtn" class="touch-btn touch-btn-gas" type="button">Acelerar</button>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- Submenú de selección de vehículo real (visible solo en modo Conducción) -->
+    <div id="fpsGarageMenu" class="fps-garage-menu hidden">
+      <div class="fps-garage-head">
+        <strong>Garaje — Elegir Vehículo</strong>
+        <button id="closeGarageBtn" class="icon-btn" type="button" title="Cerrar (C)">×</button>
+      </div>
+      <div id="fpsGarageGrid" class="fps-garage-grid"></div>
+      <div class="fps-garage-colors-row">
+        <span>Color:</span>
+        <div id="fpsGarageColors" class="fps-garage-colors"></div>
+      </div>
+    </div>
     <!-- Telemetría jugador / Cuadro de mandos vehículo (abajo derecha) -->
     <div class="fps-telemetry">
       <div class="fps-tele-top">
@@ -547,6 +633,7 @@
         <span id="fpsPostureVal" class="fps-posture">A Pie</span>
         <span id="fpsElevVal" class="fps-elev">0 m</span>
       </div>
+      <div id="fpsSurfacePill" class="fps-surface-pill hidden">Seco</div>
       <!-- Fila exclusiva de conducción: Marcha + Barra RPM + Luces + Cámara -->
       <div id="fpsDriveRow" class="fps-drive-row hidden">
         <span id="fpsGearBadge" class="fps-gear-badge">N</span>
@@ -579,6 +666,7 @@
         <span><kbd>L</kbd> Luces</span>
         <span><kbd>H</kbd> Claxon</span>
         <span><kbd>N</kbd> GPS</span>
+        <span><kbd>C</kbd> Garaje</span>
         <span><kbd>G</kbd> Bajar</span>
       </div>
     </div>
@@ -744,6 +832,62 @@
     </div>
   </div>
 
+  <!-- Overlay Modo Foto / Cámara Cinemática HD -->
+  <div id="photoModeOverlay" class="photo-mode-overlay hidden">
+    <div id="photoVignetteLayer" class="photo-vignette-layer"></div>
+    <div id="photoGridLayer" class="photo-grid-layer">
+      <span class="pg-v pg-v1"></span><span class="pg-v pg-v2"></span>
+      <span class="pg-h pg-h1"></span><span class="pg-h pg-h2"></span>
+    </div>
+    <div id="photoFlashLayer" class="photo-flash-layer hidden"></div>
+
+    <div class="photo-top-hint">
+      <strong>📷 Modo Foto Cinemático</strong>
+      <span><kbd>WASD</kbd> Volar · <kbd>Q/E</kbd> Subir/Bajar · <kbd>Arrastrar</kbd> Mirar · <kbd>Rueda</kbd> Zoom · <kbd>Espacio</kbd> Capturar · <kbd>H</kbd> Ocultar UI · <kbd>ESC</kbd> Salir</span>
+    </div>
+
+    <div class="photo-dock">
+      <div class="photo-dock-grid">
+        <div class="slider-row">
+          <label for="photoFovSlider">FOV: <strong id="photoFovVal">58°</strong></label>
+          <input type="range" id="photoFovSlider" min="22" max="105" step="1" value="58" />
+        </div>
+        <div class="slider-row">
+          <label for="photoRollSlider">Inclinación: <strong id="photoRollVal">0°</strong></label>
+          <input type="range" id="photoRollSlider" min="-25" max="25" step="1" value="0" />
+        </div>
+        <div class="slider-row">
+          <label for="photoExposureSlider">Exposición: <strong id="photoExposureVal">1.06</strong></label>
+          <input type="range" id="photoExposureSlider" min="0.55" max="1.65" step="0.02" value="1.06" />
+        </div>
+        <div class="slider-row">
+          <label for="photoSunSlider">Hora solar: <strong id="photoSunVal">12:00</strong></label>
+          <input type="range" id="photoSunSlider" min="0" max="23.95" step="0.05" value="12" />
+        </div>
+      </div>
+
+      <div class="photo-dock-row">
+        <select id="photoFilterSelect" title="Filtro fotográfico (se aplica también al PNG exportado)">
+          <option value="none">Filtro: Natural</option>
+          <option value="cinematic">Filtro: Cinemático</option>
+          <option value="golden">Filtro: Hora Dorada</option>
+          <option value="nordic">Filtro: Frío Nórdico</option>
+          <option value="bw">Filtro: Blanco y Negro</option>
+          <option value="vintage">Filtro: Película 35mm</option>
+        </select>
+        <label class="toggle"><input type="checkbox" id="photoFreezeToggle" checked /> Congelar tráfico/clima</label>
+        <label class="toggle"><input type="checkbox" id="photoVignetteToggle" checked /> Viñeta</label>
+        <label class="toggle"><input type="checkbox" id="photoGridToggle" checked /> Tercios</label>
+      </div>
+
+      <div class="photo-dock-actions">
+        <button id="photoHideUiBtn" class="btn-secondary" type="button">Ocultar UI (H)</button>
+        <button id="photoCaptureBtn" class="btn-primary" type="button">📸 Capturar PNG HD (Espacio)</button>
+        <button id="photoExitBtn" class="btn-ghost" type="button">Salir (ESC)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Overlay de carga -->
   <div id="loadingOverlay" class="hidden">
     <div class="loader-box">
@@ -766,10 +910,12 @@
   <script src="./js/geo.js"></script>
   <script src="./js/sources/catastro.js"></script>
   <script src="./js/sources/ignRelieve.js"></script>
+  <script src="./js/world/geoWorker.js"></script>
   <script src="./js/builders/surfacePbr.js"></script>
   <script src="./js/sources/ignOrtofoto.js"></script>
   <script src="./js/sources/osmCalles.js"></script>
   <script src="./js/sources/osmWater.js"></script>
+  <script src="./js/sources/terrainClassifier.js"></script>
   <script src="./js/sources/nominatimGeocoder.js"></script>
   <script src="./js/sources/liveWeather.js"></script>
   <script src="./js/sources/fachadaMatcher.js"></script>
@@ -779,6 +925,7 @@
   <script src="./js/sources/sectorCacheDb.js"></script>
   <script src="./js/sources/panoramax.js"></script>
   <script src="./js/sources/overtureBuildings.js"></script>
+  <script src="./js/world/surfaceWeather.js"></script>
   <script src="./js/builders/terrainBuilder.js"></script>
   <script src="./js/builders/proceduralFacades.js"></script>
   <script src="./js/builders/roofBuilder.js"></script>
@@ -793,8 +940,11 @@
   <script src="./js/world/weatherSystem.js"></script>
   <script src="./js/world/audioEngine.js"></script>
   <script src="./js/player/fpsController.js"></script>
+  <script src="./js/builders/vehicleModels.js"></script>
   <script src="./js/player/vehicleController.js"></script>
   <script src="./js/player/fpsHud.js"></script>
+  <script src="./js/player/touchControls.js"></script>
+  <script src="./js/player/photoMode.js"></script>
   <script src="./js/main.js"></script>
 </body>
 </html>
