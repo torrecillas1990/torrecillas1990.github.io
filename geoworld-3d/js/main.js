@@ -73,6 +73,7 @@
     startQuality: document.getElementById('startQuality'),
     startAutoStream: document.getElementById('startAutoStream'),
     startLod1: document.getElementById('startLod1'),
+    startPersistentCache: document.getElementById('startPersistentCache'),
     startTrafficDensity: document.getElementById('startTrafficDensity'),
     startTrafficDensityVal: document.getElementById('startTrafficDensityVal'),
     startAudioEnabled: document.getElementById('startAudioEnabled'),
@@ -102,6 +103,11 @@
     useCorsRelay: document.getElementById('useCorsRelay'),
     autoStreamSectors: document.getElementById('autoStreamSectors'),
     statusStreaming: document.getElementById('statusStreaming'),
+    statusGpuMemory: document.getElementById('statusGpuMemory'),
+    purgeMemoryBtn: document.getElementById('purgeMemoryBtn'),
+    usePersistentCache: document.getElementById('usePersistentCache'),
+    statusIdbCache: document.getElementById('statusIdbCache'),
+    clearIdbCacheBtn: document.getElementById('clearIdbCacheBtn'),
     smartViewOpt: document.getElementById('smartViewOpt'),
     lod1Enabled: document.getElementById('lod1Enabled'),
     viewDistanceSlider: document.getElementById('viewDistanceSlider'),
@@ -273,7 +279,12 @@
     hudClockWeather: document.getElementById('hudClockWeather'),
     hudHint: document.getElementById('hudHint'),
     loadingOverlay: document.getElementById('loadingOverlay'),
-    loadingText: document.getElementById('loadingText')
+    loadingText: document.getElementById('loadingText'),
+    loadingProgressFill: document.getElementById('loadingProgressFill'),
+    loadPillDem: document.getElementById('loadPillDem'),
+    loadPillOrto: document.getElementById('loadPillOrto'),
+    loadPillOsm: document.getElementById('loadPillOsm'),
+    loadPillCat: document.getElementById('loadPillCat')
   };
 
   // Escena Three.js + Cúpula Celeste Atmosférica
@@ -425,6 +436,24 @@
   }
 
   const sectorStreamer = new GW.World.SectorStreamer(worldRoot, {
+    onLoadProgress: function (prog) {
+      if (!prog) return;
+      if (dom.loadingProgressFill && Number.isFinite(prog.pct)) {
+        dom.loadingProgressFill.style.width = Math.max(8, Math.min(100, prog.pct)) + '%';
+      }
+      if (prog.stage && dom.loadingText && !dom.loadingOverlay.classList.contains('hidden')) {
+        dom.loadingText.textContent = prog.stage;
+      }
+      if (prog.flags) {
+        if (dom.loadPillDem) setPill(dom.loadPillDem, prog.flags.dem ? 'DEM ✓' : 'DEM...', prog.flags.dem ? 'pill-ok' : 'pill-loading');
+        if (dom.loadPillOrto) setPill(dom.loadPillOrto, prog.flags.orto ? 'Orto ✓' : 'Orto...', prog.flags.orto ? 'pill-ok' : 'pill-loading');
+        if (dom.loadPillOsm) setPill(dom.loadPillOsm, prog.flags.osm ? 'OSM ✓' : 'OSM...', prog.flags.osm ? 'pill-ok' : 'pill-loading');
+        if (dom.loadPillCat) setPill(dom.loadPillCat, prog.flags.cat ? 'Catastro ✓' : 'Catastro...', prog.flags.cat ? 'pill-ok' : 'pill-loading');
+      }
+    },
+    onCacheStatsChanged: function () {
+      refreshIdbCacheUI();
+    },
     onBuildingBuilt: function (rec) {
       // Restaurar automáticamente fachadas guardadas en localStorage en el instante en que el edificio se materializa
       if (rec && rec.walls && rec.walls.length > 0) {
@@ -1222,6 +1251,7 @@
       });
       if (res.ok) {
         renderSavedFacadesList();
+  refreshIdbCacheUI();
         if (!silent) {
           dom.matchResult.innerHTML = '<span style="color:#86efac">Perspectiva y encuadre UV actualizados en localStorage para Pared #' + (w.wallIndex + 1) + '.</span>';
         }
@@ -1722,9 +1752,17 @@
     dom.statSectors.textContent = '0';
     if (!preserveStats && dom.statUnloaded) dom.statUnloaded.textContent = '0';
 
+    // 5. Purgar cachés de texturas procedurales de fachadas (worldRoot está vacío) y teselas DEM antiguas
+    if (GW.Builders && GW.Builders.ProceduralFacades && GW.Builders.ProceduralFacades.purgeAll) {
+      GW.Builders.ProceduralFacades.purgeAll();
+    }
+    if (!preserveStats && GW.Sources && GW.Sources.IgnRelieve && GW.Sources.IgnRelieve.clearTileCache) {
+      GW.Sources.IgnRelieve.clearTileCache();
+    }
     if (renderer && renderer.renderLists && renderer.renderLists.dispose) {
       renderer.renderLists.dispose();
     }
+    refreshGpuMemoryUI();
   }
 
   async function loadZone(lat, lon, optsOrRadius, maybeOpts) {
@@ -1739,6 +1777,11 @@
       dom.loadingText.textContent = options.placeLabel
         ? ('Viajando a ' + options.placeLabel + '...')
         : 'Cargando zona inicial y preparando streaming infinito...';
+      if (dom.loadingProgressFill) dom.loadingProgressFill.style.width = '10%';
+      if (dom.loadPillDem) setPill(dom.loadPillDem, 'DEM...', 'pill-loading');
+      if (dom.loadPillOrto) setPill(dom.loadPillOrto, 'Orto...', 'pill-loading');
+      if (dom.loadPillOsm) setPill(dom.loadPillOsm, 'OSM...', 'pill-loading');
+      if (dom.loadPillCat) setPill(dom.loadPillCat, 'Catastro...', 'pill-loading');
     }
 
     setPill(dom.statusCatastro, 'Cargando...', 'pill-loading');
@@ -1772,6 +1815,7 @@
       useCorsRelay: dom.useCorsRelay.checked,
       graphicsQuality: dom.graphicsQualitySelect.value,
       autoStreamEnabled: dom.autoStreamSectors.checked,
+      usePersistentCache: dom.usePersistentCache.checked,
       smartViewEnabled: dom.smartViewOpt.checked,
       reliefExaggeration: parseFloat(dom.reliefScale.value),
       preserveStats: Boolean(options.silentRecenter),
@@ -1791,15 +1835,16 @@
         es.sourceName + ' (' + Math.round(es.minElevation) + '–' + Math.round(es.maxElevation) + 'm)',
         m.relieveOk ? 'pill-ok' : 'pill-warn'
       );
-      setPill(dom.statusOrtofoto, m.ortoSource, m.ortoHasData ? 'pill-ok' : 'pill-warn');
+      const idbTag = m.fromIdbCache ? ' · ⚡IDB' : '';
+      setPill(dom.statusOrtofoto, m.ortoSource + idbTag, m.ortoHasData ? 'pill-ok' : 'pill-warn');
       setPill(
         dom.statusCatastro,
-        m.catSource + ' (' + originSec.buildings.length + ')',
+        m.catSource + ' (' + originSec.buildings.length + ')' + idbTag,
         originSec.buildings.length > 0 ? 'pill-ok' : 'pill-err'
       );
       setPill(
         dom.statusOsm,
-        m.osmOk ? ('OSM (' + originSec.streets.length + ' vías)') : 'Error Overpass',
+        m.osmOk ? ('OSM (' + originSec.streets.length + ' vías)' + idbTag) : 'Error Overpass',
         m.osmOk ? 'pill-ok' : 'pill-err'
       );
       const structParts = [];
@@ -1866,6 +1911,8 @@
       updateSunLightCenter(controls.target.x, controls.target.y, controls.target.z);
     }
 
+    if (dom.loadingProgressFill) dom.loadingProgressFill.style.width = '100%';
+    refreshGpuMemoryUI();
     dom.loadingOverlay.classList.add('hidden');
   }
 
@@ -2749,6 +2796,57 @@
   dom.autoStreamSectors.addEventListener('change', function () {
     sectorStreamer.setAutoStreamEnabled(dom.autoStreamSectors.checked);
   });
+
+  function refreshGpuMemoryUI() {
+    if (!dom.statusGpuMemory || !renderer || !renderer.info || !renderer.info.memory) return;
+    const mem = renderer.info.memory;
+    const geos = mem.geometries || 0;
+    const texs = mem.textures || 0;
+    const cls = (texs > 240 || geos > 3500) ? 'pill-warn' : 'pill-ok';
+    setPill(dom.statusGpuMemory, geos + ' geo · ' + texs + ' tex', cls);
+  }
+
+  dom.purgeMemoryBtn.addEventListener('click', function () {
+    const res = sectorStreamer.forceMemoryCleanup();
+    viewOptimizer.clearPendingQueue();
+    if (renderer && renderer.renderLists && renderer.renderLists.dispose) {
+      renderer.renderLists.dispose();
+    }
+    refreshGpuMemoryUI();
+    const msg = 'Memoria limpiada: ' + res.removedSectors + ' sectores y ' + res.prunedMaterials + ' fachadas liberadas';
+    if (isInGameMode()) fpsHud.showToast(msg, 2200);
+    else setPill(dom.statusStreaming, 'Limpio (-' + res.removedSectors + ' sec · -' + res.prunedMaterials + ' mat)', 'pill-ok');
+  });
+
+  async function refreshIdbCacheUI() {
+    if (!dom.statusIdbCache || !GW.Sources || !GW.Sources.SectorCacheDB) return;
+    const stats = await GW.Sources.SectorCacheDB.getStats();
+    if (!stats.available) {
+      setPill(dom.statusIdbCache, 'No disponible', 'pill-warn');
+      if (dom.clearIdbCacheBtn) dom.clearIdbCacheBtn.disabled = true;
+      return;
+    }
+    const hits = sectorStreamer.cacheHitsCount || 0;
+    const hitsTxt = hits > 0 ? (' · ' + hits + '⚡') : '';
+    setPill(dom.statusIdbCache, stats.count + ' sec · ' + stats.sizeText + hitsTxt, stats.count > 0 ? 'pill-ok' : 'pill-idle');
+    if (dom.clearIdbCacheBtn) dom.clearIdbCacheBtn.disabled = stats.count === 0;
+  }
+
+  dom.usePersistentCache.addEventListener('change', function () {
+    sectorStreamer.setPersistentCacheEnabled(dom.usePersistentCache.checked);
+    if (dom.startPersistentCache) dom.startPersistentCache.checked = dom.usePersistentCache.checked;
+  });
+
+  dom.clearIdbCacheBtn.addEventListener('click', async function () {
+    if (!GW.Sources || !GW.Sources.SectorCacheDB) return;
+    const st = await GW.Sources.SectorCacheDB.getStats();
+    if (st.count === 0) return;
+    if (!confirm('¿Vaciar los ' + st.count + ' sectores guardados en caché local (' + st.sizeText + ')?')) return;
+    await GW.Sources.SectorCacheDB.clearAll();
+    sectorStreamer.cacheHitsCount = 0;
+    await refreshIdbCacheUI();
+    if (isInGameMode()) fpsHud.showToast('Caché de disco (IndexedDB) vaciada', 1800);
+  });
   function refreshViewDistanceLabel() {
     const val = Math.round(parseFloat(dom.viewDistanceSlider.value));
     if (dom.lod1Enabled.checked) {
@@ -3252,6 +3350,7 @@
 
     if (uiOptTimer <= 0 && activeViewStats) {
       uiOptTimer = 0.4;
+      refreshGpuMemoryUI();
       if (gpsNavigator.active) updateGpsPanelsUI(gpsNavigator.getHudState());
       setPill(
         dom.statusViewOpt,
@@ -3514,6 +3613,7 @@
     dom.startQuality.value = dom.graphicsQualitySelect.value;
     dom.startAutoStream.checked = dom.autoStreamSectors.checked;
     dom.startLod1.checked = dom.lod1Enabled.checked;
+    dom.startPersistentCache.checked = dom.usePersistentCache.checked;
     dom.startTrafficDensity.value = dom.trafficDensity.value;
     dom.startTrafficDensityVal.textContent = dom.trafficDensity.value + '%';
     dom.startAudioEnabled.checked = audioEngine.enabled;
@@ -3569,6 +3669,8 @@
 
     dom.lod1Enabled.checked = dom.startLod1.checked;
     viewOptimizer.setLod1Enabled(dom.startLod1.checked);
+    dom.usePersistentCache.checked = dom.startPersistentCache.checked;
+    sectorStreamer.setPersistentCacheEnabled(dom.startPersistentCache.checked);
     refreshViewDistanceLabel();
 
     dom.trafficDensity.value = dom.startTrafficDensity.value;

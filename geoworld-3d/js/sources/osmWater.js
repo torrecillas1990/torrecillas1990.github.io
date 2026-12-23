@@ -919,6 +919,8 @@
     const sCtx = smoothCanvas.getContext('2d');
     sCtx.filter = 'blur(1.4px)';
     sCtx.drawImage(maskCanvas, 0, 0, 256, 256);
+    maskCanvas.width = 0;
+    maskCanvas.height = 0;
 
     const hydroMaskTexture = new THREE.CanvasTexture(smoothCanvas);
     hydroMaskTexture.userData = { rawOwned: true };

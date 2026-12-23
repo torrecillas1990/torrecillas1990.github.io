@@ -402,12 +402,66 @@
     });
     mat.userData.shared = true;
 
-    if (materialCache.size >= MAX_MATERIAL_CACHE) {
-      const oldestKey = materialCache.keys().next().value;
-      materialCache.delete(oldestKey);
-    }
+    // Guardar en caché sin destruir materiales aún en uso en escena; la poda segura ocurre al desmontar sectores
     materialCache.set(key, mat);
     return mat;
+  }
+
+  function disposeMaterialAndTextures(mat) {
+    if (!mat) return;
+    const slots = ['map', 'roughnessMap', 'bumpMap', 'emissiveMap'];
+    for (let i = 0; i < slots.length; i++) {
+      const tex = mat[slots[i]];
+      if (tex) {
+        const img = tex.image;
+        tex.dispose();
+        if (img && typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement) {
+          img.width = 0;
+          img.height = 0;
+        }
+        mat[slots[i]] = null;
+      }
+    }
+    mat.dispose();
+  }
+
+  /**
+   * Libera de GPU y RAM todos los materiales de fachadas procedurales que ya no usa ningún edificio montado.
+   */
+  function pruneUnusedMaterials(activeMaterialSet, maxKeepUnused) {
+    const keepUnused = maxKeepUnused != null ? maxKeepUnused : 18;
+    const unusedKeys = [];
+    materialCache.forEach(function (mat, k) {
+      if (!activeMaterialSet || !activeMaterialSet.has(mat)) {
+        unusedKeys.push(k);
+      }
+    });
+    let disposedCount = 0;
+    while (unusedKeys.length > keepUnused) {
+      const victimKey = unusedKeys.shift();
+      const victimMat = materialCache.get(victimKey);
+      materialCache.delete(victimKey);
+      disposeMaterialAndTextures(victimMat);
+      disposedCount++;
+    }
+    return disposedCount;
+  }
+
+  /**
+   * Destruye por completo todos los materiales y texturas de fachadas procedurales (llamar solo con worldRoot vacío).
+   */
+  function purgeAll() {
+    let count = 0;
+    materialCache.forEach(function (mat) {
+      disposeMaterialAndTextures(mat);
+      count++;
+    });
+    materialCache.clear();
+    return count;
+  }
+
+  function getCacheSize() {
+    return materialCache.size;
   }
 
   function setGlobalWindowGlow(intensity) {
@@ -1739,6 +1793,9 @@
     resolveStyleOverride: resolveStyleOverride,
     getTypeCatalogList: getTypeCatalogList,
     getFacadeMaterial: getFacadeMaterial,
-    setGlobalWindowGlow: setGlobalWindowGlow
+    setGlobalWindowGlow: setGlobalWindowGlow,
+    pruneUnusedMaterials: pruneUnusedMaterials,
+    purgeAll: purgeAll,
+    getCacheSize: getCacheSize
   };
 })(window.GeoWorld = window.GeoWorld || {});

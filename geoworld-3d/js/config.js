@@ -63,6 +63,8 @@
     STREAM_DELAY_MS: 480,         // pausa cortés entre descargas Overpass para no saturar navegador/API
     MAX_LOADED_SECTORS_ORBIT: 9,  // tope máximo de sectores montados simultáneamente en Órbita
     MAX_LOADED_SECTORS_FPS: 7,    // tope máximo de sectores montados simultáneamente en 1ªP / Coche
-    STREAM_MAX_CACHE: 0           // 0 = al borrar un sector lejano se libera al instante de VRAM y RAM
+    STREAM_MAX_CACHE: 0,          // 0 = al borrar un sector lejano se libera al instante de VRAM y RAM
+    SECTOR_CACHE_MAX_ENTRIES: 90, // máx. sectores persistidos en IndexedDB (poda automática LRU)
+    SECTOR_CACHE_TTL_DAYS: 30     // días de vigencia de cada sector guardado en disco
   };
 })(window.GeoWorld = window.GeoWorld || {});

@@ -165,6 +165,8 @@
     const wsCtx = waterSmooth.getContext('2d');
     wsCtx.filter = 'blur(1.2px)';
     wsCtx.drawImage(waterRaw, 0, 0);
+    work.width = 0; work.height = 0;
+    waterRaw.width = 0; waterRaw.height = 0;
     const waterMaskMap = new THREE.CanvasTexture(waterSmooth);
     waterMaskMap.userData = { rawOwned: true };
     waterMaskMap.needsUpdate = true;

@@ -14,7 +14,7 @@
    * Compone un mosaico satelital mundial ESRI World Imagery (CORS nativo) exacto al BBOX del sector.
    * Permite explorar cualquier ciudad, costa o montaña del planeta con ortofoto real.
    */
-  async function renderEsriWorldImageryToCanvas(projection, canvas) {
+  async function renderEsriWorldImageryToCanvas(projection, canvas, signal) {
     const b = projection.bounds;
     const z = 17;
     const nw = latLonToTileFloat(b.maxLat, b.minLon, z);
@@ -37,7 +37,7 @@
         (function (xT, yT) {
           const url = urlTpl.replace('{z}', z).replace('{y}', yT).replace('{x}', xT);
           promises.push(
-            loadCorsImage(url).then(function (img) {
+            loadCorsImage(url, 7000, signal).then(function (img) {
               tiles.push({ tx: xT, ty: yT, img: img });
             }).catch(function () {})
           );
@@ -67,6 +67,7 @@
   async function fetchIgnOrtofoto(projection, options) {
     const b = projection.bounds;
     const preferredSize = (options && options.textureSize) || GW.CONFIG.PNOA_TEXTURE_SIZE;
+    const signal = (options && options.signal) || null;
     const centerLat = (b.minLat + b.maxLat) * 0.5;
     const centerLon = (b.minLon + b.maxLon) * 0.5;
     const inSpain = GW.Geo && GW.Geo.isInsideSpain ? GW.Geo.isInsideSpain(centerLat, centerLon) : true;
@@ -87,14 +88,14 @@
 
     if (inSpain) {
       try {
-        img = await loadCorsImage(buildWmsUrl(preferredSize));
+        img = await loadCorsImage(buildWmsUrl(preferredSize), 9000, signal);
         hasImagery = true;
       } catch (err) {
         if (preferredSize > 1024) {
           try {
             usedSize = 1024;
             sourceName = 'IGN PNOA 1K';
-            img = await loadCorsImage(buildWmsUrl(1024));
+            img = await loadCorsImage(buildWmsUrl(1024), 7500, signal);
             hasImagery = true;
           } catch (err2) {
             console.warn('[IGN PNOA] Fallback a ESRI World Imagery:', err2);
@@ -114,7 +115,7 @@
       ctx.drawImage(img, 0, 0, usedSize, usedSize);
     } else {
       // Satélite mundial ESRI (fuera de España o si IGN PNOA no responde)
-      const esriOk = await renderEsriWorldImageryToCanvas(projection, canvas);
+      const esriOk = (signal && signal.aborted) ? false : await renderEsriWorldImageryToCanvas(projection, canvas, signal);
       if (esriOk) {
         hasImagery = true;
         sourceName = 'Satélite Global (ESRI)';
@@ -125,6 +126,10 @@
       }
     }
 
+    return finalizeOrtoFromCanvas(canvas, usedSize, hasImagery, sourceName);
+  }
+
+  function finalizeOrtoFromCanvas(canvas, usedSize, hasImagery, sourceName) {
     // Muestreamos a 512x512 para detección rápida de vegetación y síntesis PBR (normal/roughness/agua)
     const analysisDim = 512;
     const analysisCanvas = document.createElement('canvas');
@@ -166,6 +171,68 @@
       size: usedSize,
       sourceName: sourceName
     };
+  }
+
+  function exportCanvasToBlob(canvas, quality) {
+    return new Promise(function (resolve) {
+      if (!canvas || !canvas.width || !canvas.height) {
+        resolve(null);
+        return;
+      }
+      try {
+        if (canvas.toBlob) {
+          canvas.toBlob(function (blob) { resolve(blob || null); }, 'image/jpeg', quality || 0.86);
+        } else {
+          resolve(null);
+        }
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  }
+
+  async function restoreOrtoFromBlob(blob, usedSize, sourceName) {
+    if (!blob) return null;
+    const dim = usedSize || 1024;
+    const canvas = document.createElement('canvas');
+    canvas.width = dim;
+    canvas.height = dim;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+    let drew = false;
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const bmp = await createImageBitmap(blob);
+        ctx.drawImage(bmp, 0, 0, dim, dim);
+        if (bmp.close) bmp.close();
+        drew = true;
+      } catch (e) { /* fallback Image */ }
+    }
+
+    if (!drew) {
+      const objUrl = URL.createObjectURL(blob);
+      try {
+        await new Promise(function (resolve, reject) {
+          const img = new Image();
+          img.onload = function () {
+            ctx.drawImage(img, 0, 0, dim, dim);
+            resolve();
+          };
+          img.onerror = function () { reject(new Error('Blob ortofoto corrupto')); };
+          img.src = objUrl;
+        });
+        drew = true;
+      } finally {
+        URL.revokeObjectURL(objUrl);
+      }
+    }
+
+    if (!drew) {
+      canvas.width = 0;
+      canvas.height = 0;
+      return null;
+    }
+    return finalizeOrtoFromCanvas(canvas, dim, true, sourceName || 'Ortofoto (Caché IDB)');
   }
 
   /**
@@ -299,12 +366,53 @@
     return { trees: trees, bushes: bushes };
   }
 
-  function loadCorsImage(url) {
+  function loadCorsImage(url, timeoutMs, signal) {
     return new Promise(function (resolve, reject) {
+      if (signal && signal.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
+      }
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.onload = function () { resolve(img); };
-      img.onerror = function () { reject(new Error('Error cargando imagen ' + url)); };
+      let settled = false;
+
+      const cleanup = function () {
+        clearTimeout(timer);
+        if (signal) signal.removeEventListener('abort', onAbort);
+      };
+      const onAbort = function () {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        img.onload = null;
+        img.onerror = null;
+        img.src = '';
+        reject(new DOMException('Aborted', 'AbortError'));
+      };
+      const timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        img.onload = null;
+        img.onerror = null;
+        img.src = '';
+        reject(new Error('Timeout cargando imagen ' + url));
+      }, timeoutMs || 9000);
+
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+
+      img.onload = function () {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(img);
+      };
+      img.onerror = function () {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('Error cargando imagen ' + url));
+      };
       img.src = url;
     });
   }
@@ -312,6 +420,8 @@
   GW.Sources = GW.Sources || {};
   GW.Sources.IgnOrtofoto = {
     fetchIgnOrtofoto: fetchIgnOrtofoto,
-    detectVegetationFromOrtofoto: detectVegetationFromOrtofoto
+    detectVegetationFromOrtofoto: detectVegetationFromOrtofoto,
+    exportCanvasToBlob: exportCanvasToBlob,
+    restoreOrtoFromBlob: restoreOrtoFromBlob
   };
 })(window.GeoWorld = window.GeoWorld || {});

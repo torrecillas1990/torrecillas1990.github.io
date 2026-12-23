@@ -237,6 +237,18 @@
       },
       setWireframe: function (enabled) {
         mat.wireframe = enabled;
+      },
+      dispose: function () {
+        customUniforms.uDetailMap.value = null;
+        customUniforms.uRockMap.value = null;
+        customUniforms.uSandMap.value = null;
+        customUniforms.uGrassMap.value = null;
+        customUniforms.uWaterMask.value = null;
+        customUniforms.uHydroMask.value = null;
+        if (waterCtrl && waterCtrl.mesh) {
+          if (waterCtrl.mesh.geometry) waterCtrl.mesh.geometry.dispose();
+          if (waterCtrl.mesh.material) waterCtrl.mesh.material.dispose();
+        }
       }
     };
   }

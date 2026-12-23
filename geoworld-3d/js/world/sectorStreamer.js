@@ -8,6 +8,16 @@
 (function (GW) {
   'use strict';
 
+  function yieldFrame() {
+    return new Promise(function (resolve) {
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(function () { resolve(); });
+      } else {
+        setTimeout(resolve, 0);
+      }
+    });
+  }
+
   function sectorKey(gx, gz) {
     return gx + ',' + gz;
   }
@@ -56,6 +66,8 @@
 
       this.autoStreamEnabled = true;
       this.smartViewEnabled = true;
+      this.usePersistentCache = true;
+      this.cacheHitsCount = 0;
       this.useCorsRelay = true;
       this.graphicsQuality = 'high';
       this.layerFlags = {
@@ -79,6 +91,7 @@
       this.loadedSectors = new Map();
       this.loadingSectors = new Map();
       this.loadingPlaceholders = new Map();
+      this.activeAbortControllers = new Map();
       this.rawCache = new Map();
       this.failedCooldown = new Map();
 
@@ -112,8 +125,24 @@
      * Cancela al instante cualquier descarga/temporizador en curso y borra por completo
      * todos los sectores, placeholders, caché en RAM/VRAM y muestreadores del mundo anterior.
      */
+    _abortSectorFetch(key) {
+      const ctrl = this.activeAbortControllers.get(key);
+      if (ctrl) {
+        try { ctrl.abort(); } catch (e) { /* noop */ }
+        this.activeAbortControllers.delete(key);
+      }
+    }
+
+    _abortAllFetches() {
+      this.activeAbortControllers.forEach(function (ctrl) {
+        try { ctrl.abort(); } catch (e) { /* noop */ }
+      });
+      this.activeAbortControllers.clear();
+    }
+
     cancelAndPurgeAll(preserveStats) {
       this.sessionId++;
+      this._abortAllFetches();
       if (this._pumpTimer !== null) {
         clearTimeout(this._pumpTimer);
         this._pumpTimer = null;
@@ -161,6 +190,7 @@
       if (opts.graphicsQuality) this.graphicsQuality = opts.graphicsQuality;
       if (opts.autoStreamEnabled != null) this.autoStreamEnabled = Boolean(opts.autoStreamEnabled);
       if (opts.smartViewEnabled != null) this.smartViewEnabled = Boolean(opts.smartViewEnabled);
+      if (opts.usePersistentCache != null) this.usePersistentCache = Boolean(opts.usePersistentCache);
 
       const chunkRadius = radiusMeters || GW.CONFIG.CHUNK_RADIUS_METERS || 140;
       this.anchorProjection = new GW.Geo.LocalProjection(lat, lon, chunkRadius);
@@ -260,11 +290,21 @@
         }
       }
 
+      // Abortar en el acto cualquier descarga en curso de sectores que ya quedaron lejos (cheb >= 2)
+      const selfRef = this;
+      this.loadingSectors.forEach(function (info, key) {
+        const chebLoad = Math.max(Math.abs(info.gx - sc.gx), Math.abs(info.gz - sc.gz));
+        if (chebLoad >= 2) {
+          selfRef._abortSectorFetch(key);
+        }
+      });
+
       if (keysToRemove.length > 0) {
         for (let i = 0; i < keysToRemove.length; i++) {
           this._unmountSector(keysToRemove[i]);
         }
         this._pruneRawCache();
+        this._pruneUnusedFacadeCache(18);
         this._rebuildAggregates();
         this._notifyWorldUpdated(null, true, false);
       }
@@ -436,7 +476,11 @@
       this._createLoadingPlaceholder(item.key, sectorProj.bounds);
       this._notifyStreamingStatus();
 
-      const fromCache = this.rawCache.has(item.key);
+      const fromIdbHint = Boolean(
+        this.usePersistentCache && GW.Sources && GW.Sources.SectorCacheDB &&
+        GW.Sources.SectorCacheDB.hasFastHint(sectorProj.bounds)
+      );
+      const fromCache = this.rawCache.has(item.key) || fromIdbHint;
       const elapsed = Date.now() - this.lastFetchFinishedAt;
       const waitMs = fromCache ? 16 : Math.max(0, (GW.CONFIG.STREAM_DELAY_MS || 480) - elapsed);
 
@@ -448,8 +492,10 @@
           return;
         }
         try {
-          await self._loadAndMountSector(item.gx, item.gz, mySession, false);
-          if (!fromCache) self.lastFetchFinishedAt = Date.now();
+          const mountedSec = await self._loadAndMountSector(item.gx, item.gz, mySession, false);
+          if (!fromCache && mountedSec && (!mountedSec.meta || !mountedSec.meta.fromIdbCache)) {
+            self.lastFetchFinishedAt = Date.now();
+          }
         } catch (err) {
           console.warn('[SectorStreamer] Error cargando sector ' + item.key + ':', err);
           self.failedCooldown.set(item.key, Date.now() + 12000);
@@ -528,22 +574,155 @@
           ? (this.graphicsQuality === 'high' ? GW.CONFIG.PNOA_TEXTURE_SIZE : 1024)
           : (this.graphicsQuality === 'high' ? (GW.CONFIG.NEIGHBOR_PNOA_SIZE || 1024) : 1024);
 
-        const [relieveRes, ortoRes, osmCombinedRes, catWfsRes] = await Promise.allSettled([
-          GW.Sources.IgnRelieve.fetchTerrainElevation(sectorProj),
-          GW.Sources.IgnOrtofoto.fetchIgnOrtofoto(sectorProj, { textureSize: pnoaSize }),
-          GW.Sources.OsmCalles.fetchCombinedOverpass(sectorProj, true),
-          GW.Sources.Catastro.tryFetchCatastroWfsParallel(sectorProj, this.useCorsRelay)
-        ]);
+        const reportProgress = (isOrigin && this.callbacks.onLoadProgress)
+          ? this.callbacks.onLoadProgress
+          : null;
 
-        if (mySession !== this.sessionId) {
-          if (ortoRes.status === 'fulfilled' && ortoRes.value) {
-            this._disposeRawOrto(ortoRes.value);
+        let sampler = null;
+        let orto = null;
+        let osmRawData = null;
+        let prefetchedWfsBlds = null;
+        let relieveOk = false;
+        let osmOk = false;
+        let fromIdbCache = false;
+
+        // 1. Intentar recarga instantánea desde caché persistente IndexedDB (cero peticiones a Overpass/PNOA)
+        if (this.usePersistentCache && GW.Sources && GW.Sources.SectorCacheDB) {
+          try {
+            const cachedRec = await GW.Sources.SectorCacheDB.getSector(sectorProj.bounds);
+            if (mySession !== this.sessionId) return null;
+            if (cachedRec && cachedRec.dem && cachedRec.dem.gridBuffer && cachedRec.orto && cachedRec.orto.blob) {
+              if (reportProgress) {
+                reportProgress({
+                  pct: 68,
+                  stage: 'Recargando sector al instante desde caché IndexedDB...',
+                  flags: { dem: true, orto: true, osm: true, cat: true }
+                });
+              }
+              const restoredOrto = await GW.Sources.IgnOrtofoto.restoreOrtoFromBlob(
+                cachedRec.orto.blob,
+                cachedRec.orto.size || pnoaSize,
+                cachedRec.orto.sourceName
+              );
+              if (mySession !== this.sessionId) {
+                if (restoredOrto) this._disposeRawOrto(restoredOrto);
+                return null;
+              }
+              if (restoredOrto) {
+                const demGrid = new Float32Array(cachedRec.dem.gridBuffer.slice(0));
+                sampler = new GW.Sources.IgnRelieve.ElevationSampler(
+                  sectorProj,
+                  demGrid,
+                  cachedRec.dem.cols,
+                  cachedRec.dem.rows,
+                  cachedRec.dem.sourceName || 'MDT DEM HD'
+                );
+                orto = restoredOrto;
+                osmRawData = cachedRec.osmRawData || null;
+                if (
+                  cachedRec.catWfs &&
+                  cachedRec.catWfs.buildings &&
+                  Math.abs((cachedRec.catWfs.originLat || 0) - sectorProj.originLat) < 1e-5 &&
+                  Math.abs((cachedRec.catWfs.originLon || 0) - sectorProj.originLon) < 1e-5
+                ) {
+                  prefetchedWfsBlds = cachedRec.catWfs.buildings;
+                }
+                relieveOk = true;
+                osmOk = Boolean(osmRawData);
+                fromIdbCache = true;
+                this.cacheHitsCount++;
+              }
+            }
+          } catch (cacheErr) {
+            console.warn('[SectorCacheDB] Error leyendo sector cacheado, pasando a red:', cacheErr);
           }
-          return null;
         }
 
-        const osmRawData = osmCombinedRes.status === 'fulfilled' ? osmCombinedRes.value : null;
-        const prefetchedWfsBlds = catWfsRes.status === 'fulfilled' ? catWfsRes.value : null;
+        // 2. Si no estaba en disco, descargar en paralelo con AbortController + timeout por fuente
+        if (!fromIdbCache) {
+          const fetchCtrl = new AbortController();
+          this.activeAbortControllers.set(key, fetchCtrl);
+          const signal = fetchCtrl.signal;
+
+          const doneFlags = { dem: false, orto: false, osm: false, cat: false };
+          const emitFetchProgress = function (doneKey) {
+            if (doneKey) doneFlags[doneKey] = true;
+            if (!reportProgress) return;
+            const cnt = (doneFlags.dem ? 1 : 0) + (doneFlags.orto ? 1 : 0) + (doneFlags.osm ? 1 : 0) + (doneFlags.cat ? 1 : 0);
+            reportProgress({
+              pct: 12 + cnt * 16,
+              stage: 'Descargando fuentes geoespaciales (' + cnt + '/4)...',
+              flags: Object.assign({}, doneFlags)
+            });
+          };
+          emitFetchProgress(null);
+
+          let relieveRes, ortoRes, osmCombinedRes, catWfsRes;
+          try {
+            [relieveRes, ortoRes, osmCombinedRes, catWfsRes] = await Promise.allSettled([
+              GW.Sources.IgnRelieve.fetchTerrainElevation(sectorProj, signal).finally(function () { emitFetchProgress('dem'); }),
+              GW.Sources.IgnOrtofoto.fetchIgnOrtofoto(sectorProj, { textureSize: pnoaSize, signal: signal }).finally(function () { emitFetchProgress('orto'); }),
+              GW.Sources.OsmCalles.fetchCombinedOverpass(sectorProj, true, signal).finally(function () { emitFetchProgress('osm'); }),
+              GW.Sources.Catastro.tryFetchCatastroWfsParallel(sectorProj, this.useCorsRelay, signal).finally(function () { emitFetchProgress('cat'); })
+            ]);
+          } finally {
+            if (this.activeAbortControllers.get(key) === fetchCtrl) {
+              this.activeAbortControllers.delete(key);
+            }
+          }
+
+          if (signal.aborted || mySession !== this.sessionId) {
+            if (ortoRes && ortoRes.status === 'fulfilled' && ortoRes.value) {
+              this._disposeRawOrto(ortoRes.value);
+            }
+            return null;
+          }
+
+          osmRawData = osmCombinedRes.status === 'fulfilled' ? osmCombinedRes.value : null;
+          prefetchedWfsBlds = catWfsRes.status === 'fulfilled' ? catWfsRes.value : null;
+          relieveOk = relieveRes.status === 'fulfilled';
+          osmOk = osmCombinedRes.status === 'fulfilled';
+
+          sampler = relieveOk
+            ? relieveRes.value
+            : new GW.Sources.IgnRelieve.ElevationSampler(sectorProj, new Float32Array(65 * 65), 65, 65, 'Plano (0m)');
+
+          orto = ortoRes.status === 'fulfilled'
+            ? ortoRes.value
+            : { texture: null, imageData: null, hasImageData: false, sourceName: 'Error' };
+
+          // Persistir en IndexedDB en segundo plano (sin bloquear el montaje ni guardar respuestas fallidas)
+          if (this.usePersistentCache && GW.Sources && GW.Sources.SectorCacheDB && (osmOk || orto.hasImageData) && orto.canvas) {
+            const selfForSave = this;
+            const boundsCopy = Object.assign({}, sectorProj.bounds);
+            const demPayload = {
+              gridBuffer: sampler.grid.buffer.slice(0),
+              cols: sampler.cols,
+              rows: sampler.rows,
+              sourceName: sampler.sourceName
+            };
+            const ortoSizeSave = orto.size || pnoaSize;
+            const ortoNameSave = orto.sourceName;
+            const osmPayload = osmRawData;
+            const catPayload = (prefetchedWfsBlds && prefetchedWfsBlds.length > 0)
+              ? { buildings: prefetchedWfsBlds, originLat: sectorProj.originLat, originLon: sectorProj.originLon }
+              : null;
+
+            GW.Sources.IgnOrtofoto.exportCanvasToBlob(orto.canvas, 0.86).then(function (jpegBlob) {
+              if (!jpegBlob) return;
+              return GW.Sources.SectorCacheDB.putSector(boundsCopy, {
+                dem: demPayload,
+                orto: { blob: jpegBlob, size: ortoSizeSave, sourceName: ortoNameSave },
+                osmRawData: osmPayload,
+                catWfs: catPayload
+              });
+            }).then(function (saved) {
+              if (saved && selfForSave.callbacks.onCacheStatsChanged) {
+                selfForSave.callbacks.onCacheStatsChanged();
+              }
+            }).catch(function () {});
+          }
+        }
 
         let catData;
         try {
@@ -558,23 +737,13 @@
         }
 
         if (mySession !== this.sessionId) {
-          if (ortoRes.status === 'fulfilled' && ortoRes.value) {
-            this._disposeRawOrto(ortoRes.value);
-          }
+          this._disposeRawOrto(orto);
           return null;
         }
 
         const streets = osmRawData
           ? GW.Sources.OsmCalles.parseOsmStreetsFromData(osmRawData, sectorProj, true)
           : [];
-
-        const sampler = relieveRes.status === 'fulfilled'
-          ? relieveRes.value
-          : new GW.Sources.IgnRelieve.ElevationSampler(sectorProj, new Float32Array(65 * 65), 65, 65, 'Plano (0m)');
-
-        const orto = ortoRes.status === 'fulfilled'
-          ? ortoRes.value
-          : { texture: null, imageData: null, hasImageData: false, sourceName: 'Error' };
 
         const b = sectorProj.bounds;
         const ownedBuildings = (catData.buildings || []).filter(function (bld) {
@@ -583,6 +752,17 @@
             bld.centroid.z >= b.minZ && bld.centroid.z < b.maxZ
           );
         });
+
+        if (isOrigin && this.callbacks.onLoadProgress) {
+          this.callbacks.onLoadProgress({ pct: 80, stage: 'Analizando hidrología, vegetación y relieve...' });
+        }
+        if (!isOrigin) {
+          await yieldFrame();
+          if (mySession !== this.sessionId) {
+            this._disposeRawOrto(orto);
+            return null;
+          }
+        }
 
         // Detección híbrida de agua y playas (OSM + IGN PNOA + DEM) y acondicionamiento del relieve
         const osmHydro = (osmRawData && GW.Sources.Hydrology)
@@ -609,8 +789,9 @@
           vegData: vegData,
           catSource: catData.sourceName,
           catUsedFallback: catData.usedFallback,
-          relieveOk: relieveRes.status === 'fulfilled',
-          osmOk: osmCombinedRes.status === 'fulfilled'
+          relieveOk: relieveOk,
+          osmOk: osmOk,
+          fromIdbCache: fromIdbCache
         };
 
         this.rawCache.set(key, raw);
@@ -680,6 +861,19 @@
       buildingsCtrl.setPnoaRoofs(this.layerFlags.pnoaRoofs);
       buildingsCtrl.setWindowGlow(this.nightIntensity * 1.05);
       sectorGroup.add(buildingsCtrl.group);
+
+      if (isOrigin && this.callbacks.onLoadProgress) {
+        this.callbacks.onLoadProgress({ pct: 92, stage: 'Construyendo calles, puentes, barcos y vegetación...' });
+      }
+      if (!isOrigin) {
+        await yieldFrame();
+        if (mySession !== this.sessionId) {
+          this._disposeGroupTree(sectorGroup);
+          if (terrainCtrl.dispose) terrainCtrl.dispose();
+          if (buildingsCtrl.dispose) buildingsCtrl.dispose();
+          return null;
+        }
+      }
 
       const bridgesCtrl = GW.Builders.BridgePier
         ? GW.Builders.BridgePier.buildBridgesAndPiers(raw.streets, raw.hydrology, this.compositeSampler)
@@ -777,6 +971,7 @@
           ortoHasData: Boolean(raw.orto.hasImageData),
           relieveOk: raw.relieveOk,
           osmOk: raw.osmOk,
+          fromIdbCache: Boolean(raw.fromIdbCache),
           hydroSummary: raw.hydrology ? raw.hydrology.summaryLabel : 'Seco',
           hasWater: Boolean(raw.hydrology && raw.hydrology.hasWater),
           hasBeach: Boolean(raw.hydrology && raw.hydrology.hasBeach),
@@ -796,12 +991,18 @@
       const sec = this.loadedSectors.get(key);
       if (!sec) return;
       this.worldRoot.remove(sec.group);
+      if (sec.terrainCtrl && sec.terrainCtrl.dispose) sec.terrainCtrl.dispose();
       if (sec.buildingsCtrl && sec.buildingsCtrl.dispose) sec.buildingsCtrl.dispose();
       if (sec.streetsCtrl && sec.streetsCtrl.dispose) sec.streetsCtrl.dispose();
       this._disposeSectorMeshes(sec);
       this.loadedSectors.delete(key);
       if (this.compositeSampler) this.compositeSampler.removeSectorSampler(key);
       this.totalUnloadedCount++;
+      if ((GW.CONFIG.STREAM_MAX_CACHE || 0) === 0 && this.rawCache.has(key)) {
+        const deadRaw = this.rawCache.get(key);
+        this.rawCache.delete(key);
+        this._disposeRawSector(deadRaw);
+      }
 
       // Soltar referencias para GC inmediato
       sec.terrainCtrl = null;
@@ -900,6 +1101,64 @@
       }
     }
 
+    _pruneUnusedFacadeCache(keepUnused) {
+      if (!GW.Builders || !GW.Builders.ProceduralFacades || !GW.Builders.ProceduralFacades.pruneUnusedMaterials) return 0;
+      const activeMats = new Set();
+      this.loadedSectors.forEach(function (sec) {
+        if (!sec.walls) return;
+        for (let i = 0; i < sec.walls.length; i++) {
+          const w = sec.walls[i];
+          if (w.defaultMaterial) activeMats.add(w.defaultMaterial);
+        }
+      });
+      return GW.Builders.ProceduralFacades.pruneUnusedMaterials(activeMats, keepUnused != null ? keepUnused : 18);
+    }
+
+    /**
+     * Limpieza manual profunda sin perder el sector actual donde está el usuario:
+     * desmonta sectores secundarios lejanos, vacía rawCache, poda fachadas procedurales no usadas y teselas DEM antiguas.
+     */
+    forceMemoryCleanup() {
+      const curKey = sectorKey(this.currentFocusSector.gx, this.currentFocusSector.gz);
+      const fx = this.lastFocusWorld.x;
+      const fz = this.lastFocusWorld.z;
+      const keepMax = 3; // Mantener solo sector actual + 2 vecinos más cercanos
+      let removedSectors = 0;
+
+      if (this.loadedSectors.size > keepMax) {
+        const list = [];
+        this.loadedSectors.forEach(function (sec, key) {
+          list.push({
+            key: key,
+            isCurrent: key === curKey,
+            dist: distanceToBoundsEdge(fx, fz, sec.bounds)
+          });
+        });
+        list.sort(function (a, b) {
+          if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+          return a.dist - b.dist;
+        });
+        for (let i = keepMax; i < list.length; i++) {
+          if (!list[i].isCurrent) {
+            this._unmountSector(list[i].key);
+            removedSectors++;
+          }
+        }
+      }
+
+      this._pruneRawCache();
+      const prunedMats = this._pruneUnusedFacadeCache(0);
+      if (GW.Sources && GW.Sources.IgnRelieve && GW.Sources.IgnRelieve.pruneTileCache) {
+        GW.Sources.IgnRelieve.pruneTileCache(8);
+      }
+
+      if (removedSectors > 0) {
+        this._rebuildAggregates();
+        this._notifyWorldUpdated(null, true, false);
+      }
+      return { removedSectors: removedSectors, prunedMaterials: prunedMats };
+    }
+
     _clearAllRawCache() {
       const self = this;
       this.rawCache.forEach(function (raw) {
@@ -912,6 +1171,7 @@
       const self = this;
       this.loadedSectors.forEach(function (sec) {
         self.worldRoot.remove(sec.group);
+        if (sec.terrainCtrl && sec.terrainCtrl.dispose) sec.terrainCtrl.dispose();
         if (sec.buildingsCtrl && sec.buildingsCtrl.dispose) sec.buildingsCtrl.dispose();
         if (sec.streetsCtrl && sec.streetsCtrl.dispose) sec.streetsCtrl.dispose();
         self._disposeSectorMeshes(sec);
@@ -1117,6 +1377,10 @@
         );
       }
       this._notifyStreamingStatus();
+    }
+
+    setPersistentCacheEnabled(enabled) {
+      this.usePersistentCache = Boolean(enabled);
     }
 
     setSmartViewEnabled(enabled) {

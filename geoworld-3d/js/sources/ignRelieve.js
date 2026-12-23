@@ -223,12 +223,12 @@
     }
   }
 
-  async function fetchTerrainElevation(projection) {
+  async function fetchTerrainElevation(projection, signal) {
     const dim = (GW.CONFIG.TERRAIN_SEGMENTS || 96) + 1;
     const cols = dim;
     const rows = dim;
     try {
-      const grid = await fetchTerrariumGrid(projection, cols, rows);
+      const grid = await fetchTerrariumGrid(projection, cols, rows, signal);
       return new ElevationSampler(projection, grid, cols, rows, 'MDT DEM HD');
     } catch (err) {
       console.warn('[Relieve] Error cargando DEM, usando terreno plano:', err);
@@ -264,7 +264,7 @@
     return (n1 + n2 + n3) * 0.55 * w;
   }
 
-  async function fetchTerrariumGrid(projection, cols, rows) {
+  async function fetchTerrariumGrid(projection, cols, rows, signal) {
     const z = 14;
     const b = projection.bounds;
 
@@ -294,7 +294,7 @@
             .replace('{x}', xTile)
             .replace('{y}', yTile);
           promises.push(
-            loadImageData(url).then(function (imgData) {
+            loadImageData(url, 8000, signal).then(function (imgData) {
               if (terrariumTileCache.size >= MAX_TILE_CACHE) {
                 const oldestKey = terrariumTileCache.keys().next().value;
                 terrariumTileCache.delete(oldestKey);
@@ -377,27 +377,83 @@
     return { tx: tx, ty: ty };
   }
 
-  function loadImageData(url) {
+  function loadImageData(url, timeoutMs, signal) {
     return new Promise(function (resolve, reject) {
+      if (signal && signal.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
+      }
       const img = new Image();
       img.crossOrigin = 'anonymous';
+      let settled = false;
+
+      const cleanup = function () {
+        clearTimeout(timer);
+        if (signal) signal.removeEventListener('abort', onAbort);
+      };
+      const onAbort = function () {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        img.onload = null;
+        img.onerror = null;
+        img.src = '';
+        reject(new DOMException('Aborted', 'AbortError'));
+      };
+      const timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        img.onload = null;
+        img.onerror = null;
+        img.src = '';
+        reject(new Error('Timeout cargando DEM ' + url));
+      }, timeoutMs || 8000);
+
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+
       img.onload = function () {
+        if (settled) return;
+        settled = true;
+        cleanup();
         const canvas = document.createElement('canvas');
         canvas.width = 256;
         canvas.height = 256;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         ctx.drawImage(img, 0, 0);
-        resolve(ctx.getImageData(0, 0, 256, 256));
+        const data = ctx.getImageData(0, 0, 256, 256);
+        canvas.width = 0;
+        canvas.height = 0;
+        resolve(data);
       };
-      img.onerror = function () { reject(new Error('Error cargando DEM ' + url)); };
+      img.onerror = function () {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('Error cargando DEM ' + url));
+      };
       img.src = url;
     });
+  }
+
+  function clearTileCache() {
+    terrariumTileCache.clear();
+  }
+
+  function pruneTileCache(maxKeep) {
+    const cap = Math.max(0, maxKeep != null ? maxKeep : 12);
+    while (terrariumTileCache.size > cap) {
+      const oldestKey = terrariumTileCache.keys().next().value;
+      terrariumTileCache.delete(oldestKey);
+    }
   }
 
   GW.Sources = GW.Sources || {};
   GW.Sources.IgnRelieve = {
     ElevationSampler: ElevationSampler,
     CompositeElevationSampler: CompositeElevationSampler,
-    fetchTerrainElevation: fetchTerrainElevation
+    fetchTerrainElevation: fetchTerrainElevation,
+    clearTileCache: clearTileCache,
+    pruneTileCache: pruneTileCache
   };
 })(window.GeoWorld = window.GeoWorld || {});

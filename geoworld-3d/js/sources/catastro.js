@@ -4,11 +4,19 @@
 
   let wfsFailedUntil = 0;
 
-  function fetchWithTimeout(url, options, timeoutMs) {
+  function fetchWithTimeout(url, options, timeoutMs, externalSignal) {
     const ctrl = new AbortController();
+    const onExtAbort = function () { ctrl.abort(); };
+    if (externalSignal) {
+      if (externalSignal.aborted) ctrl.abort();
+      else externalSignal.addEventListener('abort', onExtAbort, { once: true });
+    }
     const timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 15000);
     const opts = Object.assign({}, options || {}, { signal: ctrl.signal });
-    return fetch(url, opts).finally(function () { clearTimeout(timer); });
+    return fetch(url, opts).finally(function () {
+      clearTimeout(timer);
+      if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
+    });
   }
 
   async function fetchCatastroBuildings(projection, options) {
@@ -67,19 +75,21 @@
     return GW.Geo.isInsideSpain((b.minLat + b.maxLat) * 0.5, (b.minLon + b.maxLon) * 0.5);
   }
 
-  async function tryFetchCatastroWfsParallel(projection, useCorsRelay) {
+  async function tryFetchCatastroWfsParallel(projection, useCorsRelay, signal) {
     if (!useCorsRelay || Date.now() < wfsFailedUntil || !isProjectionInSpain(projection)) return null;
+    if (signal && signal.aborted) return null;
     try {
-      const blds = await fetchFromCatastroWFS(projection);
+      const blds = await fetchFromCatastroWFS(projection, signal);
       return blds && blds.length > 0 ? blds : null;
     } catch (err) {
+      if (signal && signal.aborted) return null;
       wfsFailedUntil = Date.now() + 60000;
       console.warn('[Catastro WFS] Fallback rápido a OSM:', err.message);
       return null;
     }
   }
 
-  async function fetchFromCatastroWFS(projection) {
+  async function fetchFromCatastroWFS(projection, signal) {
     const utm = projection.getUTMBBox();
     const bboxParam = utm.minE.toFixed(2) + ',' + utm.minN.toFixed(2) + ',' + utm.maxE.toFixed(2) + ',' + utm.maxN.toFixed(2);
     const srsParam = 'EPSG::' + utm.epsg;
@@ -98,7 +108,7 @@
 
     // Probar los candidatos en paralelo y quedarnos con el primero que responda XML válido (cero esperas encadenadas!)
     const attempts = candidateUrls.map(function (url) {
-      return fetchWithTimeout(url, {}, timeoutMs).then(function (res) {
+      return fetchWithTimeout(url, {}, timeoutMs, signal).then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.text();
       }).then(function (xmlText) {

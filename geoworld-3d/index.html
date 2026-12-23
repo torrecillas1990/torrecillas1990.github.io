@@ -101,6 +101,20 @@
           <span class="status-label">Streaming</span>
           <span id="statusStreaming" class="pill pill-idle">Iniciando...</span>
         </div>
+        <div class="status-item">
+          <span class="status-label">Memoria GPU</span>
+          <span id="statusGpuMemory" class="pill pill-idle">0 geo · 0 tex</span>
+        </div>
+        <button id="purgeMemoryBtn" class="btn-secondary btn-mini" type="button" title="Libera sectores lejanos, texturas de fachadas no usadas y teselas DEM antiguas">🧹 Limpiar memoria ahora</button>
+        <label class="toggle" title="Guarda en IndexedDB cada sector visitado (DEM, ortofoto y OSM) para recargarlo al instante sin volver a consultar Overpass/PNOA">
+          <input type="checkbox" id="usePersistentCache" checked />
+          Caché persistente en disco (IndexedDB)
+        </label>
+        <div class="status-item">
+          <span class="status-label">Caché disco</span>
+          <span id="statusIdbCache" class="pill pill-idle">0 sec · 0 MB</span>
+        </div>
+        <button id="clearIdbCacheBtn" class="btn-ghost btn-mini" type="button" title="Borra todos los sectores guardados en IndexedDB para forzar descarga fresca">🗑️ Vaciar caché disco</button>
       </div>
       <div class="field-group">
         <label class="toggle" title="En 1ª persona solo construye, dibuja y descarga los edificios y sectores que el jugador realmente va a ver">
@@ -698,6 +712,10 @@
                 <input type="checkbox" id="startLod1" checked />
                 LOD1 lejanos (más FPS)
               </label>
+              <label class="toggle" style="grid-column:1/-1" title="Guarda sectores en IndexedDB para recargar lugares ya visitados al instante">
+                <input type="checkbox" id="startPersistentCache" checked />
+                Caché persistente en disco (recarga instantánea)
+              </label>
             </div>
             <div class="slider-row">
               <label for="startTrafficDensity">Tráfico y peatones (1ªP/Coche): <strong id="startTrafficDensityVal">100%</strong></label>
@@ -731,6 +749,15 @@
     <div class="loader-box">
       <div class="spinner"></div>
       <div id="loadingText">Cargando fuentes geoespaciales...</div>
+      <div class="loading-progress-track">
+        <div id="loadingProgressFill" class="loading-progress-fill"></div>
+      </div>
+      <div id="loadingStagePills" class="loading-stage-pills">
+        <span id="loadPillDem" class="pill pill-loading">DEM</span>
+        <span id="loadPillOrto" class="pill pill-loading">Ortofoto</span>
+        <span id="loadPillOsm" class="pill pill-loading">OSM</span>
+        <span id="loadPillCat" class="pill pill-loading">Catastro</span>
+      </div>
     </div>
   </div>
 
@@ -749,6 +776,9 @@
   <script src="./js/sources/facadePerspective.js"></script>
   <script src="./js/sources/facadeUvEditor.js"></script>
   <script src="./js/sources/facadeStorage.js"></script>
+  <script src="./js/sources/sectorCacheDb.js"></script>
+  <script src="./js/sources/panoramax.js"></script>
+  <script src="./js/sources/overtureBuildings.js"></script>
   <script src="./js/builders/terrainBuilder.js"></script>
   <script src="./js/builders/proceduralFacades.js"></script>
   <script src="./js/builders/roofBuilder.js"></script>

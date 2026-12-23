@@ -2031,3 +2031,27 @@ body.start-menu-open #hud {
     max-height: 210px;
   }
 }
+
+.loading-progress-track {
+  width: 280px;
+  max-width: 78vw;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.loading-progress-fill {
+  width: 10%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb, #38bdf8);
+  transition: width 0.22s ease-out;
+}
+
+.loading-stage-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}

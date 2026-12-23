@@ -20,19 +20,28 @@
   };
 
   let mirrorCursor = 0;
+  const mirrorCooldownUntil = new Map();
 
-  function fetchWithTimeout(url, options, timeoutMs) {
+  function fetchWithTimeout(url, options, timeoutMs, externalSignal) {
     const ctrl = new AbortController();
-    const timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 18000);
+    const onExtAbort = function () { ctrl.abort(); };
+    if (externalSignal) {
+      if (externalSignal.aborted) ctrl.abort();
+      else externalSignal.addEventListener('abort', onExtAbort, { once: true });
+    }
+    const timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 12000);
     const opts = Object.assign({}, options || {}, { signal: ctrl.signal });
-    return fetch(url, opts).finally(function () { clearTimeout(timer); });
+    return fetch(url, opts).finally(function () {
+      clearTimeout(timer);
+      if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
+    });
   }
 
   /**
    * Ejecuta UNA sola petición Overpass para descargar edificios y calles juntos por sector,
-   * rotando espejos automáticamente para evitar 429 en mundo abierto continuo.
+   * rotando espejos saludables automáticamente y soportando cancelación real (AbortSignal).
    */
-  async function fetchCombinedOverpass(projection, includeBuildings) {
+  async function fetchCombinedOverpass(projection, includeBuildings, signal) {
     const b = projection.bounds;
     const bbox = b.minLat.toFixed(6) + ',' + b.minLon.toFixed(6) + ',' + b.maxLat.toFixed(6) + ',' + b.maxLon.toFixed(6);
 
@@ -64,9 +73,24 @@
     let lastErr = null;
     const startIdx = mirrorCursor % endpoints.length;
     mirrorCursor++;
+    const now = Date.now();
 
-    for (let attempt = 0; attempt < endpoints.length; attempt++) {
-      const endpoint = endpoints[(startIdx + attempt) % endpoints.length];
+    // Priorizar espejos saludables (no en cooldown), dejando los enfriados como último recurso
+    const ordered = [];
+    const cooled = [];
+    for (let i = 0; i < endpoints.length; i++) {
+      const ep = endpoints[(startIdx + i) % endpoints.length];
+      const until = mirrorCooldownUntil.get(ep) || 0;
+      if (now >= until) ordered.push(ep);
+      else cooled.push(ep);
+    }
+    const candidates = ordered.concat(cooled);
+
+    for (let attempt = 0; attempt < candidates.length; attempt++) {
+      if (signal && signal.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      const endpoint = candidates[attempt];
       try {
         const res = await fetchWithTimeout(
           endpoint,
@@ -75,11 +99,20 @@
             headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
             body: 'data=' + encodeURIComponent(query)
           },
-          20000
+          12000,
+          signal
         );
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (!res.ok) {
+          if (res.status === 429 || res.status === 503 || res.status === 504) {
+            mirrorCooldownUntil.set(endpoint, Date.now() + 45000);
+          }
+          throw new Error('HTTP ' + res.status);
+        }
+        mirrorCooldownUntil.delete(endpoint);
         return await res.json();
       } catch (e) {
+        if (signal && signal.aborted) throw e;
+        mirrorCooldownUntil.set(endpoint, Date.now() + 30000);
         lastErr = e;
       }
     }
