@@ -35,6 +35,8 @@
         maxX: this.radiusMeters,
         minZ: -this.radiusMeters, // Norte
         maxZ: this.radiusMeters,  // Sur
+        centerX: 0,
+        centerZ: 0,
         sizeMeters: this.radiusMeters * 2
       };
 
@@ -71,6 +73,59 @@
         z >= this.bounds.minZ - m &&
         z <= this.bounds.maxZ + m
       );
+    }
+
+    createSectorProjection(gx, gz) {
+      const sSize = this.radiusMeters * 2;
+      const offsetX = gx * sSize;
+      const offsetZ = gz * sSize;
+      const minX = offsetX - this.radiusMeters;
+      const maxX = offsetX + this.radiusMeters;
+      const minZ = offsetZ - this.radiusMeters;
+      const maxZ = offsetZ + this.radiusMeters;
+
+      const sector = Object.create(LocalProjection.prototype);
+      sector.originLat = this.originLat;
+      sector.originLon = this.originLon;
+      sector.radiusMeters = this.radiusMeters;
+      sector.metersPerDegLat = this.metersPerDegLat;
+      sector.metersPerDegLon = this.metersPerDegLon;
+      const minLat = this.originLat - maxZ / this.metersPerDegLat;
+      const maxLat = this.originLat - minZ / this.metersPerDegLat;
+      const minLon = this.originLon + minX / this.metersPerDegLon;
+      const maxLon = this.originLon + maxX / this.metersPerDegLon;
+      const centerLon = (minLon + maxLon) * 0.5;
+      const dynUtmZone = Math.floor((centerLon + 180) / 6) + 1;
+
+      sector.utmZone = dynUtmZone;
+      sector.epsgCode = 25800 + dynUtmZone;
+      sector.gx = gx;
+      sector.gz = gz;
+      sector.key = gx + ',' + gz;
+
+      // Coordenadas exactas compartidas en las fronteras entre sectores adyacentes
+      sector.bounds = {
+        minLat: minLat,
+        maxLat: maxLat,
+        minLon: minLon,
+        maxLon: maxLon,
+        minX: minX,
+        maxX: maxX,
+        minZ: minZ,
+        maxZ: maxZ,
+        centerX: offsetX,
+        centerZ: offsetZ,
+        sizeMeters: sSize
+      };
+      return sector;
+    }
+
+    worldXZToSectorCoords(x, z) {
+      const sSize = this.radiusMeters * 2;
+      return {
+        gx: Math.floor((x + this.radiusMeters) / sSize),
+        gz: Math.floor((z + this.radiusMeters) / sSize)
+      };
     }
 
     getUTMBBox() {
@@ -290,6 +345,56 @@
     return { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ };
   }
 
+  /**
+   * Recorte exacto 2D de un segmento (ax,az)->(bx,bz) contra un rectángulo [minX,maxX]x[minZ,maxZ] (Liang-Barsky).
+   * Devuelve null si queda fuera o { t0, t1, x0, z0, x1, z1 } si intersecta.
+   */
+  function clipSegmentToBounds(ax, az, bx, bz, bounds) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    let t0 = 0.0;
+    let t1 = 1.0;
+
+    const p = [-dx, dx, -dz, dz];
+    const q = [ax - bounds.minX, bounds.maxX - ax, az - bounds.minZ, bounds.maxZ - az];
+
+    for (let i = 0; i < 4; i++) {
+      if (Math.abs(p[i]) < 1e-12) {
+        if (q[i] < 0) return null;
+      } else {
+        const r = q[i] / p[i];
+        if (p[i] < 0) {
+          if (r > t1) return null;
+          if (r > t0) t0 = r;
+        } else {
+          if (r < t0) return null;
+          if (r < t1) t1 = r;
+        }
+      }
+    }
+
+    if (t1 - t0 < 1e-5) return null;
+    return {
+      t0: t0,
+      t1: t1,
+      x0: ax + dx * t0,
+      z0: az + dz * t0,
+      x1: ax + dx * t1,
+      z1: az + dz * t1
+    };
+  }
+
+  /**
+   * Comprueba si unas coordenadas (lat, lon) caen dentro de España (Península, Baleares, Canarias, Ceuta/Melilla)
+   * para usar IGN PNOA + Catastro INSPIRE allí y satélite mundial ESRI + OSM en el resto del planeta.
+   */
+  function isInsideSpain(lat, lon) {
+    const inPeninsulaBal = (lat >= 35.8 && lat <= 43.95 && lon >= -9.55 && lon <= 4.55);
+    const inCanarias = (lat >= 27.55 && lat <= 29.55 && lon >= -18.3 && lon <= -13.25);
+    const inCeutaMelilla = (lat >= 35.15 && lat <= 36.0 && lon >= -5.5 && lon <= -2.8);
+    return inPeninsulaBal || inCanarias || inCeutaMelilla;
+  }
+
   GW.Geo = {
     LocalProjection: LocalProjection,
     latLonToUTM: latLonToUTM,
@@ -301,6 +406,8 @@
     dirXZToAzimuth: dirXZToAzimuth,
     formatCardinal: formatCardinal,
     pointInPolygonXZ: pointInPolygonXZ,
-    computeBBoxXZ: computeBBoxXZ
+    computeBBoxXZ: computeBBoxXZ,
+    clipSegmentToBounds: clipSegmentToBounds,
+    isInsideSpain: isInsideSpain
   };
 })(window.GeoWorld = window.GeoWorld || {});

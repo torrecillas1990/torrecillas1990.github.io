@@ -1,90 +1,350 @@
-// CONSTRUCTOR GEOMÉTRICO ROBUSTO DE EDIFICIOS 3D
-// - Coordenadas directas ENU sin ExtrudeGeometry (nunca espejados ni invertidos).
-// - Zócalo/cimentación independiente bajo rasante: puertas y fotos proyectadas quedan exactas a ras de calle.
-// - Patios interiores reales (holes), paredes individuales [0..1] sin espejado horizontal y tejados PNOA.
+// CONSTRUCTOR GEOMÉTRICO PBR DE EDIFICIOS 3D — LOD0 DETALLADO + LOD1 SIMPLIFICADO (CAJA/TEJADO SIN VENTANAS)
+// - LOD0 (cercano): fachadas individuales PBR con ventanas, balcones, patios, tejado PNOA y fachadas proyectadas.
+// - LOD1 (lejano intermedio): caja orientada al eje real del edificio (OBB) + cubierta plana sin ventanas,
+//   todo renderizado en solo 2 InstancedMesh GPU por sector (paredes mate + tejados) con cero carga de CPU/sombras.
+// - Mientras un edificio LOD0 espera en la cola diferida (time-slicing), se muestra su proxy LOD1 al instante.
 (function (GW) {
   'use strict';
 
-  const FACADE_PALETTES = [
-    { wall: '#e8dcc8', ground: '#c7b8a1', trim: '#b89f82', window: '#2d3f54', shutter: '#556b52' },
-    { wall: '#dfd3c3', ground: '#b6a898', trim: '#9c8c7a', window: '#283645', shutter: '#7a5143' },
-    { wall: '#ece4d7', ground: '#c4bfb6', trim: '#a69d91', window: '#2f4558', shutter: '#4f5d6b' },
-    { wall: '#e6c9a8', ground: '#be9e7c', trim: '#a87d56', window: '#2a3747', shutter: '#5d6c4e' },
-    { wall: '#d9dde0', ground: '#a9b0b8', trim: '#87919c', window: '#25384a', shutter: '#475569' }
-  ];
+  // Cachés globales compartidas entre todos los sectores (marcadas userData.shared = true)
+  let sharedStaticMats = null;
+  let sharedLod1Assets = null;
 
-  const textureCache = new Map();
+  const ZERO_MATRIX = new THREE.Matrix4().makeScale(0, 0, 0);
+  const TMP_OBJ = new THREE.Object3D();
 
-  function buildBuildingsGroup(buildings, projection, elevationSampler, pnoaTexture) {
+  function getSharedStaticMaterials() {
+    if (sharedStaticMats) return sharedStaticMats;
+    const solidRoof = new THREE.MeshStandardMaterial({ color: 0xa66146, roughness: 0.86, metalness: 0.04 });
+    const foundation = new THREE.MeshStandardMaterial({ color: 0x726f69, roughness: 0.96, metalness: 0.02 });
+    const parapet = new THREE.MeshStandardMaterial({ color: 0xcbc2b4, roughness: 0.84, metalness: 0.05 });
+    const courtyard = new THREE.MeshStandardMaterial({ color: 0xd0c9be, roughness: 0.92, metalness: 0.02 });
+    const rooftopBox = new THREE.MeshStandardMaterial({ color: 0xbdb5a8, roughness: 0.88, metalness: 0.05 });
+
+    solidRoof.userData.shared = true;
+    foundation.userData.shared = true;
+    parapet.userData.shared = true;
+    courtyard.userData.shared = true;
+    rooftopBox.userData.shared = true;
+
+    sharedStaticMats = {
+      solidRoof: solidRoof,
+      foundation: foundation,
+      parapet: parapet,
+      courtyard: courtyard,
+      rooftopBox: rooftopBox
+    };
+    return sharedStaticMats;
+  }
+
+  /**
+   * Geometrías y materiales ultra-ligeros compartidos para LOD1 (solo caja mate + tejado sin ventanas).
+   * Usa MeshLambertMaterial (sin PBR ni reflejos PMREM ni texturas) con sutil AO vertical en vértices.
+   */
+  function getSharedLod1Assets() {
+    if (sharedLod1Assets) return sharedLod1Assets;
+
+    // Caja unitaria apoyada en y=0..1 con sutil oclusión ambiental en la base
+    const wallGeo = new THREE.BoxGeometry(1, 1, 1);
+    wallGeo.translate(0, 0.5, 0);
+    const pos = wallGeo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const shade = pos.getY(i) < 0.5 ? 0.82 : 1.0;
+      colors[i * 3] = shade;
+      colors[i * 3 + 1] = shade;
+      colors[i * 3 + 2] = shade;
+    }
+    wallGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    wallGeo.userData.shared = true;
+
+    // Placa de cubierta plana apoyada en y=0..1 (se escala a 0.32m de grosor en el techo)
+    const roofGeo = new THREE.BoxGeometry(1.015, 1, 1.015);
+    roofGeo.translate(0, 0.5, 0);
+    roofGeo.userData.shared = true;
+
+    const wallMat = new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      vertexColors: true
+    });
+    wallMat.userData.shared = true;
+
+    const roofMat = new THREE.MeshLambertMaterial({
+      color: 0xffffff
+    });
+    roofMat.userData.shared = true;
+
+    sharedLod1Assets = {
+      wallGeo: wallGeo,
+      roofGeo: roofGeo,
+      wallMat: wallMat,
+      roofMat: roofMat
+    };
+    return sharedLod1Assets;
+  }
+
+  function setGlobalWindowGlow(intensity) {
+    if (GW.Builders.ProceduralFacades && GW.Builders.ProceduralFacades.setGlobalWindowGlow) {
+      GW.Builders.ProceduralFacades.setGlobalWindowGlow(intensity);
+    }
+  }
+
+  /**
+   * Asigna rol arquitectónico a cada pared del edificio ('front', 'side', 'blind'):
+   * - Las 1-2 paredes más largas reciben detalles principales (portal, marquesina, rosetón, balcón consistorial).
+   * - Las paredes medianas reciben fachadas laterales coherentes.
+   * - Aristas muy cortas en edificios complejos reciben medianera ciega.
+   */
+  function assignWallRoles(wallsForBuilding) {
+    if (!wallsForBuilding || wallsForBuilding.length === 0) return;
+    let maxLen = 0;
+    for (let i = 0; i < wallsForBuilding.length; i++) {
+      if (wallsForBuilding[i].length > maxLen) maxLen = wallsForBuilding[i].length;
+    }
+    let frontAssigned = 0;
+    for (let i = 0; i < wallsForBuilding.length; i++) {
+      const w = wallsForBuilding[i];
+      if (w.length >= maxLen * 0.82 && frontAssigned < 2) {
+        w.wallRole = 'front';
+        frontAssigned++;
+      } else if (wallsForBuilding.length > 4 && w.length < 2.8 && w.length < maxLen * 0.26) {
+        w.wallRole = 'blind';
+      } else {
+        w.wallRole = 'side';
+      }
+    }
+    if (frontAssigned === 0) wallsForBuilding[0].wallRole = 'front';
+  }
+
+  /**
+   * Calcula la caja orientada (OBB) alineada al eje dominante de las fachadas del edificio.
+   */
+  function computeBuildingOBB(ring, areaM2) {
+    let sumCos4 = 0;
+    let sumSin4 = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i];
+      const b = ring[(i + 1) % ring.length];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const lenSq = dx * dx + dz * dz;
+      if (lenSq < 0.04) continue;
+      const theta = Math.atan2(dz, dx);
+      sumCos4 += Math.cos(4 * theta) * lenSq;
+      sumSin4 += Math.sin(4 * theta) * lenSq;
+    }
+
+    const angle = (Math.abs(sumCos4) > 1e-6 || Math.abs(sumSin4) > 1e-6)
+      ? (Math.atan2(sumSin4, sumCos4) * 0.25)
+      : 0;
+
+    const ux = Math.cos(angle);
+    const uz = Math.sin(angle);
+    const vx = -uz;
+    const vz = ux;
+
+    let minU = Infinity, maxU = -Infinity;
+    let minV = Infinity, maxV = -Infinity;
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i];
+      const u = p.x * ux + p.z * uz;
+      const v = p.x * vx + p.z * vz;
+      if (u < minU) minU = u;
+      if (u > maxU) maxU = u;
+      if (v < minV) minV = v;
+      if (v > maxV) maxV = v;
+    }
+
+    let wU = Math.max(1.5, maxU - minU);
+    let wV = Math.max(1.5, maxV - minV);
+
+    // En plantas muy irregulares (L/U), ajustar ligeramente la caja para que no invada calles vecinas
+    const obbArea = wU * wV;
+    if (areaM2 > 0 && obbArea > 1) {
+      const fillRatio = areaM2 / obbArea;
+      if (fillRatio < 0.62) {
+        const shrink = Math.max(0.78, Math.sqrt(Math.min(1, fillRatio / 0.68)));
+        wU *= shrink;
+        wV *= shrink;
+      }
+    }
+
+    const cu = (minU + maxU) * 0.5;
+    const cv = (minV + maxV) * 0.5;
+    return {
+      cx: cu * ux + cv * vx,
+      cz: cu * uz + cv * vz,
+      wX: wU,
+      wZ: wV,
+      // En Three.js, rotation.y = -angle alinea +X local con (cos(angle), 0, sin(angle)) = (ux, 0, uz)
+      yaw: -angle
+    };
+  }
+
+  /**
+   * Muestrea el color dominante del tejado desde la ortofoto IGN PNOA en el centroide del edificio.
+   */
+  function sampleRoofColorFromOrto(ortoData, projection, x, z) {
+    const fallback = new THREE.Color(0xa66146);
+    if (!ortoData || !ortoData.imageData || !projection) return fallback;
+    const img = ortoData.imageData;
+    const uv = projection.xzToOrthoUV(x, z);
+    if (uv.u < 0 || uv.u > 1 || uv.v < 0 || uv.v > 1) return fallback;
+
+    const px = Math.min(img.width - 1, Math.max(0, Math.floor(uv.u * img.width)));
+    const py = Math.min(img.height - 1, Math.max(0, Math.floor((1 - uv.v) * img.height)));
+    // Promedio 3x3 píxeles para evitar ruido de sombras o antenas puntuales
+    let sr = 0, sg = 0, sb = 0, cnt = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = py + dy;
+      if (yy < 0 || yy >= img.height) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = px + dx;
+        if (xx < 0 || xx >= img.width) continue;
+        const idx = (yy * img.width + xx) * 4;
+        sr += img.data[idx];
+        sg += img.data[idx + 1];
+        sb += img.data[idx + 2];
+        cnt++;
+      }
+    }
+    if (cnt === 0) return fallback;
+    return new THREE.Color((sr / cnt) / 255, (sg / cnt) / 255, (sb / cnt) / 255);
+  }
+
+  function buildBuildingsGroup(buildings, projection, elevationSampler, ortoData, options) {
+    const opts = options || {};
+    const lazyMode = Boolean(opts.lazy);
+    const onBuildingBuilt = typeof opts.onBuildingBuilt === 'function' ? opts.onBuildingBuilt : null;
+
     const group = new THREE.Group();
     group.name = 'BuildingsGroup';
 
     const buildingRecords = [];
     const wallCatalog = [];
+    const staticMats = getSharedStaticMaterials();
+    const lod1Assets = getSharedLod1Assets();
+
+    const pnoaTex = ortoData && ortoData.texture ? ortoData.texture : ortoData;
+    const pnoaNormal = ortoData && ortoData.normalMap ? ortoData.normalMap : null;
+    const pnoaRough = ortoData && ortoData.roughnessMap ? ortoData.roughnessMap : null;
 
     const pnoaRoofMaterial = new THREE.MeshStandardMaterial({
-      map: pnoaTexture,
-      roughness: 0.9,
-      metalness: 0.02
-    });
-
-    const solidRoofMaterial = new THREE.MeshStandardMaterial({
-      color: 0xa66146,
+      map: pnoaTex,
+      normalMap: pnoaNormal,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: pnoaRough,
       roughness: 0.88,
       metalness: 0.04
     });
 
-    const foundationMaterial = new THREE.MeshStandardMaterial({
-      color: 0x7b7872,
-      roughness: 0.95,
-      metalness: 0.02
-    });
+    let pnoaRoofsEnabled = true;
+    let roofs3dEnabled = opts.roofs3dEnabled !== false;
 
-    const parapetMaterial = new THREE.MeshStandardMaterial({
-      color: 0xcbc2b4,
-      roughness: 0.85,
-      metalness: 0.05
-    });
+    // -------------------------------------------------------------------------
+    // InstancedMesh LOD1 para todo el sector (solo 2 draw calls para todos los edificios lejanos!)
+    // -------------------------------------------------------------------------
+    const bCount = buildings.length;
+    let lod1WallMesh = null;
+    let lod1RoofMesh = null;
+    let lod1Dirty = false;
+    const lod1BuildingIds = new Array(bCount);
+    const lod1PnoaRoofColors = new Array(bCount);
+    const solidTerracottaColor = new THREE.Color(0xa66146);
 
-    const courtyardWallMaterial = new THREE.MeshStandardMaterial({
-      color: 0xd6cfc4,
-      roughness: 0.92,
-      metalness: 0.02
-    });
+    if (bCount > 0) {
+      lod1WallMesh = new THREE.InstancedMesh(lod1Assets.wallGeo, lod1Assets.wallMat, bCount);
+      lod1RoofMesh = new THREE.InstancedMesh(lod1Assets.roofGeo, lod1Assets.roofMat, bCount);
+      lod1WallMesh.name = 'BuildingsLOD1_Walls';
+      lod1RoofMesh.name = 'BuildingsLOD1_Roofs';
+      lod1WallMesh.castShadow = false;
+      lod1WallMesh.receiveShadow = false;
+      lod1RoofMesh.castShadow = false;
+      lod1RoofMesh.receiveShadow = false;
+      lod1WallMesh.frustumCulled = false;
+      lod1RoofMesh.frustumCulled = false;
+      lod1WallMesh.userData = { isLod1: true, buildingIds: lod1BuildingIds };
+      lod1RoofMesh.userData = { isLod1: true, isRoof: true, buildingIds: lod1BuildingIds };
+      group.add(lod1WallMesh, lod1RoofMesh);
+    }
 
-    for (let bIdx = 0; bIdx < buildings.length; bIdx++) {
+    function writeLod1Slot(slotIdx, rec, active) {
+      if (!lod1WallMesh || !lod1RoofMesh) return;
+      if (!active) {
+        lod1WallMesh.setMatrixAt(slotIdx, ZERO_MATRIX);
+        lod1RoofMesh.setMatrixAt(slotIdx, ZERO_MATRIX);
+        lod1Dirty = true;
+        return;
+      }
+
+      const obb = rec.obb;
+      const baseY = rec.foundationBottomY;
+      const totalH = Math.max(2.6, rec.roofY - baseY);
+
+      TMP_OBJ.position.set(obb.cx, baseY, obb.cz);
+      TMP_OBJ.rotation.set(0, obb.yaw, 0);
+      TMP_OBJ.scale.set(obb.wX, totalH, obb.wZ);
+      TMP_OBJ.updateMatrix();
+      lod1WallMesh.setMatrixAt(slotIdx, TMP_OBJ.matrix);
+
+      // Cubierta superior simplificada (tejado sin ventanas ni peto)
+      TMP_OBJ.position.set(obb.cx, rec.roofY, obb.cz);
+      TMP_OBJ.rotation.set(0, obb.yaw, 0);
+      TMP_OBJ.scale.set(obb.wX, 0.32, obb.wZ);
+      TMP_OBJ.updateMatrix();
+      lod1RoofMesh.setMatrixAt(slotIdx, TMP_OBJ.matrix);
+
+      lod1Dirty = true;
+    }
+
+    const wallColTmp = new THREE.Color();
+
+    for (let bIdx = 0; bIdx < bCount; bIdx++) {
       const bld = buildings[bIdx];
-      const bGroup = new THREE.Group();
-      bGroup.name = 'Building_' + bld.id;
-
       let minGroundY = Infinity;
       let sumGroundY = 0;
-      for (let k = 0; k < bld.outerRing.length; k++) {
-        const y = elevationSampler.getSceneY(bld.outerRing[k].x, bld.outerRing[k].z);
+      let maxRadSq = 4.0;
+      const ring = bld.outerRing;
+      for (let k = 0; k < ring.length; k++) {
+        const y = elevationSampler.getSceneY(ring[k].x, ring[k].z);
         if (y < minGroundY) minGroundY = y;
         sumGroundY += y;
+        const dx = ring[k].x - bld.centroid.x;
+        const dz = ring[k].z - bld.centroid.z;
+        const rSq = dx * dx + dz * dz;
+        if (rSq > maxRadSq) maxRadSq = rSq;
       }
-      const avgGroundY = sumGroundY / bld.outerRing.length;
+
+      const avgGroundY = sumGroundY / ring.length;
       const foundationBottomY = minGroundY - GW.CONFIG.FOUNDATION_DEPTH;
-      const facadeBottomY = avgGroundY; // Fachada nace exactamente en rasante (puertas y fotos sin enterrar)
+      const facadeBottomY = avgGroundY;
       const roofY = avgGroundY + bld.heightMeters;
       const visibleHeight = Math.max(2.5, roofY - facadeBottomY);
+      const radiusXZ = Math.sqrt(maxRadSq);
+      const halfH = visibleHeight * 0.5;
+      const sphereRadius = Math.hypot(radiusXZ, halfH) + 1.5;
 
-      const palette = FACADE_PALETTES[hashString(bld.id) % FACADE_PALETTES.length];
-      const wallsForBuilding = [];
+      const styleInfo = GW.Builders.ProceduralFacades.classifyBuilding(bld);
+      const palette = styleInfo.palette;
+      bld.archType = styleInfo.type;
+      bld.archLabel = styleInfo.typeLabel;
+      bld.archVariant = styleInfo.variantName;
 
-      // 1. Zócalo/cimentación perimetral separado (tapa huecos en cuestas sin deformar fachadas)
-      const skirtGeo = buildBandGeometry(bld.outerRing, foundationBottomY, facadeBottomY + 0.05);
-      if (skirtGeo) {
-        const skirtMesh = new THREE.Mesh(skirtGeo, foundationMaterial);
-        skirtMesh.castShadow = true;
-        skirtMesh.receiveShadow = true;
-        skirtMesh.userData = { buildingId: bld.id };
-        bGroup.add(skirtMesh);
+      const obb = computeBuildingOBB(ring, bld.areaM2);
+      const pnoaRoofCol = sampleRoofColorFromOrto(ortoData, projection, bld.centroid.x, bld.centroid.z);
+
+      lod1BuildingIds[bIdx] = bld.id;
+      lod1PnoaRoofColors[bIdx] = pnoaRoofCol;
+
+      if (lod1WallMesh && lod1RoofMesh) {
+        wallColTmp.set(palette.wall);
+        lod1WallMesh.setColorAt(bIdx, wallColTmp);
+        lod1RoofMesh.setColorAt(bIdx, pnoaRoofCol);
+        lod1WallMesh.setMatrixAt(bIdx, ZERO_MATRIX);
+        lod1RoofMesh.setMatrixAt(bIdx, ZERO_MATRIX);
       }
 
-      // 2. Paredes exteriores individuales (v=0 en rasante de calle, v=1 en cornisa)
-      const ring = bld.outerRing;
+      const wallsForBuilding = [];
       for (let i = 0; i < ring.length; i++) {
         const p0 = ring[i];
         const p1 = ring[(i + 1) % ring.length];
@@ -95,44 +355,8 @@
 
         const nx = dz / wallLen;
         const nz = -dx / wallLen;
-
-        const wallGeo = new THREE.BufferGeometry();
-        const positions = new Float32Array([
-          p0.x, facadeBottomY, p0.z,
-          p0.x, roofY, p0.z,
-          p1.x, roofY, p1.z,
-          p1.x, facadeBottomY, p1.z
-        ]);
-        const normals = new Float32Array([
-          nx, 0, nz,
-          nx, 0, nz,
-          nx, 0, nz,
-          nx, 0, nz
-        ]);
-        // u=0 a la izquierda vista desde la calle (p1), u=1 a la derecha (p0) -> fotos sin espejado
-        const uvs = new Float32Array([
-          1, 0,
-          1, 1,
-          0, 1,
-          0, 0
-        ]);
-        wallGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        wallGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-        wallGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-        wallGeo.setIndex([0, 1, 2, 0, 2, 3]);
-
-        const proceduralTex = getProceduralFacadeTexture(bld.floors, wallLen, palette);
-        const wallMat = new THREE.MeshStandardMaterial({
-          map: proceduralTex,
-          roughness: 0.86,
-          metalness: 0.04
-        });
-
-        const wallMesh = new THREE.Mesh(wallGeo, wallMat);
-        wallMesh.castShadow = true;
-        wallMesh.receiveShadow = true;
-
         const wallUid = bld.id + '_w' + i;
+
         const wallEntry = {
           wallUid: wallUid,
           wallIndex: i,
@@ -147,81 +371,397 @@
           roofY: roofY,
           normal: { x: nx, z: nz },
           azimuthDeg: GW.Geo.dirXZToAzimuth(nx, nz),
-          mesh: wallMesh,
-          defaultMaterial: wallMat,
+          mesh: null,
+          defaultMaterial: null,
           hasProjectedPhoto: false
         };
-
-        wallMesh.userData = { buildingId: bld.id, wallUid: wallUid };
-        bGroup.add(wallMesh);
         wallsForBuilding.push(wallEntry);
         wallCatalog.push(wallEntry);
       }
+      assignWallRoles(wallsForBuilding);
 
-      // 3. Paredes interiores de patios de luces
-      if (bld.holes && bld.holes.length > 0) {
-        const holeGeo = buildCourtyardWallsGeometry(bld.holes, foundationBottomY, roofY);
-        if (holeGeo) {
-          const holeMesh = new THREE.Mesh(holeGeo, courtyardWallMaterial);
-          holeMesh.castShadow = true;
-          holeMesh.receiveShadow = true;
-          holeMesh.userData = { buildingId: bld.id };
-          bGroup.add(holeMesh);
-        }
-      }
+      const bGroup = new THREE.Group();
+      bGroup.name = 'Building_' + bld.id;
+      bGroup.visible = !lazyMode;
 
-      // 4. Tejado con triangulación robusta + UVs exactas de la ortofoto IGN PNOA
-      const roofGeo = buildRoofGeometry(bld.outerRing, bld.holes || [], roofY, projection);
-      let roofMesh = null;
-      if (roofGeo) {
-        roofMesh = new THREE.Mesh(roofGeo, pnoaRoofMaterial);
-        roofMesh.receiveShadow = true;
-        roofMesh.castShadow = true;
-        roofMesh.userData = { buildingId: bld.id, isRoof: true };
-        bGroup.add(roofMesh);
-      }
-
-      // 5. Peto/cornisa perimetral
-      const parapetGeo = buildBandGeometry(bld.outerRing, roofY, roofY + GW.CONFIG.PARAPET_HEIGHT);
-      if (parapetGeo) {
-        const parapetMesh = new THREE.Mesh(parapetGeo, parapetMaterial);
-        parapetMesh.castShadow = true;
-        parapetMesh.userData = { buildingId: bld.id };
-        bGroup.add(parapetMesh);
-      }
-
-      group.add(bGroup);
-      buildingRecords.push({
+      const rec = {
         building: bld,
         group: bGroup,
-        roofMesh: roofMesh,
+        roofMesh: null,
+        parapetMesh: null,
+        roof3dGroup: null,
+        roof3dHideParapet: false,
+        roof3dLabel: 'Tejado',
+        roof3dShadowMeshes: [],
+        shadowMeshes: [],
         walls: wallsForBuilding,
         avgGroundY: avgGroundY,
-        roofY: roofY
-      });
+        foundationBottomY: foundationBottomY,
+        roofY: roofY,
+        visibleHeight: visibleHeight,
+        radiusXZ: radiusXZ,
+        obb: obb,
+        lod1Slot: bIdx,
+        lodState: 0, // 0 = oculto, 1 = LOD1 caja/tejado, 2 = LOD0 detallado
+        boundingSphere: new THREE.Sphere(
+          new THREE.Vector3(bld.centroid.x, avgGroundY + halfH, bld.centroid.z),
+          sphereRadius
+        ),
+        styleInfo: styleInfo,
+        palette: palette,
+        built: false,
+        disposed: false,
+        shadowsEnabled: true,
+        ensureBuilt: null,
+        setShadows: null,
+        setLod: null,
+        setProceduralStyle: null
+      };
+
+      for (let i = 0; i < wallsForBuilding.length; i++) {
+        wallsForBuilding[i].buildingRecord = rec;
+      }
+
+      rec.ensureBuilt = function () {
+        if (rec.built || rec.disposed) return false;
+        materializeBuildingRecord(rec, projection, pnoaRoofsEnabled ? pnoaRoofMaterial : staticMats.solidRoof, staticMats, roofs3dEnabled);
+        group.add(rec.group);
+        rec.built = true;
+        if (onBuildingBuilt) onBuildingBuilt(rec);
+        return true;
+      };
+
+      rec.setShadows = function (enabled) {
+        const want = Boolean(enabled);
+        if (rec.shadowsEnabled === want) return;
+        rec.shadowsEnabled = want;
+        if (!rec.built) return;
+        for (let m = 0; m < rec.shadowMeshes.length; m++) {
+          rec.shadowMeshes[m].castShadow = want;
+        }
+        for (let m = 0; m < rec.roof3dShadowMeshes.length; m++) {
+          rec.roof3dShadowMeshes[m].castShadow = want;
+        }
+      };
+
+      /**
+       * Cambia el estado de visibilidad/LOD del edificio sin crear basura en memoria:
+       * 0 = Oculto | 1 = LOD1 simplificado (caja+tejado) | 2 = LOD0 detallado (ventanas PBR)
+       */
+      rec.setLod = function (nextLod) {
+        const target = (nextLod === 2 && !rec.built) ? 1 : nextLod;
+        if (rec.lodState === target) return;
+        rec.lodState = target;
+
+        if (target === 0) {
+          if (rec.built) rec.group.visible = false;
+          writeLod1Slot(rec.lod1Slot, rec, false);
+        } else if (target === 1) {
+          if (rec.built) rec.group.visible = false;
+          writeLod1Slot(rec.lod1Slot, rec, true);
+        } else {
+          rec.group.visible = true;
+          writeLod1Slot(rec.lod1Slot, rec, false);
+        }
+      };
+
+      /**
+       * Cambia en vivo la tipología o variante procedural del edificio (sin sobrescribir paredes con foto real).
+       */
+      rec.setProceduralStyle = function (typeKey, variantIdx) {
+        const nextStyle = GW.Builders.ProceduralFacades.resolveStyleOverride(typeKey, variantIdx, null);
+        rec.styleInfo = nextStyle;
+        rec.palette = nextStyle.palette;
+        rec.building.archType = nextStyle.type;
+        rec.building.archLabel = nextStyle.typeLabel;
+        rec.building.archVariant = nextStyle.variantName;
+
+        // Actualizar color en LOD1
+        if (lod1WallMesh) {
+          wallColTmp.set(nextStyle.palette.wall);
+          lod1WallMesh.setColorAt(rec.lod1Slot, wallColTmp);
+          if (lod1WallMesh.instanceColor) lod1WallMesh.instanceColor.needsUpdate = true;
+        }
+
+        // Actualizar materiales de paredes construidas que no tengan foto proyectada
+        if (rec.built) {
+          for (let w = 0; w < rec.walls.length; w++) {
+            const we = rec.walls[w];
+            const newMat = GW.Builders.ProceduralFacades.getFacadeMaterial(
+              nextStyle,
+              rec.building.floors,
+              we.length,
+              we.wallRole || 'front'
+            );
+            we.defaultMaterial = newMat;
+            if (!we.hasProjectedPhoto && we.mesh) {
+              we.mesh.material = newMat;
+            }
+          }
+          rebuildRecordRoof3D(rec, roofs3dEnabled);
+        }
+        return nextStyle;
+      };
+
+      if (!lazyMode) {
+        rec.ensureBuilt();
+        rec.setLod(2);
+      }
+
+      buildingRecords.push(rec);
+    }
+
+    if (lod1WallMesh && lod1RoofMesh) {
+      if (lod1WallMesh.instanceColor) lod1WallMesh.instanceColor.needsUpdate = true;
+      if (lod1RoofMesh.instanceColor) lod1RoofMesh.instanceColor.needsUpdate = true;
+      lod1WallMesh.instanceMatrix.needsUpdate = true;
+      lod1RoofMesh.instanceMatrix.needsUpdate = true;
     }
 
     return {
       group: group,
       buildingRecords: buildingRecords,
       wallCatalog: wallCatalog,
+      flushLod1Updates: function () {
+        if (!lod1Dirty || !lod1WallMesh || !lod1RoofMesh) return;
+        lod1WallMesh.instanceMatrix.needsUpdate = true;
+        lod1RoofMesh.instanceMatrix.needsUpdate = true;
+        lod1Dirty = false;
+      },
+      set3dRoofs: function (enabled) {
+        roofs3dEnabled = Boolean(enabled);
+        for (let i = 0; i < buildingRecords.length; i++) {
+          const r = buildingRecords[i];
+          if (r.roof3dGroup) r.roof3dGroup.visible = roofs3dEnabled;
+          if (r.parapetMesh) r.parapetMesh.visible = !(roofs3dEnabled && r.roof3dHideParapet);
+        }
+      },
       setPnoaRoofs: function (enabled) {
+        pnoaRoofsEnabled = Boolean(enabled);
+        const targetMat = pnoaRoofsEnabled ? pnoaRoofMaterial : staticMats.solidRoof;
         for (let i = 0; i < buildingRecords.length; i++) {
           if (buildingRecords[i].roofMesh) {
-            buildingRecords[i].roofMesh.material = enabled ? pnoaRoofMaterial : solidRoofMaterial;
+            buildingRecords[i].roofMesh.material = targetMat;
+          }
+          if (lod1RoofMesh) {
+            lod1RoofMesh.setColorAt(i, pnoaRoofsEnabled ? lod1PnoaRoofColors[i] : solidTerracottaColor);
           }
         }
+        if (lod1RoofMesh && lod1RoofMesh.instanceColor) {
+          lod1RoofMesh.instanceColor.needsUpdate = true;
+        }
+      },
+      setWindowGlow: function (intensity) {
+        setGlobalWindowGlow(intensity);
       },
       updateRelief: function (newSampler) {
         for (let i = 0; i < buildingRecords.length; i++) {
           const rec = buildingRecords[i];
           let sumY = 0;
-          const ring = rec.building.outerRing;
-          for (let k = 0; k < ring.length; k++) sumY += newSampler.getSceneY(ring[k].x, ring[k].z);
-          rec.group.position.y = sumY / ring.length - rec.avgGroundY;
+          let minY = Infinity;
+          const r = rec.building.outerRing;
+          for (let k = 0; k < r.length; k++) {
+            const y = newSampler.getSceneY(r[k].x, r[k].z);
+            sumY += y;
+            if (y < minY) minY = y;
+          }
+          const newAvgY = sumY / r.length;
+          const newFoundationY = minY - GW.CONFIG.FOUNDATION_DEPTH;
+          const newRoofY = newAvgY + rec.building.heightMeters;
+
+          if (rec.built) {
+            const deltaY = newAvgY - rec.avgGroundY;
+            rec.group.position.y = deltaY;
+          } else {
+            rec.avgGroundY = newAvgY;
+            for (let w = 0; w < rec.walls.length; w++) {
+              rec.walls[w].baseY = newAvgY;
+              rec.walls[w].roofY = newRoofY;
+              rec.walls[w].midpoint.y = newAvgY + rec.visibleHeight * 0.5;
+            }
+          }
+
+          rec.foundationBottomY = newFoundationY;
+          rec.roofY = newRoofY;
+          rec.boundingSphere.center.y = newAvgY + rec.visibleHeight * 0.5;
+
+          if (rec.lodState === 1) {
+            writeLod1Slot(rec.lod1Slot, rec, true);
+          }
         }
+        if (lod1Dirty && lod1WallMesh && lod1RoofMesh) {
+          lod1WallMesh.instanceMatrix.needsUpdate = true;
+          lod1RoofMesh.instanceMatrix.needsUpdate = true;
+          lod1Dirty = false;
+        }
+      },
+      dispose: function () {
+        for (let i = 0; i < buildingRecords.length; i++) {
+          buildingRecords[i].disposed = true;
+        }
+        if (pnoaRoofMaterial) {
+          pnoaRoofMaterial.dispose();
+        }
+        buildingRecords.length = 0;
+        wallCatalog.length = 0;
       }
     };
+  }
+
+  /**
+   * Construye las geometrías y mallas Three.js de un único edificio detallado (LOD0) bajo demanda.
+   */
+  function disposeRoof3DGroup(grp) {
+    if (!grp) return;
+    grp.traverse(function (obj) {
+      if (obj.geometry && (!obj.geometry.userData || !obj.geometry.userData.shared)) {
+        obj.geometry.dispose();
+      }
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (let i = 0; i < mats.length; i++) {
+          if (mats[i] && (!mats[i].userData || !mats[i].userData.shared)) mats[i].dispose();
+        }
+      }
+    });
+  }
+
+  function rebuildRecordRoof3D(rec, roofs3dEnabled) {
+    if (rec.roof3dGroup) {
+      rec.group.remove(rec.roof3dGroup);
+      disposeRoof3DGroup(rec.roof3dGroup);
+      rec.roof3dGroup = null;
+      rec.roof3dShadowMeshes = [];
+    }
+    if (!GW.Builders.Roof || !GW.Builders.Roof.buildArchitecturalRoof3D) return;
+
+    const r3d = GW.Builders.Roof.buildArchitecturalRoof3D(rec);
+    rec.roof3dGroup = r3d.group;
+    rec.roof3dHideParapet = Boolean(r3d.hideParapet);
+    rec.roof3dLabel = r3d.label || 'Tejado';
+    rec.roof3dShadowMeshes = r3d.shadowMeshes || [];
+    rec.building.roofLabel = rec.roof3dLabel;
+
+    rec.roof3dGroup.visible = Boolean(roofs3dEnabled);
+    if (rec.parapetMesh) {
+      rec.parapetMesh.visible = !(roofs3dEnabled && rec.roof3dHideParapet);
+    }
+
+    // Ampliar boundingSphere si el campanario o cúpula eleva notablemente el edificio
+    if (r3d.extraHeight > 1.0) {
+      const totalH = rec.visibleHeight + r3d.extraHeight;
+      const halfTotal = totalH * 0.5;
+      rec.boundingSphere.center.y = rec.avgGroundY + halfTotal;
+      rec.boundingSphere.radius = Math.hypot(rec.radiusXZ, halfTotal) + 2.0;
+    }
+
+    rec.group.add(rec.roof3dGroup);
+  }
+
+  function materializeBuildingRecord(rec, projection, roofMaterial, staticMats, roofs3dEnabled) {
+    const bld = rec.building;
+    const bGroup = rec.group;
+    const facadeBottomY = rec.avgGroundY;
+    const foundationBottomY = rec.foundationBottomY;
+    const roofY = rec.roofY;
+
+    // 1. Zócalo/cimentación
+    const skirtGeo = buildBandGeometry(bld.outerRing, foundationBottomY, facadeBottomY + 0.05);
+    if (skirtGeo) {
+      const skirtMesh = new THREE.Mesh(skirtGeo, staticMats.foundation);
+      skirtMesh.castShadow = false;
+      skirtMesh.receiveShadow = true;
+      skirtMesh.userData = { buildingId: bld.id };
+      bGroup.add(skirtMesh);
+    }
+
+    // 2. Paredes exteriores con material PBR compartido en caché
+    for (let i = 0; i < rec.walls.length; i++) {
+      const we = rec.walls[i];
+      const p0 = we.p0;
+      const p1 = we.p1;
+      const nx = we.normal.x;
+      const nz = we.normal.z;
+
+      const wallGeo = new THREE.BufferGeometry();
+      const positions = new Float32Array([
+        p0.x, facadeBottomY, p0.z,
+        p0.x, roofY, p0.z,
+        p1.x, roofY, p1.z,
+        p1.x, facadeBottomY, p1.z
+      ]);
+      const normals = new Float32Array([
+        nx, 0, nz,
+        nx, 0, nz,
+        nx, 0, nz,
+        nx, 0, nz
+      ]);
+      const uvs = new Float32Array([
+        1, 0,
+        1, 1,
+        0, 1,
+        0, 0
+      ]);
+      const colors = new Float32Array([
+        0.80, 0.79, 0.78,
+        1.00, 1.00, 1.00,
+        1.00, 1.00, 1.00,
+        0.80, 0.79, 0.78
+      ]);
+      wallGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      wallGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      wallGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      wallGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      wallGeo.setIndex([0, 1, 2, 0, 2, 3]);
+
+      const wallMat = GW.Builders.ProceduralFacades.getFacadeMaterial(rec.styleInfo, bld.floors, we.length, we.wallRole || 'front');
+      const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+      wallMesh.castShadow = rec.shadowsEnabled;
+      wallMesh.receiveShadow = true;
+      wallMesh.userData = { buildingId: bld.id, wallUid: we.wallUid };
+
+      we.mesh = wallMesh;
+      we.defaultMaterial = wallMat;
+      bGroup.add(wallMesh);
+      rec.shadowMeshes.push(wallMesh);
+    }
+
+    // 3. Patios interiores
+    if (bld.holes && bld.holes.length > 0) {
+      const holeGeo = buildCourtyardWallsGeometry(bld.holes, foundationBottomY, roofY);
+      if (holeGeo) {
+        const holeMesh = new THREE.Mesh(holeGeo, staticMats.courtyard);
+        holeMesh.castShadow = false;
+        holeMesh.receiveShadow = true;
+        holeMesh.userData = { buildingId: bld.id };
+        bGroup.add(holeMesh);
+      }
+    }
+
+    // 4. Tejado con ortofoto IGN PNOA
+    const roofGeo = buildRoofGeometry(bld.outerRing, bld.holes || [], roofY, projection);
+    if (roofGeo) {
+      const roofMesh = new THREE.Mesh(roofGeo, roofMaterial);
+      roofMesh.receiveShadow = true;
+      roofMesh.castShadow = rec.shadowsEnabled;
+      roofMesh.userData = { buildingId: bld.id, isRoof: true };
+      rec.roofMesh = roofMesh;
+      bGroup.add(roofMesh);
+      rec.shadowMeshes.push(roofMesh);
+    }
+
+    // 5. Peto perimetral (se oculta automáticamente cuando hay cubierta 3D inclinada sobre toda la planta)
+    const parapetGeo = buildBandGeometry(bld.outerRing, roofY, roofY + GW.CONFIG.PARAPET_HEIGHT);
+    if (parapetGeo) {
+      const parapetMesh = new THREE.Mesh(parapetGeo, staticMats.parapet);
+      parapetMesh.castShadow = false;
+      parapetMesh.userData = { buildingId: bld.id };
+      rec.parapetMesh = parapetMesh;
+      bGroup.add(parapetMesh);
+    }
+
+    // 6. Geometría 3D arquitectónica de tejados (dos aguas, cúpulas/campanarios, cubiertas metálicas, azoteas)
+    rebuildRecordRoof3D(rec, roofs3dEnabled);
   }
 
   function buildRoofGeometry(outerRing, holes, roofY, projection) {
@@ -355,80 +895,6 @@
     return geo;
   }
 
-  function getProceduralFacadeTexture(floors, wallLengthMeters, palette) {
-    const bays = Math.max(1, Math.min(10, Math.round(wallLengthMeters / 3.0)));
-    const clampedFloors = Math.max(1, Math.min(12, floors));
-    const key = clampedFloors + '_' + bays + '_' + palette.wall;
-    if (textureCache.has(key)) return textureCache.get(key);
-
-    const width = Math.max(128, Math.min(512, bays * 64));
-    const height = Math.max(128, Math.min(512, clampedFloors * 64));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-
-    ctx.fillStyle = palette.wall;
-    ctx.fillRect(0, 0, width, height);
-
-    const floorH = height / clampedFloors;
-    for (let f = 0; f < clampedFloors; f++) {
-      ctx.fillStyle = 'rgba(0,0,0,0.06)';
-      ctx.fillRect(0, f * floorH, width, Math.max(2, floorH * 0.06));
-    }
-
-    const groundTop = height - floorH;
-    ctx.fillStyle = palette.ground;
-    ctx.fillRect(0, groundTop, width, floorH);
-    ctx.fillStyle = palette.trim;
-    ctx.fillRect(0, groundTop - 2, width, 4);
-
-    const bayW = width / bays;
-    for (let f = 0; f < clampedFloors - 1; f++) {
-      const yBase = f * floorH;
-      for (let b = 0; b < bays; b++) {
-        const cx = b * bayW + bayW * 0.5;
-        const winW = bayW * 0.42;
-        const winH = floorH * 0.56;
-        const wx = cx - winW * 0.5;
-        const wy = yBase + floorH * 0.22;
-
-        ctx.fillStyle = palette.shutter;
-        ctx.fillRect(wx - 3, wy - 2, winW + 6, winH + 4);
-
-        ctx.fillStyle = palette.window;
-        ctx.fillRect(wx, wy, winW, winH);
-
-        ctx.fillStyle = 'rgba(200, 225, 255, 0.14)';
-        ctx.fillRect(wx + 2, wy + 2, winW * 0.45, winH * 0.35);
-
-        ctx.fillStyle = 'rgba(30, 35, 42, 0.65)';
-        ctx.fillRect(wx - 4, wy + winH * 0.72, winW + 8, Math.max(2, floorH * 0.05));
-      }
-    }
-
-    for (let b = 0; b < bays; b++) {
-      const cx = b * bayW + bayW * 0.5;
-      const doorW = bayW * 0.48;
-      const doorH = floorH * 0.72;
-      ctx.fillStyle = b === 0 ? '#3b2f2a' : '#2c3c4c';
-      ctx.fillRect(cx - doorW * 0.5, height - doorH, doorW, doorH);
-      ctx.strokeStyle = palette.trim;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(cx - doorW * 0.5, height - doorH, doorW, doorH);
-    }
-
-    ctx.fillStyle = palette.trim;
-    ctx.fillRect(0, 0, width, Math.max(4, height * 0.025));
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 4;
-    textureCache.set(key, tex);
-    return tex;
-  }
-
   function hashString(str) {
     let h = 2166136261;
     for (let i = 0; i < str.length; i++) {
@@ -440,6 +906,8 @@
 
   GW.Builders = GW.Builders || {};
   GW.Builders.Building = {
-    buildBuildingsGroup: buildBuildingsGroup
+    buildBuildingsGroup: buildBuildingsGroup,
+    setGlobalWindowGlow: setGlobalWindowGlow,
+    computeBuildingOBB: computeBuildingOBB
   };
 })(window.GeoWorld = window.GeoWorld || {});

@@ -1,23 +1,18 @@
-# GeoWorld España 3D (100% HTML / CSS / JavaScript — Sin Python ni servidor)
+# GeoWorld España 3D — Audio Procedural Web Audio API + Clima y Hora Real + Mundo Abierto Infinito (100% HTML / CSS / JS)
 
-Aplicación web 3D de mundo abierto separada en archivos independientes por fuente de datos. Funciona directamente haciendo **doble clic en `index.html`** o subiéndola a **GitHub Pages**, sin Python, sin Node y sin servidores locales.
+Aplicación web 3D de mundo abierto continuo sin límites de área separada en módulos independientes por fuente de datos. Funciona haciendo **doble clic en `index.html`**, sin Python ni servidores.
 
-## Cómo usar
+## Novedades en v25 — Motor de Audio Procedural 100% Web Audio API (`js/world/audioEngine.js`)
 
-1. Descomprime el ZIP.
-2. Haz doble clic en `index.html` (Chrome, Edge, Firefox o Safari).
-
-## Archivos del proyecto (uno por cada fuente de datos)
-
-- `index.html` y `css/styles.css` — Interfaz, controles de capas, HUD y proyector de fachadas.
-- `js/config.js` — Endpoints oficiales y parámetros de escala.
-- `js/geo.js` — Proyección ENU en metros, conversión WGS84 ↔ UTM ETRS89 (zonas 29/30/31) y limpieza de polígonos.
-- `js/sources/catastro.js` — **Fuente 1 (Catastro)**: WFS INSPIRE `BU.BUILDINGPART` (vía petición directa o relé CORS público) + URL `FotoFachada` + fallback automático a OpenStreetMap con deduplicación `building` / `building:part` (elimina el solapamiento/Z-fighting).
-- `js/sources/ignRelieve.js` — **Fuente 2 (Relieve)**: Modelo Digital del Terreno decodificado en navegador (teselas DEM Terrarium con CORS nativo + interpolación bilineal).
-- `js/sources/ignOrtofoto.js` — **Fuente 3 (Ortofoto IGN PNOA)**: WMS `OI.OrthoimageCoverage` en `EPSG:4326` para suelo, tejados reales y detección automática de vegetación.
-- `js/sources/osmCalles.js` — **Fuente 4 (OpenStreetMap)**: Overpass API para vías, anchos y nombres de calles.
-- `js/sources/fachadaMatcher.js` — **Fuente 5 (Cámara + GPS + Brújula)**: Raycasting 2D con FOV, normal exterior, oclusión y lector EXIF binario en JS puro.
-- `js/builders/buildingBuilder.js` — Geometría explícita sin `ExtrudeGeometry`, zócalo/cimentación separado bajo rasante (sin enterrar planta baja ni fotos), patios interiores y tejados PNOA.
-- `js/builders/terrainBuilder.js` — Malla 3D del relieve e instanciación GPU de árboles.
-- `js/builders/streetBuilder.js` — Calles pegadas al relieve + carteles 3D con nombres.
-- `js/main.js` — Motor Three.js, modo Órbita y modo A Pie (`WASD`).
+- **Cero archivos MP3/WAV externos:** Todo el sonido se sintetiza en vivo en el navegador usando osciladores, ruido blanco/rosa/marrón, filtros dinámicos y un compresor limitador maestro (compatible directo con doble clic `file://`).
+- **Clima en vivo sincronizado con Open-Meteo:**
+  - **Viento dinámico:** Ruido rosa filtrado con ráfagas orgánicas que escala con la velocidad real del viento y la altitud de la cámara.
+  - **Lluvia bicapa:** Lavado ambiental + chisporroteo agudo de gotas según intensidad de lluvia real (se amortigua de forma realista al entrar en la cabina del coche).
+  - **Truenos físicos:** Se disparan con retardo realista (`0.3–1.7 s`) tras cada relámpago de tormenta eléctrica con retumbo sub-grave y eco rodante.
+- **Olas en la costa y ríos (`sectorStreamer.queryWaterProximity`):**
+  - **Oleaje costero rítmico:** Ciclo natural de ola/resaca (~7.5 s) que aumenta al acercarte al mar o la playa y se atenúa al alejarte o ganar altura.
+  - **Murmullo de ríos y lagos:** Sonido continuo suave al caminar junto al cauce.
+- **Vehículo y 1ª Persona:**
+  - **Motor multi-oscilador por RPM:** Fundamental + sub-armónico grave + armónico agudo con filtro dinámico, cambio de marcha, silbido de **turbo (`Shift`)**, chirrido de **derrape (`Espacio`)**, **claxon bitono europeo (`H`)** y golpes de **colisión** contra muros, árboles/rocas u otros coches.
+  - **Pasos y aterrizaje:** Sincronizados con la zancada en 1ª persona con timbre distinto para **asfalto**, **arena de playa**, **agua** y **arbustos**.
+- **Controles instantáneos:** Botón `🔊 Audio` / `🔇 Silencio` en barra superior y HUD 1ªP, atajo de teclado **`M`** y deslizador de **Volumen** en el panel *Entorno*.

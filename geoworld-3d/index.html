@@ -21,26 +21,33 @@
     </div>
 
     <div class="location-bar">
-      <select id="presetSelect" title="Zonas predefinidas">
-        <option value="38.0848,-0.9440,220">Orihuela Centro</option>
-        <option value="37.9776,-0.6828,220">Torrevieja Puerto</option>
-        <option value="39.8571,-4.0245,220">Toledo Casco Histórico</option>
-        <option value="40.4169,-3.7035,220">Madrid Puerta del Sol</option>
-        <option value="37.9840,-1.1286,220">Murcia Catedral</option>
+      <div class="place-search-wrap" id="placeSearchWrap">
+        <input id="placeSearchInput" type="search" placeholder="Buscar ciudad, calle o lugar..." autocomplete="off" aria-label="Buscar dirección o ciudad" title="Escribe cualquier ciudad, calle o monumento del mundo (atajo: /)" />
+        <button id="placeSearchBtn" class="btn-secondary btn-search-go" title="Buscar en OpenStreetMap (Nominatim)">🔍</button>
+        <div id="placeSearchDropdown" class="place-search-dropdown hidden" role="listbox"></div>
+      </div>
+      <select id="presetSelect" title="Saltar a cualquier punto del mundo (sin límite de área)">
+        <option value="38.0848,-0.9440">Orihuela Centro (Río Segura)</option>
+        <option value="37.9776,-0.6828">Torrevieja Puerto y Mar</option>
+        <option value="38.0235,-0.6540">Playa de La Mata (Torrevieja)</option>
+        <option value="38.0155,-0.8315">Embalse de La Pedrera (Pantano)</option>
+        <option value="43.3170,-1.9885">San Sebastián (Bahía La Concha)</option>
+        <option value="39.8571,-4.0245">Toledo (Río Tajo)</option>
+        <option value="40.4169,-3.7035">Madrid Puerta del Sol</option>
+        <option value="37.9840,-1.1286">Murcia Catedral (Río Segura)</option>
+        <option value="48.8584,2.2945">París (Torre Eiffel / Sena)</option>
+        <option value="35.6595,139.7004">Tokio (Shibuya)</option>
       </select>
-      <input id="latInput" type="number" step="0.0001" value="38.0848" aria-label="Latitud" title="Latitud" />
-      <input id="lonInput" type="number" step="0.0001" value="-0.9440" aria-label="Longitud" title="Longitud" />
-      <select id="radiusSelect" title="Radio de carga (metros)">
-        <option value="160">Radio 160 m</option>
-        <option value="220" selected>Radio 220 m</option>
-        <option value="320">Radio 320 m</option>
-      </select>
-      <button id="loadBtn" class="btn-primary">Cargar Zona</button>
+      <input id="latInput" type="number" step="0.0001" value="38.0848" aria-label="Latitud" title="Latitud de inicio" />
+      <input id="lonInput" type="number" step="0.0001" value="-0.9440" aria-label="Longitud" title="Longitud de inicio" />
+      <button id="loadBtn" class="btn-primary" title="Ir a estas coordenadas y cargar incrementalmente alrededor">Ir a Coordenadas</button>
     </div>
 
     <div class="mode-bar">
       <button id="modeOrbitBtn" class="btn-mode active" title="Cámara orbital libre">Órbita</button>
-      <button id="modeWalkBtn" class="btn-mode" title="Caminar en 1ª persona (WASD + Ratón)">A Pie (WASD)</button>
+      <button id="modeWalkBtn" class="btn-mode" title="Explorar a pie en 1ª persona (WASD + Ratón + Colisiones + Minimapa)">Jugar 1ª Persona</button>
+      <button id="modeDriveBtn" class="btn-mode" title="Conducir un vehículo por las calles reales OSM (WASD + Derrape + Turbo + Cabina)">Conducir (G)</button>
+      <button id="audioToggleBtn" class="btn-mode active" title="Activar o silenciar audio procedural Web Audio (M)">🔊 Audio</button>
     </div>
   </header>
 
@@ -68,6 +75,14 @@
           <span class="status-label">4. OSM (Calles)</span>
           <span id="statusOsm" class="pill pill-idle">Listo</span>
         </div>
+        <div class="status-item">
+          <span class="status-label">5. Hidrología / Costas</span>
+          <span id="statusHydrology" class="pill pill-idle">Listo</span>
+        </div>
+        <div class="status-item">
+          <span class="status-label">6. Clima (Open-Meteo)</span>
+          <span id="statusWeather" class="pill pill-idle">Consultando...</span>
+        </div>
       </div>
 
       <div class="field-group">
@@ -76,15 +91,60 @@
           Intentar Catastro WFS vía CORS público
         </label>
       </div>
+      <div class="field-group">
+        <label class="toggle" title="Carga automáticamente sectores vecinos en segundo plano al caminar o mover la cámara (mundo abierto continuo)">
+          <input type="checkbox" id="autoStreamSectors" checked />
+          Mundo abierto continuo (auto-carga)
+        </label>
+        <div class="status-item">
+          <span class="status-label">Streaming</span>
+          <span id="statusStreaming" class="pill pill-idle">Iniciando...</span>
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="toggle" title="En 1ª persona solo construye, dibuja y descarga los edificios y sectores que el jugador realmente va a ver">
+          <input type="checkbox" id="smartViewOpt" checked />
+          Carga inteligente por vista (1ªP)
+        </label>
+        <label class="toggle" title="Muestra edificios lejanos como cajas orientadas + tejado sin ventanas (2 draw calls por sector) para extender el horizonte sin perder FPS">
+          <input type="checkbox" id="lod1Enabled" checked />
+          Edificios lejanos simplificados (LOD1)
+        </label>
+        <div class="slider-row">
+          <label for="viewDistanceSlider">Horizonte 1ªP: <span id="viewDistanceVal">220 m (det. 115 m)</span></label>
+          <input type="range" id="viewDistanceSlider" min="120" max="360" step="10" value="220" />
+        </div>
+        <div class="status-item">
+          <span class="status-label">En pantalla</span>
+          <span id="statusViewOpt" class="pill pill-idle">0 det + 0 caja</span>
+        </div>
+      </div>
 
       <hr />
       <h3>Capas Visibles</h3>
       <label class="toggle"><input type="checkbox" id="layerTerrain" checked /> Terreno + Ortofoto IGN PNOA</label>
+      <label class="toggle"><input type="checkbox" id="layerWater" checked /> Agua 3D y costas (Ríos / Mar / Playas)</label>
+      <label class="toggle"><input type="checkbox" id="layerBridges" checked /> Puentes y muelles 3D (Barandillas/Pilares)</label>
+      <label class="toggle"><input type="checkbox" id="layerBoats" checked /> Barcos y veleros amarrados (Puertos)</label>
       <label class="toggle"><input type="checkbox" id="layerBuildings" checked /> Edificios 3D (Planta + Pisos)</label>
-      <label class="toggle"><input type="checkbox" id="layerPnoaRoofs" checked /> Tejados reales (Ortofoto PNOA)</label>
+      <label class="toggle"><input type="checkbox" id="layer3dRoofs" checked /> Tejados 3D arquitectónicos</label>
+      <label class="toggle"><input type="checkbox" id="layerPnoaRoofs" checked /> Base tejados (Ortofoto PNOA)</label>
       <label class="toggle"><input type="checkbox" id="layerStreets" checked /> Calles y nombres (OSM)</label>
-      <label class="toggle"><input type="checkbox" id="layerTrees" checked /> Árboles y vegetación (PNOA)</label>
+      <label class="toggle"><input type="checkbox" id="layerTrees" checked /> Árboles, palmeras y arbustos (PNOA)</label>
+      <label class="toggle"><input type="checkbox" id="layerFurniture" checked /> Mobiliario urbano (Farolas)</label>
+      <label class="toggle" title="Activo automáticamente en 1ª Persona y Conducción (desactivado en Órbita para carga rápida)"><input type="checkbox" id="layerTraffic" checked /> Tráfico rodado (1ªP / Coche)</label>
+      <label class="toggle" title="Activo automáticamente en 1ª Persona y Conducción (desactivado en Órbita para carga rápida)"><input type="checkbox" id="layerPedestrians" checked /> Peatones en aceras (1ªP / Coche)</label>
+      <label class="toggle"><input type="checkbox" id="layerGpsRoute" checked /> Ruta GPS guiada 3D (OSM)</label>
       <label class="toggle"><input type="checkbox" id="layerWireframe" /> Malla de relieve (debug)</label>
+
+      <hr />
+      <h3>Navegador GPS (OSM)</h3>
+      <div class="btn-row">
+        <button id="openGpsMapBtn" class="btn-primary btn-mini">Mapa GPS (N)</button>
+        <button id="pickGpsDestBtn" class="btn-secondary btn-mini" title="Haz clic sobre cualquier calle o edificio del mapa 3D para trazar ruta">Marcar en 3D</button>
+      </div>
+      <div id="sidebarGpsStatus" class="card muted">Sin ruta activa. Pulsa <strong>N</strong> para abrir el mapa GPS o selecciona un edificio.</div>
+      <button id="clearGpsBtn" class="btn-ghost btn-mini" disabled>Cancelar ruta GPS (X)</button>
 
       <hr />
       <h3>Entorno</h3>
@@ -92,9 +152,46 @@
         <label for="reliefScale">Relieve: <span id="reliefScaleVal">1.0x</span></label>
         <input type="range" id="reliefScale" min="0" max="3" step="0.1" value="1.0" />
       </div>
+      <label class="toggle" title="Usa la hora exacta del reloj de tu sistema y la posición astronómica real del sol">
+        <input type="checkbox" id="syncSystemTime" checked />
+        Hora solar = Hora real del sistema
+      </label>
       <div class="slider-row">
-        <label for="sunHour">Hora solar: <span id="sunHourVal">11:30</span></label>
-        <input type="range" id="sunHour" min="7" max="20" step="0.5" value="11.5" />
+        <label for="sunHour">Hora solar: <span id="sunHourVal">--:-- (Sistema)</span></label>
+        <input type="range" id="sunHour" min="0" max="23.95" step="0.05" value="12" />
+      </div>
+      <div class="field-group">
+        <label for="weatherModeSelect">Tiempo meteorológico:</label>
+        <select id="weatherModeSelect" title="Tiempo real de Open-Meteo en las coordenadas actuales o clima manual">
+          <option value="live" selected>Real en vivo (Open-Meteo)</option>
+          <option value="clear">Manual: Despejado ☀️</option>
+          <option value="partly_cloudy">Manual: Parcialmente nublado ⛅</option>
+          <option value="overcast">Manual: Nublado ☁️</option>
+          <option value="fog">Manual: Niebla 🌫️</option>
+          <option value="rain">Manual: Lluvia 🌧️</option>
+          <option value="storm">Manual: Tormenta eléctrica ⛈️</option>
+          <option value="snow">Manual: Nieve ❄️</option>
+        </select>
+      </div>
+      <div id="weatherLiveCard" class="card muted">Consultando tiempo real...</div>
+      <label class="toggle" title="Sintetiza lluvia, viento, truenos, olas en la costa, motor del coche y pasos con Web Audio API">
+        <input type="checkbox" id="audioEnabled" checked />
+        Audio procedural (Web Audio)
+      </label>
+      <div class="slider-row">
+        <label for="audioVolume">Volumen: <span id="audioVolumeVal">75%</span></label>
+        <input type="range" id="audioVolume" min="0" max="100" step="5" value="75" />
+      </div>
+      <div class="field-group">
+        <label for="graphicsQualitySelect">Calidad del entorno (Ortofoto + PBR):</label>
+        <select id="graphicsQualitySelect">
+          <option value="high" selected>Alta (PNOA 2K + Reflejos PBR)</option>
+          <option value="medium">Media (PNOA 1K Rápida)</option>
+        </select>
+      </div>
+      <div class="slider-row">
+        <label for="trafficDensity">Tráfico y peatones: <span id="trafficDensityVal">100%</span></label>
+        <input type="range" id="trafficDensity" min="0" max="150" step="10" value="100" />
       </div>
 
       <hr />
@@ -103,11 +200,16 @@
         <div><strong id="statWalls">0</strong><span>Fachadas</span></div>
         <div><strong id="statStreets">0</strong><span>Calles</span></div>
         <div><strong id="statTrees">0</strong><span>Árboles</span></div>
+        <div><strong id="statVehicles">0</strong><span>Vehículos</span></div>
+        <div><strong id="statPedestrians">0</strong><span>Peatones</span></div>
+        <div><strong id="statBoats">0</strong><span>Barcos</span></div>
+        <div><strong id="statSectors">0</strong><span>Sectores activos</span></div>
+        <div><strong id="statUnloaded">0</strong><span>Limpiados</span></div>
       </div>
     </div>
   </aside>
 
-  <!-- Panel derecho: Inspector de Edificio + Proyector de Fachadas -->
+  <!-- Panel derecho: Inspector de Edificio + Proyector + Perspectiva + UV + Guardado -->
   <aside id="rightPanel" class="panel">
     <div class="panel-header">
       <h2>Inspector y Fachadas</h2>
@@ -115,14 +217,11 @@
     </div>
     <div class="panel-body">
       <div id="buildingInfo" class="card">
-        <p class="muted">Haz clic en cualquier edificio del mapa para ver sus datos, plantas, superficie y fachadas.</p>
+        <p class="muted">Haz clic en cualquier edificio o pared proyectada del mapa para ver sus datos o editar su fachada.</p>
       </div>
 
       <hr />
       <h3>Proyector de Fachadas (Foto + GPS + Brújula)</h3>
-      <p class="hint">
-        Calcula con raycasting 2D + normal exterior + oclusión exactamente qué pared del edificio está enfocando la cámara.
-      </p>
 
       <div class="field-group">
         <label for="photoFileInput">Foto de fachada (lee EXIF GPS/Brújula si existe):</label>
@@ -130,12 +229,19 @@
       </div>
 
       <div class="btn-row">
-        <button id="useSamplePhotoBtn" class="btn-secondary">Usar foto de prueba</button>
+        <button id="useSamplePhotoBtn" class="btn-secondary">Foto de prueba</button>
         <button id="useCatastroPhotoBtn" class="btn-secondary" disabled>Foto Catastro (RC)</button>
       </div>
 
-      <div class="preview-box">
-        <img id="facadePreview" alt="Vista previa fachada" />
+      <!-- Selector de modo de vista previa -->
+      <div class="preview-toolbar">
+        <button id="previewModePerspBtn" class="btn-tab active" title="Arrastra las 4 esquinas para enderezar perspectiva trapezoidal">Perspectiva (4 Esq.)</button>
+        <button id="previewModeUvBtn" class="btn-tab" title="Arrastra para desplazar el recorte UV rectangular">Recorte UV</button>
+        <button id="openPerspModalBtn" class="btn-secondary btn-mini" title="Abrir editor ampliado de 4 esquinas">Ampliar ⛶</button>
+      </div>
+
+      <div class="preview-box" id="facadePreviewBox" title="En modo Perspectiva arrastra las 4 esquinas; en modo UV arrastra para mover el encuadre">
+        <canvas id="facadeCropCanvas" width="286" height="165"></canvas>
         <span id="facadePreviewEmpty">Sin foto cargada</span>
       </div>
 
@@ -173,13 +279,301 @@
       <div id="matchResult" class="card result-card">
         <span class="muted">Sin cálculo todavía.</span>
       </div>
+
+      <hr />
+      <!-- Sección Perspectiva Trapezoidal (Homografía 4 esquinas) -->
+      <details id="perspectiveDetails" class="uv-section" open>
+        <summary>
+          <span>Perspectiva Trapezoidal (4 Esq.)</span>
+          <span id="perspStatusPill" class="pill pill-idle">Sin rectificar</span>
+        </summary>
+        <div class="uv-body">
+          <p class="hint">Coloca las 4 esquinas (1–4) sobre las esquinas reales de la fachada en la foto o corrige con los deslizadores de trapecio.</p>
+
+          <div class="uv-grid-2">
+            <div class="slider-row">
+              <label for="keystoneV">Trapecio Vert.: <strong id="keystoneVVal">0%</strong></label>
+              <input type="range" id="keystoneV" min="-36" max="36" step="1" value="0" />
+            </div>
+            <div class="slider-row">
+              <label for="keystoneH">Trapecio Horiz.: <strong id="keystoneHVal">0%</strong></label>
+              <input type="range" id="keystoneH" min="-36" max="36" step="1" value="0" />
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="perspEnlargeBtn" class="btn-secondary">Editor grande</button>
+            <button id="perspResetBtn" class="btn-ghost">Reset 4 esq.</button>
+            <button id="perspSaveBtn" class="btn-primary" disabled>Guardar</button>
+          </div>
+        </div>
+      </details>
+
+      <hr />
+      <!-- Sección Ajuste Fino UV -->
+      <details id="uvEditorDetails" class="uv-section">
+        <summary>
+          <span>Ajuste Fino de Encuadre (UV)</span>
+          <span id="uvTargetPill" class="pill pill-idle">Previsualización</span>
+        </summary>
+        <div class="uv-body">
+          <p class="hint">Recorta márgenes, escala o desplaza la textura ya rectificada en tiempo real sobre la pared 3D.</p>
+
+          <div class="uv-grid-2">
+            <div class="slider-row">
+              <label for="uvCropLeft">Recorte Izq: <strong id="uvCropLeftVal">0%</strong></label>
+              <input type="range" id="uvCropLeft" min="0" max="45" step="1" value="0" />
+            </div>
+            <div class="slider-row">
+              <label for="uvCropRight">Recorte Der: <strong id="uvCropRightVal">0%</strong></label>
+              <input type="range" id="uvCropRight" min="0" max="45" step="1" value="0" />
+            </div>
+            <div class="slider-row">
+              <label for="uvCropTop">Recorte Arriba: <strong id="uvCropTopVal">0%</strong></label>
+              <input type="range" id="uvCropTop" min="0" max="45" step="1" value="0" />
+            </div>
+            <div class="slider-row">
+              <label for="uvCropBottom">Recorte Abajo: <strong id="uvCropBottomVal">0%</strong></label>
+              <input type="range" id="uvCropBottom" min="0" max="45" step="1" value="0" />
+            </div>
+            <div class="slider-row">
+              <label for="uvScaleX">Escala X: <strong id="uvScaleXVal">1.00x</strong></label>
+              <input type="range" id="uvScaleX" min="0.50" max="2.50" step="0.02" value="1.00" />
+            </div>
+            <div class="slider-row">
+              <label for="uvScaleY">Escala Y: <strong id="uvScaleYVal">1.00x</strong></label>
+              <input type="range" id="uvScaleY" min="0.50" max="2.50" step="0.02" value="1.00" />
+            </div>
+            <div class="slider-row">
+              <label for="uvOffsetX">Desplaz. X: <strong id="uvOffsetXVal">0%</strong></label>
+              <input type="range" id="uvOffsetX" min="-50" max="50" step="1" value="0" />
+            </div>
+            <div class="slider-row">
+              <label for="uvOffsetY">Desplaz. Y: <strong id="uvOffsetYVal">0%</strong></label>
+              <input type="range" id="uvOffsetY" min="-50" max="50" step="1" value="0" />
+            </div>
+          </div>
+
+          <label class="toggle">
+            <input type="checkbox" id="uvFlipX" />
+            Voltear horizontalmente (espejo X)
+          </label>
+
+          <div class="btn-row">
+            <button id="uvAutoFitBtn" class="btn-secondary" title="Recorta automáticamente según el ancho/alto real de la pared">Auto-proporción</button>
+            <button id="uvResetBtn" class="btn-ghost">Reset UV</button>
+            <button id="uvSaveBtn" class="btn-primary" disabled title="Guardar encuadre UV y perspectiva en localStorage">Guardar</button>
+          </div>
+        </div>
+      </details>
+
+      <hr />
+      <div class="section-head-row">
+        <h3>Fachadas Guardadas</h3>
+        <span id="storageStatsPill" class="pill pill-idle">0 · 0 KB</span>
+      </div>
+
+      <label class="toggle" title="Guarda automáticamente cada foto proyectada y sus ajustes en localStorage">
+        <input type="checkbox" id="autoSaveFacades" checked />
+        Guardar en localStorage al proyectar
+      </label>
+
+      <div id="savedFacadesList" class="saved-list">
+        <span class="muted">Ninguna fachada guardada todavía.</span>
+      </div>
+
+      <div class="btn-row">
+        <button id="exportFacadesBtn" class="btn-secondary" title="Descargar respaldo JSON">Exportar JSON</button>
+        <button id="importFacadesBtn" class="btn-secondary" title="Cargar respaldo JSON">Importar JSON</button>
+        <button id="clearFacadesBtn" class="btn-ghost" title="Borrar todas las fachadas guardadas">Borrar</button>
+      </div>
+      <input type="file" id="importJsonInput" accept=".json,application/json" style="display:none" />
     </div>
   </aside>
+
+  <!-- Modal Ampliado de Corrección de Perspectiva (4 Esquinas + Vista Rectificada lado a lado) -->
+  <div id="perspectiveModal" class="modal-backdrop hidden">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div>
+          <strong>Editor de Perspectiva Trapezoidal (Homografía 4 Esquinas)</strong>
+          <span class="muted"> — Arrastra los puntos 1 (SI), 2 (SD), 3 (ID) y 4 (II) sobre las esquinas reales de la fachada</span>
+        </div>
+        <button id="closePerspModalBtn" class="icon-btn" title="Cerrar">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-pane">
+          <div class="pane-title">Foto original (arrastra las 4 esquinas)</div>
+          <canvas id="perspModalSrcCanvas" width="520" height="400"></canvas>
+        </div>
+        <div class="modal-pane">
+          <div class="pane-title">Resultado rectificado (se aplica al edificio 3D)</div>
+          <canvas id="perspModalDstCanvas" width="360" height="400"></canvas>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="modalPerspResetBtn" class="btn-ghost">Resetear 4 esquinas</button>
+        <div class="btn-row" style="max-width:340px">
+          <button id="modalPerspApplyBtn" class="btn-primary">Aplicar y Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Interactivo del Navegador GPS (Mapa 2D + Buscador de calles/edificios) -->
+  <div id="gpsMapModal" class="modal-backdrop hidden">
+    <div class="modal-window gps-modal-window">
+      <div class="modal-header">
+        <div>
+          <strong>Navegador GPS — Ruta Guiada sobre Calles OSM</strong>
+          <span class="muted"> — Haz clic en cualquier calle o edificio del mapa para calcular la ruta óptima (A*)</span>
+        </div>
+        <button id="closeGpsModalBtn" class="icon-btn" title="Cerrar (N / ESC)">×</button>
+      </div>
+      <div class="gps-modal-body">
+        <div class="gps-canvas-wrap">
+          <canvas id="gpsMapCanvas" width="660" height="460"></canvas>
+          <div class="gps-map-legend">
+            <span><i class="dot-player"></i> Tu posición</span>
+            <span><i class="dot-route"></i> Ruta A* OSM</span>
+            <span><i class="dot-dest"></i> Destino</span>
+          </div>
+        </div>
+        <div class="gps-side-col">
+          <div class="field-group">
+            <label for="gpsSearchInput">Buscar calle o edificio cargado:</label>
+            <input type="text" id="gpsSearchInput" placeholder="Ej: Calle Mayor, Plaza..." autocomplete="off" />
+          </div>
+          <div id="gpsSearchResults" class="gps-search-results"></div>
+          <div id="gpsModalRouteCard" class="card result-card">
+            <span class="muted">Haz clic en el mapa o elige un lugar de la lista para iniciar la navegación guiada.</span>
+          </div>
+          <div class="btn-row">
+            <button id="gpsModalClearBtn" class="btn-ghost">Borrar ruta</button>
+            <button id="gpsModalStartDriveBtn" class="btn-secondary" title="Subir al coche y seguir la ruta">Ir en Coche</button>
+            <button id="gpsModalResumeBtn" class="btn-primary">Cerrar y Seguir</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD de Videojuego en Primera Persona (visible solo en modo 1ª Persona) -->
+  <div id="fpsHud" class="fps-hud hidden">
+    <!-- Brújula superior + calle actual -->
+    <div class="fps-compass-wrap">
+      <div class="fps-compass-box">
+        <canvas id="fpsCompassCanvas" width="380" height="32"></canvas>
+        <span id="fpsBearingDeg" class="fps-bearing-pill">000°</span>
+      </div>
+      <div id="fpsStreetBanner" class="fps-street-banner">Zona urbana</div>
+    </div>
+
+    <!-- Botones flotantes rápidos arriba a la derecha -->
+    <div class="fps-quick-bar">
+      <span id="fpsCounterBadge" class="fps-chip">60 FPS</span>
+      <button id="fpsAudioBtn" class="fps-btn" title="Activar o silenciar sonido procedural (M)">🔊</button>
+      <button id="fpsGpsMapBtn" class="fps-btn fps-btn-gps" title="Abrir mapa GPS y elegir destino (N)">GPS (N)</button>
+      <button id="fpsToggleVehicleBtn" class="fps-btn fps-btn-drive" title="Subir o bajar del vehículo (G)">Coche (G)</button>
+      <button id="fpsTogglePanelsBtn" class="fps-btn" title="Mostrar u ocultar paneles de edición (Tab)">Paneles (Tab)</button>
+      <button id="fpsExitBtn" class="fps-btn fps-btn-exit" title="Volver a vista aérea orbital">Salir a Órbita</button>
+    </div>
+
+    <!-- Retícula dinámica central -->
+    <div id="fpsCrosshair" class="fps-crosshair">
+      <span class="tick tick-t"></span>
+      <span class="tick tick-b"></span>
+      <span class="tick tick-l"></span>
+      <span class="tick tick-r"></span>
+      <span class="center-dot"></span>
+    </div>
+
+    <!-- Etiqueta interactiva del edificio apuntado -->
+    <div id="fpsLookAtTag" class="fps-lookat hidden"></div>
+    <div id="fpsVehiclePrompt" class="fps-vehicle-prompt hidden"></div>
+
+    <!-- Toast de feedback (ej. GPS+Brújula capturados) -->
+    <div id="fpsToast" class="fps-toast hidden"></div>
+
+    <!-- Indicador de streaming continuo de sectores (arriba izquierda) -->
+    <div id="fpsStreamBadge" class="fps-stream-badge">Mundo abierto · 1 sector</div>
+
+    <!-- Tarjeta de Navegación GPS Giro a Giro -->
+    <div id="fpsGpsNavBox" class="fps-gps-nav hidden">
+      <div id="fpsGpsArrow" class="fps-gps-arrow">↑</div>
+      <div class="fps-gps-info">
+        <div class="fps-gps-top">
+          <strong id="fpsGpsTurnDist">En 0 m</strong>
+          <span id="fpsGpsMeta" class="fps-gps-meta">0 m · 0 min</span>
+        </div>
+        <div id="fpsGpsTurnText" class="fps-gps-text">Continúa recto</div>
+        <div class="fps-gps-hint"><kbd>N</kbd> Mapa GPS · <kbd>X</kbd> Cancelar ruta</div>
+      </div>
+    </div>
+
+    <!-- Aviso suave solo si el jugador corre más rápido que la descarga del sector vecino -->
+    <div id="fpsBoundaryBanner" class="fps-boundary hidden">Cargando sector vecino en segundo plano...</div>
+
+    <!-- Prompt para capturar el ratón (Pointer Lock) -->
+    <div id="fpsLockPrompt" class="fps-lock-prompt">
+      <strong id="fpsLockPromptTitle">Haz clic en el mapa para mirar con el ratón (360°)</strong>
+      <span id="fpsLockPromptSub"><kbd>WASD</kbd> Mover · <kbd>Shift</kbd> Correr · <kbd>Espacio</kbd> Saltar · <kbd>G</kbd> Coche · <kbd>F</kbd> Dron · <kbd>ESC</kbd> Cursor</span>
+    </div>
+
+    <!-- Minimapa radar rotativo (abajo izquierda) -->
+    <div class="fps-minimap-wrap">
+      <canvas id="fpsMinimapCanvas" width="168" height="168"></canvas>
+    </div>
+
+    <!-- Telemetría jugador / Cuadro de mandos vehículo (abajo derecha) -->
+    <div class="fps-telemetry">
+      <div class="fps-tele-top">
+        <strong id="fpsSpeedVal">0 km/h</strong>
+        <span id="fpsPostureVal" class="fps-posture">A Pie</span>
+        <span id="fpsElevVal" class="fps-elev">0 m</span>
+      </div>
+      <!-- Fila exclusiva de conducción: Marcha + Barra RPM + Luces + Cámara -->
+      <div id="fpsDriveRow" class="fps-drive-row hidden">
+        <span id="fpsGearBadge" class="fps-gear-badge">N</span>
+        <div class="fps-rpm-wrap">
+          <div class="fps-rpm-bar"><div id="fpsRpmFill" class="fps-rpm-fill"></div></div>
+          <div class="fps-drive-pills">
+            <span id="fpsLightsBadge" class="fps-mini-pill">Luces OFF</span>
+            <span id="fpsCamBadge" class="fps-mini-pill">3ª Pers.</span>
+          </div>
+        </div>
+      </div>
+      <div class="fps-stamina-row">
+        <span id="fpsStaminaLabel">ESTAMINA</span>
+        <div class="fps-stamina-bar"><div id="fpsStaminaFill" class="fps-stamina-fill"></div></div>
+      </div>
+      <div id="fpsKeysLegendWalk" class="fps-keys-legend">
+        <span><kbd>WASD</kbd> Mover</span>
+        <span><kbd>Shift</kbd> Correr</span>
+        <span><kbd>Esp</kbd> Saltar</span>
+        <span><kbd>G</kbd> Coche</span>
+        <span><kbd>F</kbd> Dron</span>
+        <span><kbd>N</kbd> GPS</span>
+        <span><kbd>P</kbd> Foto GPS</span>
+      </div>
+      <div id="fpsKeysLegendDrive" class="fps-keys-legend hidden">
+        <span><kbd>WASD</kbd> Conducir</span>
+        <span><kbd>Esp</kbd> Derrape</span>
+        <span><kbd>Shift</kbd> Turbo</span>
+        <span><kbd>V</kbd> Cámara</span>
+        <span><kbd>L</kbd> Luces</span>
+        <span><kbd>H</kbd> Claxon</span>
+        <span><kbd>N</kbd> GPS</span>
+        <span><kbd>G</kbd> Bajar</span>
+      </div>
+    </div>
+  </div>
 
   <!-- HUD inferior -->
   <footer id="hud">
     <span id="hudCoords">Lat: — | Lon: — | Altitud terreno: — m</span>
-    <span id="hudHint">Clic izq: rotar / seleccionar edificio · Rueda: zoom · Clic der: desplazar</span>
+    <span id="hudClockWeather" class="hud-clock-weather">--:-- · Clima real</span>
+    <span id="hudHint">WASD/Flechas o Clic der: moverse por el mundo · Clic izq: rotar/seleccionar · Rueda: zoom</span>
   </footer>
 
   <!-- Overlay de carga -->
@@ -190,17 +584,37 @@
     </div>
   </div>
 
-  <!-- Módulos separados por fuente y constructor (orden determinista, cero backend, compatible file://) -->
+  <!-- Módulos separados por fuente y constructor (cero backend, compatible file://) -->
   <script src="./js/config.js"></script>
   <script src="./js/geo.js"></script>
   <script src="./js/sources/catastro.js"></script>
   <script src="./js/sources/ignRelieve.js"></script>
+  <script src="./js/builders/surfacePbr.js"></script>
   <script src="./js/sources/ignOrtofoto.js"></script>
   <script src="./js/sources/osmCalles.js"></script>
+  <script src="./js/sources/osmWater.js"></script>
+  <script src="./js/sources/nominatimGeocoder.js"></script>
+  <script src="./js/sources/liveWeather.js"></script>
   <script src="./js/sources/fachadaMatcher.js"></script>
+  <script src="./js/sources/facadePerspective.js"></script>
+  <script src="./js/sources/facadeUvEditor.js"></script>
+  <script src="./js/sources/facadeStorage.js"></script>
   <script src="./js/builders/terrainBuilder.js"></script>
+  <script src="./js/builders/proceduralFacades.js"></script>
+  <script src="./js/builders/roofBuilder.js"></script>
   <script src="./js/builders/buildingBuilder.js"></script>
+  <script src="./js/builders/bridgePierBuilder.js"></script>
+  <script src="./js/builders/harborBoatBuilder.js"></script>
   <script src="./js/builders/streetBuilder.js"></script>
+  <script src="./js/world/sectorStreamer.js"></script>
+  <script src="./js/world/viewOptimizer.js"></script>
+  <script src="./js/world/trafficSystem.js"></script>
+  <script src="./js/world/gpsNavigator.js"></script>
+  <script src="./js/world/weatherSystem.js"></script>
+  <script src="./js/world/audioEngine.js"></script>
+  <script src="./js/player/fpsController.js"></script>
+  <script src="./js/player/vehicleController.js"></script>
+  <script src="./js/player/fpsHud.js"></script>
   <script src="./js/main.js"></script>
 </body>
 </html>

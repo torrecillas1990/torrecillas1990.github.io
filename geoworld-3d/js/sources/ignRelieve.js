@@ -1,15 +1,24 @@
-// FUENTE 2: Relieve / Modelo Digital del Terreno (100% navegador mediante teselas RGB Terrarium DEM CORS)
+// FUENTE 2: Relieve / Modelo Digital del Terreno (Terrarium DEM CORS con caché de teselas + muestreador compuesto multi-sector)
 (function (GW) {
   'use strict';
 
+  // Caché global en memoria de teselas Terrarium z=14 (~1.9km por tesela -> sectores vecinos 0 peticiones extra!)
+  const terrariumTileCache = new Map();
+  const MAX_TILE_CACHE = 48;
+
   class ElevationSampler {
-    constructor(projection, grid, cols, rows, sourceName) {
+    constructor(projection, grid, cols, rows, sourceName, hydroOpts) {
       this.projection = projection;
       this.grid = grid;
       this.cols = cols;
       this.rows = rows;
       this.sourceName = sourceName;
       this.exaggeration = 1.0;
+
+      const hOpts = hydroOpts || {};
+      this.carveDepthGrid = hOpts.carveDepthGrid || null;
+      this.waterSurfaceGrid = hOpts.waterSurfaceGrid || null;
+      this.waterTypeGrid = hOpts.waterTypeGrid || null;
 
       let min = Infinity, max = -Infinity;
       for (let i = 0; i < grid.length; i++) {
@@ -20,7 +29,7 @@
       this.maxElevation = Number.isFinite(max) ? max : 0;
     }
 
-    getRawElevation(x, z) {
+    _sampleGrid(arr, x, z) {
       const b = this.projection.bounds;
       const u = Math.max(0, Math.min(1, (x - b.minX) / b.sizeMeters));
       const v = Math.max(0, Math.min(1, (z - b.minZ) / b.sizeMeters));
@@ -36,31 +45,223 @@
       const tx = fx - x0;
       const ty = fy - y0;
 
-      const h00 = this.grid[y0 * this.cols + x0];
-      const h10 = this.grid[y0 * this.cols + x1];
-      const h01 = this.grid[y1 * this.cols + x0];
-      const h11 = this.grid[y1 * this.cols + x1];
+      const h00 = arr[y0 * this.cols + x0];
+      const h10 = arr[y0 * this.cols + x1];
+      const h01 = arr[y1 * this.cols + x0];
+      const h11 = arr[y1 * this.cols + x1];
 
       const h0 = h00 * (1 - tx) + h10 * tx;
       const h1 = h01 * (1 - tx) + h11 * tx;
       return h0 * (1 - ty) + h1 * ty;
     }
 
+    getRawElevation(x, z) {
+      return this._sampleGrid(this.grid, x, z);
+    }
+
+    getCarveDepth(x, z) {
+      return this.carveDepthGrid ? this._sampleGrid(this.carveDepthGrid, x, z) : 0;
+    }
+
+    rawToSceneY(rawH) {
+      return (rawH - this.minElevation) * this.exaggeration;
+    }
+
     getSceneY(x, z) {
-      return (this.getRawElevation(x, z) - this.minElevation) * this.exaggeration;
+      const baseY = (this.getRawElevation(x, z) - this.minElevation) * this.exaggeration;
+      if (!this.carveDepthGrid) return baseY;
+      const carve = this.getCarveDepth(x, z);
+      if (carve <= 0.001) return baseY;
+      const carveScale = Math.max(0.45, Math.min(1.35, this.exaggeration));
+      return baseY - carve * carveScale;
+    }
+
+    getWaterSurfaceSceneY(x, z) {
+      if (!this.waterTypeGrid || !this.waterSurfaceGrid) return null;
+      const b = this.projection.bounds;
+      const u = (x - b.minX) / b.sizeMeters;
+      const v = (z - b.minZ) / b.sizeMeters;
+      if (u < 0 || u > 1 || v < 0 || v > 1) return null;
+      const c = Math.min(this.cols - 1, Math.max(0, Math.round(u * (this.cols - 1))));
+      const r = Math.min(this.rows - 1, Math.max(0, Math.round(v * (this.rows - 1))));
+      const wt = this.waterTypeGrid[r * this.cols + c];
+      if (wt !== 1 && wt !== 2 && wt !== 3 && wt !== 5) return null;
+      const wRaw = this._sampleGrid(this.waterSurfaceGrid, x, z);
+      return (wRaw - this.minElevation) * this.exaggeration;
+    }
+  }
+
+  /**
+   * Muestreador unificado para mundo abierto multi-sector.
+   * Comparte una cota base global (baseMinElevation) para que todos los sectores encajen al milímetro sin escalones.
+   */
+  class CompositeElevationSampler {
+    constructor(anchorProjection) {
+      this.anchorProjection = anchorProjection;
+      this.samplers = new Map(); // "gx,gz" -> ElevationSampler
+      this.deckQueries = new Map(); // "gx,gz" -> function(x,z) -> y|null
+      this.baseMinElevation = null;
+      this.minElevation = 0;
+      this.maxElevation = 0;
+      this.exaggeration = 1.0;
+      this.sourceName = 'MDT DEM';
+    }
+
+    setSectorSampler(key, sampler) {
+      if (this.baseMinElevation === null) {
+        this.baseMinElevation = sampler.minElevation;
+        this.minElevation = sampler.minElevation;
+        this.maxElevation = sampler.maxElevation;
+        this.sourceName = sampler.sourceName;
+      } else {
+        if (sampler.minElevation < this.minElevation) this.minElevation = sampler.minElevation;
+        if (sampler.maxElevation > this.maxElevation) this.maxElevation = sampler.maxElevation;
+      }
+      // Alinear la referencia vertical del sector con la base global
+      sampler.minElevation = this.baseMinElevation;
+      sampler.exaggeration = this.exaggeration;
+      this.samplers.set(key, sampler);
+    }
+
+    setSectorDeckQuery(key, fn) {
+      if (typeof fn === 'function') this.deckQueries.set(key, fn);
+      else this.deckQueries.delete(key);
+    }
+
+    removeSectorSampler(key) {
+      this.samplers.delete(key);
+      this.deckQueries.delete(key);
+    }
+
+    setExaggeration(val) {
+      this.exaggeration = val;
+      this.samplers.forEach(function (s) { s.exaggeration = val; });
+    }
+
+    getRawElevation(x, z) {
+      if (this.samplers.size === 0) return 0;
+      const sc = this.anchorProjection.worldXZToSectorCoords(x, z);
+      const exact = this.samplers.get(sc.gx + ',' + sc.gz);
+      if (exact) return exact.getRawElevation(x, z);
+
+      // Respaldo continuo: buscar el sector cargado más cercano al punto (x, z)
+      let bestSampler = null;
+      let bestDistSq = Infinity;
+      this.samplers.forEach(function (s) {
+        const b = s.projection.bounds;
+        const cx = Math.max(b.minX, Math.min(b.maxX, x));
+        const cz = Math.max(b.minZ, Math.min(b.maxZ, z));
+        const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestSampler = s;
+        }
+      });
+      return bestSampler ? bestSampler.getRawElevation(x, z) : 0;
+    }
+
+    _findSamplerAt(x, z) {
+      if (this.samplers.size === 0) return null;
+      const sc = this.anchorProjection.worldXZToSectorCoords(x, z);
+      const exact = this.samplers.get(sc.gx + ',' + sc.gz);
+      if (exact) return exact;
+      let bestSampler = null;
+      let bestDistSq = Infinity;
+      this.samplers.forEach(function (s) {
+        const b = s.projection.bounds;
+        const cx = Math.max(b.minX, Math.min(b.maxX, x));
+        const cz = Math.max(b.minZ, Math.min(b.maxZ, z));
+        const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestSampler = s;
+        }
+      });
+      return bestSampler;
+    }
+
+    rawToSceneY(rawH) {
+      const base = this.baseMinElevation !== null ? this.baseMinElevation : 0;
+      return (rawH - base) * this.exaggeration;
+    }
+
+    getSceneY(x, z) {
+      const s = this._findSamplerAt(x, z);
+      if (!s) return 0;
+      return s.getSceneY(x, z);
+    }
+
+    getWaterSurfaceSceneY(x, z) {
+      const s = this._findSamplerAt(x, z);
+      if (!s || !s.getWaterSurfaceSceneY) return null;
+      return s.getWaterSurfaceSceneY(x, z);
+    }
+
+    getDeckSceneY(x, z) {
+      if (this.deckQueries.size === 0) return null;
+      const sc = this.anchorProjection.worldXZToSectorCoords(x, z);
+      const exactFn = this.deckQueries.get(sc.gx + ',' + sc.gz);
+      if (exactFn) {
+        const y = exactFn(x, z);
+        if (y !== null) return y;
+      }
+      // Comprobar también sectores vecinos inmediatos si el puente/muelle cruza un borde
+      let best = null;
+      this.deckQueries.forEach(function (fn, k) {
+        if (k === sc.gx + ',' + sc.gz) return;
+        const y = fn(x, z);
+        if (y !== null && (best === null || y > best)) best = y;
+      });
+      return best;
+    }
+
+    getWalkableSceneY(x, z) {
+      const groundY = this.getSceneY(x, z);
+      const deckY = this.getDeckSceneY(x, z);
+      if (deckY !== null && deckY > groundY) return deckY;
+      return groundY;
     }
   }
 
   async function fetchTerrainElevation(projection) {
-    const cols = 65;
-    const rows = 65;
+    const dim = (GW.CONFIG.TERRAIN_SEGMENTS || 96) + 1;
+    const cols = dim;
+    const rows = dim;
     try {
       const grid = await fetchTerrariumGrid(projection, cols, rows);
-      return new ElevationSampler(projection, grid, cols, rows, 'MDT DEM (Terrarium)');
+      return new ElevationSampler(projection, grid, cols, rows, 'MDT DEM HD');
     } catch (err) {
       console.warn('[Relieve] Error cargando DEM, usando terreno plano:', err);
       return new ElevationSampler(projection, new Float32Array(cols * rows), cols, rows, 'Plano (0m)');
     }
+  }
+
+  function decodeTerrariumPixel(img, px, py) {
+    const x = px < 0 ? 0 : (px > 255 ? 255 : px);
+    const y = py < 0 ? 0 : (py > 255 ? 255 : py);
+    const idx = (y * 256 + x) * 4;
+    const elev = img.data[idx] * 256 + img.data[idx + 1] + img.data[idx + 2] / 256 - 32768;
+    return (elev < -120 || elev > 4500) ? 0 : elev;
+  }
+
+  function sampleTerrariumGlobalPixel(tileCanvases, gx, gy) {
+    const tx = Math.floor(gx / 256);
+    const ty = Math.floor(gy / 256);
+    const px = gx - tx * 256;
+    const py = gy - ty * 256;
+    const img = tileCanvases.get(tx + '_' + ty);
+    if (!img) return null;
+    return decodeTerrariumPixel(img, px, py);
+  }
+
+  // Micro-orografía procedural determinista en coordenadas mundo (x, z) para enriquecer crestas y laderas sin costuras
+  function microSlopeDetail(wx, wz, slopeMag) {
+    if (slopeMag < 0.14) return 0;
+    const w = Math.min(1.0, (slopeMag - 0.14) / 0.36);
+    const n1 = Math.sin(wx * 0.085 + wz * 0.062) * Math.cos(wx * 0.051 - wz * 0.093);
+    const n2 = Math.sin(wx * 0.21 - wz * 0.17 + 1.3) * 0.45;
+    const n3 = Math.cos((wx + wz) * 0.37) * 0.20;
+    return (n1 + n2 + n3) * 0.55 * w;
   }
 
   async function fetchTerrariumGrid(projection, cols, rows) {
@@ -70,10 +271,11 @@
     const nw = latLonToTilePixel(b.maxLat, b.minLon, z);
     const se = latLonToTilePixel(b.minLat, b.maxLon, z);
 
-    const minTx = Math.floor(nw.tx);
-    const maxTx = Math.floor(se.tx);
-    const minTy = Math.floor(nw.ty);
-    const maxTy = Math.floor(se.ty);
+    // Incluir 1 píxel extra en los bordes para interpolación bilineal perfecta incluso en costuras de tesela
+    const minTx = Math.floor((nw.tx * 256 - 1) / 256);
+    const maxTx = Math.floor((se.tx * 256 + 1) / 256);
+    const minTy = Math.floor((nw.ty * 256 - 1) / 256);
+    const maxTy = Math.floor((se.ty * 256 + 1) / 256);
 
     const tileCanvases = new Map();
     const promises = [];
@@ -81,41 +283,86 @@
     for (let ty = minTy; ty <= maxTy; ty++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
         (function (xTile, yTile) {
-          const key = xTile + '_' + yTile;
+          const cacheKey = z + '_' + xTile + '_' + yTile;
+          const localKey = xTile + '_' + yTile;
+          if (terrariumTileCache.has(cacheKey)) {
+            tileCanvases.set(localKey, terrariumTileCache.get(cacheKey));
+            return;
+          }
           const url = GW.CONFIG.TERRARIUM_TILE_URL
             .replace('{z}', z)
             .replace('{x}', xTile)
             .replace('{y}', yTile);
           promises.push(
-            loadImageData(url).then(function (imgData) { tileCanvases.set(key, imgData); })
+            loadImageData(url).then(function (imgData) {
+              if (terrariumTileCache.size >= MAX_TILE_CACHE) {
+                const oldestKey = terrariumTileCache.keys().next().value;
+                terrariumTileCache.delete(oldestKey);
+              }
+              terrariumTileCache.set(cacheKey, imgData);
+              tileCanvases.set(localKey, imgData);
+            }).catch(function () {})
           );
         })(tx, ty);
       }
     }
-    await Promise.all(promises);
+    if (promises.length > 0) await Promise.all(promises);
 
-    const grid = new Float32Array(cols * rows);
+    // 1. Muestreo bilineal sub-píxel exacto (elimina el escalonado artificial del DEM)
+    const rawGrid = new Float32Array(cols * rows);
     for (let r = 0; r < rows; r++) {
       const lat = b.maxLat - (r / (rows - 1)) * (b.maxLat - b.minLat);
       for (let c = 0; c < cols; c++) {
         const lon = b.minLon + (c / (cols - 1)) * (b.maxLon - b.minLon);
         const tp = latLonToTilePixel(lat, lon, z);
-        const tx = Math.floor(tp.tx);
-        const ty = Math.floor(tp.ty);
-        const px = Math.min(255, Math.max(0, Math.floor((tp.tx - tx) * 256)));
-        const py = Math.min(255, Math.max(0, Math.floor((tp.ty - ty) * 256)));
+        const gxf = tp.tx * 256 - 0.5;
+        const gyf = tp.ty * 256 - 0.5;
+        const gx0 = Math.floor(gxf);
+        const gy0 = Math.floor(gyf);
+        const fx = gxf - gx0;
+        const fy = gyf - gy0;
 
-        const img = tileCanvases.get(tx + '_' + ty);
-        let elev = 0;
-        if (img) {
-          const idx = (py * 256 + px) * 4;
-          const R = img.data[idx];
-          const G = img.data[idx + 1];
-          const B = img.data[idx + 2];
-          elev = R * 256 + G + B / 256 - 32768;
-          if (elev < -100 || elev > 4000) elev = 0;
-        }
-        grid[r * cols + c] = elev;
+        const h00 = sampleTerrariumGlobalPixel(tileCanvases, gx0, gy0);
+        const h10 = sampleTerrariumGlobalPixel(tileCanvases, gx0 + 1, gy0);
+        const h01 = sampleTerrariumGlobalPixel(tileCanvases, gx0, gy0 + 1);
+        const h11 = sampleTerrariumGlobalPixel(tileCanvases, gx0 + 1, gy0 + 1);
+
+        const fallback = h00 !== null ? h00 : (h10 !== null ? h10 : (h01 !== null ? h01 : (h11 !== null ? h11 : 0)));
+        const v00 = h00 !== null ? h00 : fallback;
+        const v10 = h10 !== null ? h10 : fallback;
+        const v01 = h01 !== null ? h01 : fallback;
+        const v11 = h11 !== null ? h11 : fallback;
+
+        const top = v00 * (1 - fx) + v10 * fx;
+        const bot = v01 * (1 - fx) + v11 * fx;
+        rawGrid[r * cols + c] = top * (1 - fy) + bot * fy;
+      }
+    }
+
+    // 2. Suavizado Gaussiano 3x3 suave en el interior + micro-relieve natural en laderas escarpadas
+    //    (Los bordes r=0, r=rows-1, c=0, c=cols-1 mantienen la cota bilineal determinista para 0 costuras entre sectores)
+    const grid = new Float32Array(rawGrid);
+    const stepM = b.sizeMeters / (cols - 1);
+    const invTwoStep = 1.0 / (2.0 * stepM);
+
+    for (let r = 1; r < rows - 1; r++) {
+      const wz = b.minZ + (r / (rows - 1)) * b.sizeMeters;
+      for (let c = 1; c < cols - 1; c++) {
+        const idx = r * cols + c;
+        const smoothH = (
+          rawGrid[idx] * 4 +
+          (rawGrid[idx - 1] + rawGrid[idx + 1] + rawGrid[idx - cols] + rawGrid[idx + cols]) * 2 +
+          (rawGrid[idx - cols - 1] + rawGrid[idx - cols + 1] + rawGrid[idx + cols - 1] + rawGrid[idx + cols + 1])
+        ) / 16.0;
+
+        // Pendiente local para añadir micro-orografía solo en taludes/montañas (> 8°) y sobre tierra (> 2.5 m)
+        const dhdx = (rawGrid[idx + 1] - rawGrid[idx - 1]) * invTwoStep;
+        const dhdz = (rawGrid[idx + cols] - rawGrid[idx - cols]) * invTwoStep;
+        const slope = Math.hypot(dhdx, dhdz);
+        const wx = b.minX + (c / (cols - 1)) * b.sizeMeters;
+        const micro = smoothH > 2.5 ? microSlopeDetail(wx, wz, slope) : 0;
+
+        grid[idx] = smoothH + micro;
       }
     }
 
@@ -150,6 +397,7 @@
   GW.Sources = GW.Sources || {};
   GW.Sources.IgnRelieve = {
     ElevationSampler: ElevationSampler,
+    CompositeElevationSampler: CompositeElevationSampler,
     fetchTerrainElevation: fetchTerrainElevation
   };
 })(window.GeoWorld = window.GeoWorld || {});

@@ -2,6 +2,8 @@
 (function (GW) {
   'use strict';
 
+  let wfsFailedUntil = 0;
+
   function fetchWithTimeout(url, options, timeoutMs) {
     const ctrl = new AbortController();
     const timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 15000);
@@ -10,12 +12,30 @@
   }
 
   async function fetchCatastroBuildings(projection, options) {
-    const useCorsRelay = !options || options.useCorsRelay !== false;
+    const opts = options || {};
+    const useCorsRelay = opts.useCorsRelay !== false;
 
-    if (useCorsRelay) {
+    if (opts.prefetchedCatastroBuildings && opts.prefetchedCatastroBuildings.length > 0) {
+      const catBlds = opts.prefetchedCatastroBuildings;
+      if (opts.prefetchedOsmData) {
+        const osmHints = parseOsmBuildingsFromData(opts.prefetchedOsmData, projection);
+        enrichCatastroBuildingsWithOsm(catBlds, osmHints);
+      }
+      return {
+        buildings: catBlds,
+        sourceName: 'Catastro INSPIRE WFS',
+        usedFallback: false
+      };
+    }
+
+    if (useCorsRelay && !opts.skipWfsFetch && Date.now() >= wfsFailedUntil && isProjectionInSpain(projection)) {
       try {
         const catastroBuildings = await fetchFromCatastroWFS(projection);
         if (catastroBuildings.length > 0) {
+          if (opts.prefetchedOsmData) {
+            const osmHints = parseOsmBuildingsFromData(opts.prefetchedOsmData, projection);
+            enrichCatastroBuildingsWithOsm(catastroBuildings, osmHints);
+          }
           return {
             buildings: catastroBuildings,
             sourceName: 'Catastro INSPIRE WFS',
@@ -23,16 +43,40 @@
           };
         }
       } catch (err) {
+        wfsFailedUntil = Date.now() + 60000;
         console.warn('[Catastro WFS] No accesible desde navegador, usando OSM (datos Catastro importados):', err.message);
       }
     }
 
-    const osmBuildings = await fetchBuildingsFromOverpass(projection);
+    const osmBuildings = opts.prefetchedOsmData
+      ? parseOsmBuildingsFromData(opts.prefetchedOsmData, projection)
+      : await fetchBuildingsFromOverpass(projection);
     return {
       buildings: osmBuildings,
-      sourceName: 'OSM / Catastro',
+      sourceName: isProjectionInSpain(projection) ? 'OSM / Catastro' : 'OSM Global',
       usedFallback: true
     };
+  }
+
+  /**
+   * Intenta descargar Catastro WFS en paralelo con el resto de fuentes, con timeout corto y carrera de relés CORS.
+   */
+  function isProjectionInSpain(projection) {
+    if (!projection || !projection.bounds || !GW.Geo || !GW.Geo.isInsideSpain) return true;
+    const b = projection.bounds;
+    return GW.Geo.isInsideSpain((b.minLat + b.maxLat) * 0.5, (b.minLon + b.maxLon) * 0.5);
+  }
+
+  async function tryFetchCatastroWfsParallel(projection, useCorsRelay) {
+    if (!useCorsRelay || Date.now() < wfsFailedUntil || !isProjectionInSpain(projection)) return null;
+    try {
+      const blds = await fetchFromCatastroWFS(projection);
+      return blds && blds.length > 0 ? blds : null;
+    } catch (err) {
+      wfsFailedUntil = Date.now() + 60000;
+      console.warn('[Catastro WFS] Fallback rápido a OSM:', err.message);
+      return null;
+    }
   }
 
   async function fetchFromCatastroWFS(projection) {
@@ -47,26 +91,45 @@
       '&bbox=' + encodeURIComponent(bboxParam) +
       '&srsname=' + encodeURIComponent(srsParam);
 
-    // Cadena 100% navegador: intento directo + relés CORS públicos
+    const timeoutMs = GW.CONFIG.CATASTRO_WFS_TIMEOUT_MS || 5000;
     const candidateUrls = [rawUrl].concat(
       GW.CONFIG.CORS_RELAYS.map(function (fn) { return fn(rawUrl); })
     );
 
-    let lastErr = null;
-    for (let i = 0; i < candidateUrls.length; i++) {
-      try {
-        const res = await fetchWithTimeout(candidateUrls[i], {}, 12000);
+    // Probar los candidatos en paralelo y quedarnos con el primero que responda XML válido (cero esperas encadenadas!)
+    const attempts = candidateUrls.map(function (url) {
+      return fetchWithTimeout(url, {}, timeoutMs).then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        const xmlText = await res.text();
+        return res.text();
+      }).then(function (xmlText) {
         if (xmlText.indexOf('BuildingPart') === -1 && xmlText.indexOf('Building') === -1) {
           throw new Error('XML sin BuildingPart');
         }
         return parseCatastroGML(xmlText, projection, utm.zone);
-      } catch (e) {
-        lastErr = e;
+      });
+    });
+
+    return firstFulfilled(attempts);
+  }
+
+  function firstFulfilled(promises) {
+    return new Promise(function (resolve, reject) {
+      let rejectedCount = 0;
+      let lastErr = null;
+      if (!promises || promises.length === 0) {
+        reject(new Error('Sin endpoints WFS'));
+        return;
       }
-    }
-    throw lastErr || new Error('Catastro WFS bloqueado por CORS');
+      for (let i = 0; i < promises.length; i++) {
+        promises[i].then(resolve, function (err) {
+          lastErr = err;
+          rejectedCount++;
+          if (rejectedCount === promises.length) {
+            reject(lastErr || new Error('Catastro WFS bloqueado por CORS'));
+          }
+        });
+      }
+    });
   }
 
   function buildCatastroFotoUrl(rc) {
@@ -220,7 +283,10 @@
       }
     }
     if (!data) throw lastErr || new Error('Overpass API no disponible');
+    return parseOsmBuildingsFromData(data, projection);
+  }
 
+  function parseOsmBuildingsFromData(data, projection) {
     const nodeMap = new Map();
     const wayMap = new Map();
     const elements = data.elements || [];
@@ -260,7 +326,7 @@
     // 2. Ways simples (separando building vs building:part para evitar solapes / Z-fighting)
     for (let i = 0; i < elements.length; i++) {
       const el = elements[i];
-      if (el.type !== 'way' || !el.tags || !el.nodes || el.nodes.length < 4) continue;
+      if (el.type !== 'way' || !el.tags || (!el.tags.building && !el.tags['building:part']) || !el.nodes || el.nodes.length < 4) continue;
       const isPart = Boolean(el.tags['building:part']);
       if (usedRelationWayIds.has(el.id) && !isPart) continue;
 
@@ -275,22 +341,24 @@
       else wholeBuildings.push(bld);
     }
 
-    // 3. Deduplicación crucial (Catastro en OSM):
-    // Si un "building" padre contiene uno o más "building:part" en su interior,
-    // descartamos la carcasa padre y conservamos los volúmenes detallados (evita paredes parpadeantes).
+    // 3. Deduplicación y herencia semántica (Catastro en OSM):
+    // Si un "building" padre contiene uno o más "building:part", heredamos primero sus tags semánticos
+    // (nombre, amenity, building, office, historic, shop, color...) a cada parte antes de descartar la carcasa padre.
     const filteredParents = wholeBuildings.filter(function (parent) {
       const pBox = GW.Geo.computeBBoxXZ(parent.outerRing);
+      let hasChildPart = false;
       for (let i = 0; i < buildingParts.length; i++) {
         const part = buildingParts[i];
         const cx = part.centroid.x;
         const cz = part.centroid.z;
         if (cx >= pBox.minX && cx <= pBox.maxX && cz >= pBox.minZ && cz <= pBox.maxZ) {
           if (GW.Geo.pointInPolygonXZ(cx, cz, parent.outerRing)) {
-            return false; // Ya representado con mayor precisión por sus building:part
+            hasChildPart = true;
+            inheritSemanticTags(parent, part);
           }
         }
       }
-      return true;
+      return !hasChildPart;
     });
 
     return filteredParents.concat(buildingParts);
@@ -371,13 +439,19 @@
       ? (tags['addr:street'] + (tags['addr:housenumber'] ? ' ' + tags['addr:housenumber'] : ''))
       : null;
 
+    const semanticTags = extractSemanticTags(tags);
+
     return {
       id: id,
       rc: rc,
       isPart: Boolean(isPart),
       source: 'osm',
       name: tags.name || addr || (rc ? ('Ref. ' + rc) : ('Edificio ' + id)),
+      hasExplicitName: Boolean(tags.name),
       use: (tags.building && tags.building !== 'yes') ? tags.building : (isPart ? 'Volumen / Parte' : 'Residencial'),
+      tags: semanticTags,
+      buildingColour: tags['building:colour'] || null,
+      buildingMaterial: tags['building:material'] || null,
       floors: floors,
       heightMeters: heightMeters,
       areaM2: Math.round(area),
@@ -386,6 +460,66 @@
       fotoFachadaUrl: buildCatastroFotoUrl(rc),
       centroid: { x: centroidXZ.x, z: centroidXZ.z, lat: centroidLL.lat, lon: centroidLL.lon }
     };
+  }
+
+  const SEMANTIC_KEYS = [
+    'building', 'building:part', 'amenity', 'office', 'government',
+    'shop', 'tourism', 'historic', 'religion', 'building:colour', 'building:material',
+    'roof:shape', 'roof:height', 'roof:orientation', 'roof:colour', 'roof:material'
+  ];
+
+  function extractSemanticTags(rawTags) {
+    const out = {};
+    if (!rawTags) return out;
+    for (let i = 0; i < SEMANTIC_KEYS.length; i++) {
+      const k = SEMANTIC_KEYS[i];
+      if (rawTags[k] != null && rawTags[k] !== '') out[k] = rawTags[k];
+    }
+    return out;
+  }
+
+  function inheritSemanticTags(parent, child) {
+    if (!parent || !child) return;
+    if (!child.tags) child.tags = {};
+    const pTags = parent.tags || {};
+    for (let i = 0; i < SEMANTIC_KEYS.length; i++) {
+      const k = SEMANTIC_KEYS[i];
+      if ((!child.tags[k] || child.tags[k] === 'yes') && pTags[k] && pTags[k] !== 'yes') {
+        child.tags[k] = pTags[k];
+      }
+    }
+    if (!child.hasExplicitName && parent.hasExplicitName) {
+      child.name = parent.name;
+      child.hasExplicitName = true;
+    }
+    if (!child.buildingColour && parent.buildingColour) child.buildingColour = parent.buildingColour;
+    if (!child.buildingMaterial && parent.buildingMaterial) child.buildingMaterial = parent.buildingMaterial;
+  }
+
+  function enrichCatastroBuildingsWithOsm(catastroBuildings, osmBuildings) {
+    if (!catastroBuildings || !osmBuildings || osmBuildings.length === 0) return;
+    const osmWithBoxes = osmBuildings.map(function (ob) {
+      return { b: ob, box: GW.Geo.computeBBoxXZ(ob.outerRing) };
+    });
+
+    for (let i = 0; i < catastroBuildings.length; i++) {
+      const cb = catastroBuildings[i];
+      if (!cb.tags) cb.tags = {};
+      const cx = cb.centroid.x;
+      const cz = cb.centroid.z;
+
+      for (let j = 0; j < osmWithBoxes.length; j++) {
+        const entry = osmWithBoxes[j];
+        const bb = entry.box;
+        if (cx >= bb.minX && cx <= bb.maxX && cz >= bb.minZ && cz <= bb.maxZ) {
+          if (GW.Geo.pointInPolygonXZ(cx, cz, entry.b.outerRing)) {
+            inheritSemanticTags(entry.b, cb);
+            if (entry.b.hasExplicitName) cb.name = entry.b.name;
+            break;
+          }
+        }
+      }
+    }
   }
 
   function inferFloorsFromTag(tags) {
@@ -413,6 +547,8 @@
 
   GW.Sources = GW.Sources || {};
   GW.Sources.Catastro = {
-    fetchCatastroBuildings: fetchCatastroBuildings
+    fetchCatastroBuildings: fetchCatastroBuildings,
+    tryFetchCatastroWfsParallel: tryFetchCatastroWfsParallel,
+    parseOsmBuildingsFromData: parseOsmBuildingsFromData
   };
 })(window.GeoWorld = window.GeoWorld || {});

@@ -1,0 +1,1204 @@
+// STREAMER INFINITO DE MUNDO ABIERTO — CARGA INCREMENTAL Y LIMPIEZA REAL DE MEMORIA (ÓRBITA + 1ªP + COCHE)
+// - Sin límite de área definida: puedes desplazarte indefinidamente por todo el mundo en vista Orbital,
+//   1ª Persona, Dron o Conducción; el mundo se descarga de forma incremental (1 sector cada vez) alrededor del foco.
+// - Presupuesto estricto de sectores activos (MAX_LOADED_SECTORS_ORBIT / MAX_LOADED_SECTORS_FPS): limpia y libera
+//   automáticamente los sectores lejanos para no saturar nunca CPU, GPU ni RAM.
+// - Liberación integral de VRAM/RAM: destruye geometrías, materiales, texturas por sector (carteles, fachadas
+//   proyectadas), texturas de ortofoto/PBR/hidrología al salir de caché LRU y vacía los <canvas> de respaldo.
+(function (GW) {
+  'use strict';
+
+  function sectorKey(gx, gz) {
+    return gx + ',' + gz;
+  }
+
+  function directionLabel(dx, dz) {
+    if (dx === 0 && dz < 0) return 'Norte';
+    if (dx > 0 && dz < 0) return 'Noreste';
+    if (dx > 0 && dz === 0) return 'Este';
+    if (dx > 0 && dz > 0) return 'Sureste';
+    if (dx === 0 && dz > 0) return 'Sur';
+    if (dx < 0 && dz > 0) return 'Suroeste';
+    if (dx < 0 && dz === 0) return 'Oeste';
+    if (dx < 0 && dz < 0) return 'Noroeste';
+    return 'Centro';
+  }
+
+  function distanceToBoundsEdge(x, z, bounds) {
+    const cx = Math.max(bounds.minX, Math.min(bounds.maxX, x));
+    const cz = Math.max(bounds.minZ, Math.min(bounds.maxZ, z));
+    return Math.hypot(x - cx, z - cz);
+  }
+
+  function disposeTextureSafe(tex, allowRawOwned) {
+    if (!tex) return;
+    const ud = tex.userData || {};
+    if (ud.shared) return;
+    if (ud.rawOwned && !allowRawOwned) return;
+    const img = tex.image;
+    tex.dispose();
+    if (allowRawOwned && img && typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement) {
+      img.width = 0;
+      img.height = 0;
+    }
+  }
+
+  const MAT_TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'bumpMap', 'emissiveMap', 'alphaMap', 'metalnessMap'];
+
+  class SectorStreamer {
+    constructor(worldRoot, callbacks) {
+      this.worldRoot = worldRoot;
+      this.callbacks = callbacks || {};
+
+      this.anchorProjection = null;
+      this.compositeSampler = null;
+      this.sessionId = 0;
+
+      this.autoStreamEnabled = true;
+      this.smartViewEnabled = true;
+      this.useCorsRelay = true;
+      this.graphicsQuality = 'high';
+      this.layerFlags = {
+        terrain: true,
+        water: true,
+        bridges: true,
+        boats: true,
+        buildings: true,
+        pnoaRoofs: true,
+        roofs3d: true,
+        streets: true,
+        trees: true,
+        furniture: true,
+        wireframe: false
+      };
+      this.nightIntensity = 0;
+      this.sunDir = new THREE.Vector3(0.4, 0.75, 0.5).normalize();
+      this.skyColor = new THREE.Color(0xc7e2f8);
+      this.sunColor = new THREE.Color(0xfff5d6);
+
+      this.loadedSectors = new Map();
+      this.loadingSectors = new Map();
+      this.loadingPlaceholders = new Map();
+      this.rawCache = new Map();
+      this.failedCooldown = new Map();
+
+      this.queue = [];
+      this.workerBusy = false;
+      this._pumpTimer = null;
+      this.lastFetchFinishedAt = 0;
+      this.totalUnloadedCount = 0;
+
+      this.currentFocusSector = { gx: 0, gz: 0 };
+      this.lastFocusWorld = { x: 0, z: 0 };
+      this.lastFocusDir = { x: 0, z: -1 };
+      this.lastViewOpts = { mode: 'orbit', drawDistance: 220, cameraDist: 220 };
+
+      // Catálogos agregados para consultas rápidas desde main / fpsController / viewOptimizer
+      this.allBuildings = [];
+      this.allBuildingRecords = [];
+      this.allStreets = [];
+      this.allStreetLabels = [];
+      this.allWallCatalog = [];
+      this.wallMap = new Map();
+      this.buildingMap = new Map();
+      this.terrainMeshes = [];
+      this.allPropColliders = [];
+      this.buildingGroups = [];
+      this.totalTreesCount = 0;
+      this.totalBoatsCount = 0;
+    }
+
+    /**
+     * Cancela al instante cualquier descarga/temporizador en curso y borra por completo
+     * todos los sectores, placeholders, caché en RAM/VRAM y muestreadores del mundo anterior.
+     */
+    cancelAndPurgeAll(preserveStats) {
+      this.sessionId++;
+      if (this._pumpTimer !== null) {
+        clearTimeout(this._pumpTimer);
+        this._pumpTimer = null;
+      }
+      this.queue = [];
+      this.workerBusy = false;
+
+      this.disposeAllSectors();
+      this._clearAllRawCache();
+      this._clearAllPlaceholders();
+      this._sweepWorldRootOrphans();
+      this.failedCooldown.clear();
+      this.loadingSectors.clear();
+
+      if (this.compositeSampler) {
+        if (this.compositeSampler.samplers) this.compositeSampler.samplers.clear();
+        if (this.compositeSampler.deckQueries) this.compositeSampler.deckQueries.clear();
+      }
+      this.anchorProjection = null;
+      this.compositeSampler = null;
+      if (!preserveStats) {
+        this.totalUnloadedCount = 0;
+      }
+      this._notifyStreamingStatus();
+    }
+
+    _sweepWorldRootOrphans() {
+      if (!this.worldRoot) return;
+      for (let i = this.worldRoot.children.length - 1; i >= 0; i--) {
+        const ch = this.worldRoot.children[i];
+        if (!ch || !ch.name) continue;
+        if (ch.name.indexOf('Sector_') === 0 || ch.name.indexOf('Placeholder_') === 0) {
+          this.worldRoot.remove(ch);
+          this._disposeGroupTree(ch);
+        }
+      }
+    }
+
+    async resetAndLoadOrigin(lat, lon, radiusMeters, options) {
+      const opts = options || {};
+      this.cancelAndPurgeAll(Boolean(opts.preserveStats));
+      const mySession = this.sessionId;
+
+      if (opts.useCorsRelay != null) this.useCorsRelay = Boolean(opts.useCorsRelay);
+      if (opts.graphicsQuality) this.graphicsQuality = opts.graphicsQuality;
+      if (opts.autoStreamEnabled != null) this.autoStreamEnabled = Boolean(opts.autoStreamEnabled);
+      if (opts.smartViewEnabled != null) this.smartViewEnabled = Boolean(opts.smartViewEnabled);
+
+      const chunkRadius = radiusMeters || GW.CONFIG.CHUNK_RADIUS_METERS || 140;
+      this.anchorProjection = new GW.Geo.LocalProjection(lat, lon, chunkRadius);
+      this.compositeSampler = new GW.Sources.IgnRelieve.CompositeElevationSampler(this.anchorProjection);
+      if (opts.reliefExaggeration != null) {
+        this.compositeSampler.setExaggeration(opts.reliefExaggeration);
+      }
+
+      this.currentFocusSector = { gx: 0, gz: 0 };
+      this.lastFocusWorld = { x: 0, z: 0 };
+
+      const originInfo = await this._loadAndMountSector(0, 0, mySession, true);
+
+      const initialMode = (opts.viewOpts && opts.viewOpts.mode) || 'orbit';
+      this.lastViewOpts = opts.viewOpts || {
+        mode: initialMode,
+        drawDistance: GW.CONFIG.FPS_DRAW_DISTANCE || 220,
+        cameraDist: 200
+      };
+
+      // Comenzar a poblar incrementalmente los vecinos inmediatos alrededor del punto de inicio
+      if (this.autoStreamEnabled && mySession === this.sessionId) {
+        this.updateFocus(0, 0, 0, -1, this.lastViewOpts);
+      }
+
+      return originInfo;
+    }
+
+    /**
+     * Motor incremental de streaming y limpieza continua para TODOS los modos (Órbita, 1ª Persona, Dron, Coche):
+     * 1) Limpia sectores lejanos y aplica el tope estricto de sectores simultáneos (evitando saturación de VRAM/RAM).
+     * 2) Encola poco a poco (1 a 1) los sectores que rodean el foco actual priorizando el centro y la dirección de vista.
+     */
+    updateFocus(worldX, worldZ, dirX, dirZ, viewOpts) {
+      if (!this.anchorProjection) return;
+      this.lastFocusWorld.x = worldX;
+      this.lastFocusWorld.z = worldZ;
+      if (Number.isFinite(dirX) && Number.isFinite(dirZ)) {
+        this.lastFocusDir.x = dirX;
+        this.lastFocusDir.z = dirZ;
+      }
+      if (viewOpts) this.lastViewOpts = viewOpts;
+
+      const mode = (this.lastViewOpts && this.lastViewOpts.mode) || 'orbit';
+      const drawDist = (this.lastViewOpts && this.lastViewOpts.drawDistance) || (GW.CONFIG.FPS_DRAW_DISTANCE || 220);
+      const camDist = (this.lastViewOpts && this.lastViewOpts.cameraDist) || 220;
+      const isOrbit = (mode === 'orbit');
+      const isFocusedView = this.smartViewEnabled && !isOrbit;
+
+      const sc = this.anchorProjection.worldXZToSectorCoords(worldX, worldZ);
+      this.currentFocusSector = sc;
+      const curKey = sectorKey(sc.gx, sc.gz);
+
+      const sSize = this.anchorProjection.radiusMeters * 2;
+      const now = Date.now();
+
+      const maxLoaded = isOrbit
+        ? (GW.CONFIG.MAX_LOADED_SECTORS_ORBIT || 9)
+        : (GW.CONFIG.MAX_LOADED_SECTORS_FPS || 7);
+
+      // -----------------------------------------------------------------------
+      // 1. LIMPIEZA AUTOMÁTICA E INMEDIATA DE SECTORES LEJANOS (Órbita y 1ª Persona)
+      //    Cualquier sector que salga del entorno activo (cheb >= 2 con histéresis suave o > radio)
+      //    se borra de escena, GPU y RAM en el acto.
+      // -----------------------------------------------------------------------
+      const orbitKeepRadius = Math.max(sSize * 0.72, Math.min(sSize * 1.15, camDist * 0.78));
+      const unloadEdgeDist = isOrbit
+        ? (orbitKeepRadius + sSize * 0.22)
+        : Math.max(sSize * 0.68, drawDist + 70);
+      const cheb2Hysteresis = sSize * 0.22; // ~62 m de margen anti-parpadeo al cruzar una frontera
+
+      const keysToRemove = [];
+      const keptCandidates = [];
+
+      this.loadedSectors.forEach(function (sec, key) {
+        const isCurrent = (key === curKey);
+        const edgeDist = distanceToBoundsEdge(worldX, worldZ, sec.bounds);
+        const cheb = Math.max(Math.abs(sec.gx - sc.gx), Math.abs(sec.gz - sc.gz));
+
+        if (!isCurrent && (cheb >= 3 || (cheb >= 2 && edgeDist > cheb2Hysteresis) || edgeDist > unloadEdgeDist)) {
+          keysToRemove.push(key);
+        } else {
+          keptCandidates.push({ key: key, isCurrent: isCurrent, edgeDist: edgeDist });
+        }
+      });
+
+      // Tope estricto de sectores simultáneos: si superamos el máximo permitido, limpiar los más lejanos primero
+      if (keptCandidates.length > maxLoaded) {
+        keptCandidates.sort(function (a, b) {
+          if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+          return a.edgeDist - b.edgeDist;
+        });
+        for (let i = maxLoaded; i < keptCandidates.length; i++) {
+          if (!keptCandidates[i].isCurrent) {
+            keysToRemove.push(keptCandidates[i].key);
+          }
+        }
+      }
+
+      if (keysToRemove.length > 0) {
+        for (let i = 0; i < keysToRemove.length; i++) {
+          this._unmountSector(keysToRemove[i]);
+        }
+        this._pruneRawCache();
+        this._rebuildAggregates();
+        this._notifyWorldUpdated(null, true, false);
+      }
+
+      if (!this.autoStreamEnabled) {
+        this.queue = [];
+        return;
+      }
+
+      // -----------------------------------------------------------------------
+      // 2. SELECCIÓN INCREMENTAL DE SECTORES NECESARIOS ALREDEDOR DEL FOCO
+      // -----------------------------------------------------------------------
+      const hasDir = Math.hypot(dirX || 0, dirZ || 0) > 0.1;
+      const forwardPrefetch = isOrbit
+        ? Math.max(70, Math.min(sSize * 1.15, camDist * 0.65))
+        : (drawDist + (mode === 'drive' ? 68 : 44));
+      const sideSafetyMargin = isOrbit
+        ? Math.max(55, Math.min(sSize * 0.85, camDist * 0.48))
+        : (mode === 'drive' ? 84 : 52);
+
+      // En Órbita cuando el zoom es amplio, evaluar anillo 3x3 alrededor del foco; nunca superar maxLoaded
+      const ringRadius = 1;
+      const desired = [];
+
+      for (let dz = -ringRadius; dz <= ringRadius; dz++) {
+        for (let dx = -ringRadius; dx <= ringRadius; dx++) {
+          const gx = sc.gx + dx;
+          const gz = sc.gz + dz;
+          const key = sectorKey(gx, gz);
+          if (this.loadedSectors.has(key) || this.loadingSectors.has(key)) continue;
+
+          const coolUntil = this.failedCooldown.get(key) || 0;
+          if (now < coolUntil) continue;
+
+          const isCurrent = (dx === 0 && dz === 0);
+          const candidateBounds = {
+            minX: gx * sSize - this.anchorProjection.radiusMeters,
+            maxX: gx * sSize + this.anchorProjection.radiusMeters,
+            minZ: gz * sSize - this.anchorProjection.radiusMeters,
+            maxZ: gz * sSize + this.anchorProjection.radiusMeters,
+            centerX: gx * sSize,
+            centerZ: gz * sSize
+          };
+          const edgeDist = distanceToBoundsEdge(worldX, worldZ, candidateBounds);
+
+          if (!isCurrent) {
+            if (isFocusedView) {
+              // 1ª Persona / Conducción / Dron: solo sectores frente al campo de visión o pegados al jugador
+              const toSecX = candidateBounds.centerX - worldX;
+              const toSecZ = candidateBounds.centerZ - worldZ;
+              const toLen = Math.hypot(toSecX, toSecZ) || 1;
+              const alignDot = hasDir ? ((toSecX * dirX + toSecZ * dirZ) / toLen) : 1.0;
+
+              const neededByProximity = edgeDist <= sideSafetyMargin;
+              const neededByViewCone = (edgeDist <= forwardPrefetch) && (alignDot >= -0.10);
+              if (!neededByProximity && !neededByViewCone) continue;
+            } else if (isOrbit) {
+              // Órbita: cargar incrementalmente los vecinos visibles cerca del foco según la altura de zoom
+              const toSecX = candidateBounds.centerX - worldX;
+              const toSecZ = candidateBounds.centerZ - worldZ;
+              const toLen = Math.hypot(toSecX, toSecZ) || 1;
+              const alignDot = hasDir ? ((toSecX * dirX + toSecZ * dirZ) / toLen) : 1.0;
+
+              const neededNear = edgeDist <= sideSafetyMargin;
+              const neededForward = (edgeDist <= forwardPrefetch) && (alignDot >= -0.25);
+              if (!neededNear && !neededForward) continue;
+            }
+          }
+
+          const lookDist = isOrbit ? Math.min(sSize * 0.45, camDist * 0.35) : Math.min(sSize * 0.55, drawDist);
+          const lookTargetX = worldX + (dirX || 0) * lookDist;
+          const lookTargetZ = worldZ + (dirZ || 0) * lookDist;
+          const distLook = Math.hypot(candidateBounds.centerX - lookTargetX, candidateBounds.centerZ - lookTargetZ);
+          const priority = isCurrent ? -10000 : (edgeDist * 0.65 + distLook * 0.35);
+
+          desired.push({ gx: gx, gz: gz, key: key, priority: priority, dx: dx, dz: dz, isCurrent: isCurrent });
+        }
+      }
+
+      if (desired.length > 0) {
+        desired.sort(function (a, b) { return a.priority - b.priority; });
+        // Limitar la cola pendiente para que nunca acumule trabajo obsoleto si el usuario sigue desplazándose
+        const slotsAvailable = Math.max(1, maxLoaded - this.loadedSectors.size - this.loadingSectors.size);
+        const maxQueueLen = desired[0].isCurrent ? Math.max(1, slotsAvailable) : Math.min(3, slotsAvailable);
+        this.queue = desired.slice(0, maxQueueLen);
+        this._pumpQueue();
+      } else {
+        this.queue = [];
+      }
+    }
+
+    _createLoadingPlaceholder(key, bounds) {
+      if (this.loadingPlaceholders.has(key)) return;
+      const grp = new THREE.Group();
+      grp.name = 'Placeholder_' + key;
+      const y = this.compositeSampler ? (this.compositeSampler.getSceneY(bounds.centerX, bounds.centerZ) + 0.35) : 0.35;
+
+      const pts = [
+        new THREE.Vector3(bounds.minX + 1, y, bounds.minZ + 1),
+        new THREE.Vector3(bounds.maxX - 1, y, bounds.minZ + 1),
+        new THREE.Vector3(bounds.maxX - 1, y, bounds.maxZ - 1),
+        new THREE.Vector3(bounds.minX + 1, y, bounds.maxZ - 1)
+      ];
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      const lineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 });
+      const border = new THREE.LineLoop(lineGeo, lineMat);
+
+      const planeGeo = new THREE.PlaneGeometry(bounds.sizeMeters - 2, bounds.sizeMeters - 2, 4, 4);
+      planeGeo.rotateX(-Math.PI / 2);
+      planeGeo.translate(bounds.centerX, y - 0.1, bounds.centerZ);
+      const planeMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false
+      });
+      const gridMesh = new THREE.Mesh(planeGeo, planeMat);
+
+      grp.add(border, gridMesh);
+      this.worldRoot.add(grp);
+      this.loadingPlaceholders.set(key, grp);
+    }
+
+    _removeLoadingPlaceholder(key) {
+      const grp = this.loadingPlaceholders.get(key);
+      if (!grp) return;
+      this.worldRoot.remove(grp);
+      grp.traverse(function (obj) {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) obj.material.dispose();
+      });
+      this.loadingPlaceholders.delete(key);
+    }
+
+    _clearAllPlaceholders() {
+      const keys = Array.from(this.loadingPlaceholders.keys());
+      for (let i = 0; i < keys.length; i++) this._removeLoadingPlaceholder(keys[i]);
+    }
+
+    _pumpQueue() {
+      if (this.workerBusy || this.queue.length === 0 || !this.autoStreamEnabled) return;
+      const mySession = this.sessionId;
+      const item = this.queue.shift();
+      if (!item || this.loadedSectors.has(item.key) || this.loadingSectors.has(item.key)) {
+        this._pumpQueue();
+        return;
+      }
+
+      // Descartar si el usuario ya se alejó de este sector mientras esperaba en cola
+      const chebNow = Math.max(
+        Math.abs(item.gx - this.currentFocusSector.gx),
+        Math.abs(item.gz - this.currentFocusSector.gz)
+      );
+      if (chebNow >= 2) {
+        this._pumpQueue();
+        return;
+      }
+
+      this.workerBusy = true;
+      const self = this;
+      const sectorProj = this.anchorProjection.createSectorProjection(item.gx, item.gz);
+      this.loadingSectors.set(item.key, {
+        gx: item.gx,
+        gz: item.gz,
+        bounds: sectorProj.bounds,
+        dirLabel: directionLabel(item.gx - this.currentFocusSector.gx, item.gz - this.currentFocusSector.gz)
+      });
+      this._createLoadingPlaceholder(item.key, sectorProj.bounds);
+      this._notifyStreamingStatus();
+
+      const fromCache = this.rawCache.has(item.key);
+      const elapsed = Date.now() - this.lastFetchFinishedAt;
+      const waitMs = fromCache ? 16 : Math.max(0, (GW.CONFIG.STREAM_DELAY_MS || 480) - elapsed);
+
+      this._pumpTimer = setTimeout(async function () {
+        self._pumpTimer = null;
+        if (mySession !== self.sessionId) {
+          self._removeLoadingPlaceholder(item.key);
+          self.workerBusy = false;
+          return;
+        }
+        try {
+          await self._loadAndMountSector(item.gx, item.gz, mySession, false);
+          if (!fromCache) self.lastFetchFinishedAt = Date.now();
+        } catch (err) {
+          console.warn('[SectorStreamer] Error cargando sector ' + item.key + ':', err);
+          self.failedCooldown.set(item.key, Date.now() + 12000);
+        } finally {
+          self._removeLoadingPlaceholder(item.key);
+          self.loadingSectors.delete(item.key);
+          self.workerBusy = false;
+          if (mySession === self.sessionId) {
+            // Re-verificar si tras montar hay que limpiar algún sector que haya quedado fuera del tope
+            self._enforceBudgetAfterMount();
+            self._notifyStreamingStatus();
+            self._pumpQueue();
+          }
+        }
+      }, waitMs);
+    }
+
+    _enforceBudget(reserveSlots, silentNotify) {
+      const mode = (this.lastViewOpts && this.lastViewOpts.mode) || 'orbit';
+      const maxLoaded = (mode === 'orbit')
+        ? (GW.CONFIG.MAX_LOADED_SECTORS_ORBIT || 9)
+        : (GW.CONFIG.MAX_LOADED_SECTORS_FPS || 7);
+      const targetMax = Math.max(1, maxLoaded - (reserveSlots || 0));
+
+      if (this.loadedSectors.size <= targetMax) return false;
+
+      const fx = this.lastFocusWorld.x;
+      const fz = this.lastFocusWorld.z;
+      const curKey = sectorKey(this.currentFocusSector.gx, this.currentFocusSector.gz);
+
+      const list = [];
+      this.loadedSectors.forEach(function (sec, key) {
+        list.push({
+          key: key,
+          isCurrent: key === curKey,
+          dist: distanceToBoundsEdge(fx, fz, sec.bounds)
+        });
+      });
+      list.sort(function (a, b) {
+        if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+        return a.dist - b.dist;
+      });
+
+      let removed = false;
+      for (let i = targetMax; i < list.length; i++) {
+        if (!list[i].isCurrent) {
+          this._unmountSector(list[i].key);
+          removed = true;
+        }
+      }
+      if (removed) {
+        this._pruneRawCache();
+        if (!silentNotify) {
+          this._rebuildAggregates();
+          this._notifyWorldUpdated(null, true, false);
+        }
+      }
+      return removed;
+    }
+
+    _enforceBudgetAfterMount() {
+      this._enforceBudget(0, false);
+    }
+
+    async _loadAndMountSector(gx, gz, mySession, isOrigin) {
+      const key = sectorKey(gx, gz);
+      const sectorProj = this.anchorProjection.createSectorProjection(gx, gz);
+
+      let raw = this.rawCache.get(key);
+      if (raw) {
+        // Actualizar prioridad LRU
+        this.rawCache.delete(key);
+        this.rawCache.set(key, raw);
+      } else {
+        const pnoaSize = isOrigin
+          ? (this.graphicsQuality === 'high' ? GW.CONFIG.PNOA_TEXTURE_SIZE : 1024)
+          : (this.graphicsQuality === 'high' ? (GW.CONFIG.NEIGHBOR_PNOA_SIZE || 1024) : 1024);
+
+        const [relieveRes, ortoRes, osmCombinedRes, catWfsRes] = await Promise.allSettled([
+          GW.Sources.IgnRelieve.fetchTerrainElevation(sectorProj),
+          GW.Sources.IgnOrtofoto.fetchIgnOrtofoto(sectorProj, { textureSize: pnoaSize }),
+          GW.Sources.OsmCalles.fetchCombinedOverpass(sectorProj, true),
+          GW.Sources.Catastro.tryFetchCatastroWfsParallel(sectorProj, this.useCorsRelay)
+        ]);
+
+        if (mySession !== this.sessionId) {
+          if (ortoRes.status === 'fulfilled' && ortoRes.value) {
+            this._disposeRawOrto(ortoRes.value);
+          }
+          return null;
+        }
+
+        const osmRawData = osmCombinedRes.status === 'fulfilled' ? osmCombinedRes.value : null;
+        const prefetchedWfsBlds = catWfsRes.status === 'fulfilled' ? catWfsRes.value : null;
+
+        let catData;
+        try {
+          catData = await GW.Sources.Catastro.fetchCatastroBuildings(sectorProj, {
+            useCorsRelay: this.useCorsRelay,
+            prefetchedOsmData: osmRawData,
+            prefetchedCatastroBuildings: prefetchedWfsBlds,
+            skipWfsFetch: true
+          });
+        } catch (err) {
+          catData = { buildings: [], sourceName: 'Error', usedFallback: true };
+        }
+
+        if (mySession !== this.sessionId) {
+          if (ortoRes.status === 'fulfilled' && ortoRes.value) {
+            this._disposeRawOrto(ortoRes.value);
+          }
+          return null;
+        }
+
+        const streets = osmRawData
+          ? GW.Sources.OsmCalles.parseOsmStreetsFromData(osmRawData, sectorProj, true)
+          : [];
+
+        const sampler = relieveRes.status === 'fulfilled'
+          ? relieveRes.value
+          : new GW.Sources.IgnRelieve.ElevationSampler(sectorProj, new Float32Array(65 * 65), 65, 65, 'Plano (0m)');
+
+        const orto = ortoRes.status === 'fulfilled'
+          ? ortoRes.value
+          : { texture: null, imageData: null, hasImageData: false, sourceName: 'Error' };
+
+        const b = sectorProj.bounds;
+        const ownedBuildings = (catData.buildings || []).filter(function (bld) {
+          return (
+            bld.centroid.x >= b.minX && bld.centroid.x < b.maxX &&
+            bld.centroid.z >= b.minZ && bld.centroid.z < b.maxZ
+          );
+        });
+
+        // Detección híbrida de agua y playas (OSM + IGN PNOA + DEM) y acondicionamiento del relieve
+        const osmHydro = (osmRawData && GW.Sources.Hydrology)
+          ? GW.Sources.Hydrology.parseOsmHydrologyFromData(osmRawData, sectorProj)
+          : null;
+        const hydrology = GW.Sources.Hydrology
+          ? GW.Sources.Hydrology.buildAndConditionTerrain(sectorProj, sampler, orto, osmHydro, ownedBuildings, streets)
+          : null;
+        const finalSampler = hydrology ? hydrology.conditionedSampler : sampler;
+
+        const vegData = GW.Sources.IgnOrtofoto.detectVegetationFromOrtofoto(orto.imageData, sectorProj, ownedBuildings, hydrology);
+
+        // Liberar inmediatamente los arrays pesados de píxeles 2D de RAM tras extraer hidrología y vegetación
+        orto.hasImageData = Boolean(orto.imageData || orto.hasImageData);
+        orto.imageData = null;
+
+        raw = {
+          sectorProj: sectorProj,
+          sampler: finalSampler,
+          hydrology: hydrology,
+          orto: orto,
+          buildings: ownedBuildings,
+          streets: streets,
+          vegData: vegData,
+          catSource: catData.sourceName,
+          catUsedFallback: catData.usedFallback,
+          relieveOk: relieveRes.status === 'fulfilled',
+          osmOk: osmCombinedRes.status === 'fulfilled'
+        };
+
+        this.rawCache.set(key, raw);
+        this._pruneRawCache();
+      }
+
+      if (mySession !== this.sessionId) return null;
+
+      // Si mientras se descargaba el sector el jugador ya se alejó mucho (> 2 sectores), no montarlo
+      if (!isOrigin) {
+        const chebAfter = Math.max(
+          Math.abs(gx - this.currentFocusSector.gx),
+          Math.abs(gz - this.currentFocusSector.gz)
+        );
+        if (chebAfter >= 3) {
+          this._pruneRawCache();
+          return null;
+        }
+      }
+
+      // Garantía estricta: borrar primero cualquier versión previa o placeholder en esta misma celda
+      // y liberar sectores lejanos que excedan el cupo ANTES de montar el nuevo sector en escena.
+      if (this.loadedSectors.has(key)) {
+        this._unmountSector(key);
+      }
+      this._removeLoadingPlaceholder(key);
+      const expectedName = 'Sector_' + key;
+      for (let i = this.worldRoot.children.length - 1; i >= 0; i--) {
+        const ch = this.worldRoot.children[i];
+        if (ch && ch.name === expectedName) {
+          this.worldRoot.remove(ch);
+          this._disposeGroupTree(ch);
+        }
+      }
+      if (!isOrigin) {
+        this._enforceBudget(1, true);
+      }
+
+      this.compositeSampler.setSectorSampler(key, raw.sampler);
+
+      const sectorGroup = new THREE.Group();
+      sectorGroup.name = expectedName;
+
+      const terrainCtrl = GW.Builders.Terrain.buildTerrainMesh(raw.sectorProj, this.compositeSampler, raw.orto, raw.hydrology);
+      terrainCtrl.mesh.visible = this.layerFlags.terrain;
+      terrainCtrl.setWireframe(this.layerFlags.wireframe);
+      terrainCtrl.setWaterVisible(this.layerFlags.water);
+      terrainCtrl.updateSun(this.sunDir, this.skyColor, this.sunColor);
+      sectorGroup.add(terrainCtrl.mesh);
+      if (terrainCtrl.waterMesh) sectorGroup.add(terrainCtrl.waterMesh);
+
+      const self = this;
+      const buildingsCtrl = GW.Builders.Building.buildBuildingsGroup(
+        raw.buildings,
+        raw.sectorProj,
+        this.compositeSampler,
+        raw.orto,
+        {
+          lazy: true,
+          roofs3dEnabled: this.layerFlags.roofs3d,
+          onBuildingBuilt: function (rec) {
+            if (self.callbacks.onBuildingBuilt) self.callbacks.onBuildingBuilt(rec);
+          }
+        }
+      );
+      buildingsCtrl.group.visible = this.layerFlags.buildings;
+      buildingsCtrl.setPnoaRoofs(this.layerFlags.pnoaRoofs);
+      buildingsCtrl.setWindowGlow(this.nightIntensity * 1.05);
+      sectorGroup.add(buildingsCtrl.group);
+
+      const bridgesCtrl = GW.Builders.BridgePier
+        ? GW.Builders.BridgePier.buildBridgesAndPiers(raw.streets, raw.hydrology, this.compositeSampler)
+        : null;
+      if (bridgesCtrl) {
+        bridgesCtrl.group.visible = this.layerFlags.bridges;
+        sectorGroup.add(bridgesCtrl.group);
+        this.compositeSampler.setSectorDeckQuery(key, bridgesCtrl.getDeckY);
+      }
+
+      const boatsCtrl = GW.Builders.HarborBoat
+        ? GW.Builders.HarborBoat.buildHarborBoats(raw.hydrology, raw.buildings, this.compositeSampler)
+        : null;
+      if (boatsCtrl && boatsCtrl.count > 0) {
+        boatsCtrl.group.visible = this.layerFlags.boats;
+        boatsCtrl.setNightIntensity(this.nightIntensity);
+        sectorGroup.add(boatsCtrl.group);
+      }
+
+      const streetsCtrl = GW.Builders.Street.buildStreetsGroup(raw.streets, this.compositeSampler, raw.hydrology);
+      streetsCtrl.group.visible = this.layerFlags.streets;
+      if (streetsCtrl.furnitureGroup) streetsCtrl.furnitureGroup.visible = this.layerFlags.furniture;
+      streetsCtrl.setNightIntensity(this.nightIntensity);
+      sectorGroup.add(streetsCtrl.group);
+
+      const vegetationCtrl = GW.Builders.Terrain.buildVegetationGroup(raw.vegData, this.compositeSampler);
+      vegetationCtrl.group.visible = this.layerFlags.trees;
+      sectorGroup.add(vegetationCtrl.group);
+
+      const rocksCtrl = GW.Builders.Terrain.buildTerrainRocksGroup
+        ? GW.Builders.Terrain.buildTerrainRocksGroup(raw.sectorProj, this.compositeSampler, raw.hydrology, raw.buildings, raw.streets)
+        : null;
+      if (rocksCtrl && rocksCtrl.count > 0) {
+        rocksCtrl.group.visible = this.layerFlags.terrain;
+        sectorGroup.add(rocksCtrl.group);
+      }
+
+      // Colisionadores físicos de vegetación (troncos sólidos + arbustos blandos), rocas y farolas del sector
+      const propColliders = [];
+      const vTrees = (raw.vegData && raw.vegData.trees) || [];
+      for (let i = 0; i < vTrees.length; i++) {
+        const t = vTrees[i];
+        propColliders.push({
+          x: t.x,
+          z: t.z,
+          radius: t.type === 'palm' ? 0.36 : 0.44,
+          kind: 'tree'
+        });
+      }
+      const vBushes = (raw.vegData && raw.vegData.bushes) || [];
+      for (let i = 0; i < vBushes.length; i++) {
+        const bs = vBushes[i];
+        propColliders.push({
+          x: bs.x,
+          z: bs.z,
+          radius: Math.max(0.65, (bs.radius || 1.0) * 0.85),
+          kind: 'bush'
+        });
+      }
+      if (rocksCtrl && rocksCtrl.colliders) {
+        for (let i = 0; i < rocksCtrl.colliders.length; i++) propColliders.push(rocksCtrl.colliders[i]);
+      }
+      if (streetsCtrl && streetsCtrl.lampColliders) {
+        for (let i = 0; i < streetsCtrl.lampColliders.length; i++) propColliders.push(streetsCtrl.lampColliders[i]);
+      }
+
+      this.worldRoot.add(sectorGroup);
+
+      const sectorObj = {
+        key: key,
+        gx: gx,
+        gz: gz,
+        bounds: raw.sectorProj.bounds,
+        group: sectorGroup,
+        terrainCtrl: terrainCtrl,
+        buildingsCtrl: buildingsCtrl,
+        bridgesCtrl: bridgesCtrl,
+        boatsCtrl: boatsCtrl,
+        streetsCtrl: streetsCtrl,
+        vegetationCtrl: vegetationCtrl,
+        rocksCtrl: rocksCtrl,
+        hydrology: raw.hydrology || null,
+        propColliders: propColliders,
+        buildings: raw.buildings,
+        streets: raw.streets,
+        streetLabels: streetsCtrl.labels || [],
+        treesCount: raw.vegData.trees.length + raw.vegData.bushes.length,
+        boatsCount: boatsCtrl ? boatsCtrl.count : 0,
+        walls: buildingsCtrl.wallCatalog,
+        buildingRecords: buildingsCtrl.buildingRecords,
+        meta: {
+          catSource: raw.catSource,
+          catUsedFallback: raw.catUsedFallback,
+          ortoSource: raw.orto.sourceName,
+          ortoHasData: Boolean(raw.orto.hasImageData),
+          relieveOk: raw.relieveOk,
+          osmOk: raw.osmOk,
+          hydroSummary: raw.hydrology ? raw.hydrology.summaryLabel : 'Seco',
+          hasWater: Boolean(raw.hydrology && raw.hydrology.hasWater),
+          hasBeach: Boolean(raw.hydrology && raw.hydrology.hasBeach),
+          bridgeCount: bridgesCtrl ? bridgesCtrl.bridgeCount : 0,
+          pierCount: bridgesCtrl ? bridgesCtrl.pierCount : 0,
+          boatCount: boatsCtrl ? boatsCtrl.count : 0
+        }
+      };
+
+      this.loadedSectors.set(key, sectorObj);
+      this._rebuildAggregates();
+      this._notifyWorldUpdated(sectorObj, false, isOrigin);
+      return sectorObj;
+    }
+
+    _unmountSector(key) {
+      const sec = this.loadedSectors.get(key);
+      if (!sec) return;
+      this.worldRoot.remove(sec.group);
+      if (sec.buildingsCtrl && sec.buildingsCtrl.dispose) sec.buildingsCtrl.dispose();
+      if (sec.streetsCtrl && sec.streetsCtrl.dispose) sec.streetsCtrl.dispose();
+      this._disposeSectorMeshes(sec);
+      this.loadedSectors.delete(key);
+      if (this.compositeSampler) this.compositeSampler.removeSectorSampler(key);
+      this.totalUnloadedCount++;
+
+      // Soltar referencias para GC inmediato
+      sec.terrainCtrl = null;
+      sec.buildingsCtrl = null;
+      sec.bridgesCtrl = null;
+      sec.boatsCtrl = null;
+      sec.streetsCtrl = null;
+      sec.vegetationCtrl = null;
+      sec.rocksCtrl = null;
+      sec.hydrology = null;
+      sec.propColliders = null;
+      sec.buildings = null;
+      sec.streets = null;
+      sec.streetLabels = null;
+      sec.walls = null;
+      sec.buildingRecords = null;
+    }
+
+    _disposeGroupTree(rootObj) {
+      if (!rootObj) return;
+      rootObj.traverse(function (obj) {
+        if (obj.geometry && (!obj.geometry.userData || !obj.geometry.userData.shared)) {
+          obj.geometry.dispose();
+        }
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (let i = 0; i < mats.length; i++) {
+            const mat = mats[i];
+            if (!mat || (mat.userData && mat.userData.shared)) continue;
+            // Liberar texturas exclusivas de esta malla (carteles de calle, fachadas proyectadas personalizadas...)
+            // respetando las texturas compartidas (shared) y las de ortofoto en caché LRU (rawOwned)
+            for (let s = 0; s < MAT_TEX_SLOTS.length; s++) {
+              const tex = mat[MAT_TEX_SLOTS[s]];
+              if (tex) disposeTextureSafe(tex, false);
+            }
+            mat.dispose();
+          }
+        }
+      });
+    }
+
+    _disposeSectorMeshes(sec) {
+      if (!sec || !sec.group) return;
+      this._disposeGroupTree(sec.group);
+    }
+
+    _disposeRawOrto(orto) {
+      if (!orto) return;
+      disposeTextureSafe(orto.texture, true);
+      disposeTextureSafe(orto.normalMap, true);
+      disposeTextureSafe(orto.roughnessMap, true);
+      disposeTextureSafe(orto.waterMaskMap, true);
+      if (orto.canvas) {
+        orto.canvas.width = 0;
+        orto.canvas.height = 0;
+        orto.canvas = null;
+      }
+      orto.imageData = null;
+      orto.texture = null;
+      orto.normalMap = null;
+      orto.roughnessMap = null;
+      orto.waterMaskMap = null;
+    }
+
+    _disposeRawSector(raw) {
+      if (!raw) return;
+      this._disposeRawOrto(raw.orto);
+      if (raw.hydrology) {
+        disposeTextureSafe(raw.hydrology.hydroMaskTexture, true);
+        raw.hydrology.hydroMaskTexture = null;
+        raw.hydrology = null;
+      }
+      raw.sampler = null;
+      raw.buildings = null;
+      raw.streets = null;
+      raw.vegData = null;
+    }
+
+    /**
+     * Limpia de forma estricta la caché LRU de sectores desmontados para que VRAM y RAM jamás crezcan sin límite.
+     */
+    _pruneRawCache() {
+      const maxUnmounted = GW.CONFIG.STREAM_MAX_CACHE != null ? GW.CONFIG.STREAM_MAX_CACHE : 6;
+      const unmountedKeys = [];
+      const self = this;
+      this.rawCache.forEach(function (_, k) {
+        if (!self.loadedSectors.has(k) && !self.loadingSectors.has(k)) {
+          unmountedKeys.push(k);
+        }
+      });
+      while (unmountedKeys.length > maxUnmounted) {
+        const victimKey = unmountedKeys.shift();
+        const victimRaw = this.rawCache.get(victimKey);
+        this.rawCache.delete(victimKey);
+        this._disposeRawSector(victimRaw);
+      }
+    }
+
+    _clearAllRawCache() {
+      const self = this;
+      this.rawCache.forEach(function (raw) {
+        self._disposeRawSector(raw);
+      });
+      this.rawCache.clear();
+    }
+
+    disposeAllSectors() {
+      const self = this;
+      this.loadedSectors.forEach(function (sec) {
+        self.worldRoot.remove(sec.group);
+        if (sec.buildingsCtrl && sec.buildingsCtrl.dispose) sec.buildingsCtrl.dispose();
+        if (sec.streetsCtrl && sec.streetsCtrl.dispose) sec.streetsCtrl.dispose();
+        self._disposeSectorMeshes(sec);
+      });
+      this.loadedSectors.clear();
+      this.loadingSectors.clear();
+      this._clearAllPlaceholders();
+      this._rebuildAggregates();
+    }
+
+    _rebuildAggregates() {
+      const buildings = [];
+      const buildingRecords = [];
+      const streets = [];
+      const streetLabels = [];
+      const walls = [];
+      const terrainMeshes = [];
+      const buildingGroups = [];
+      const propColliders = [];
+      const wallMap = new Map();
+      const buildingMap = new Map();
+      let treesTotal = 0;
+      let boatsTotal = 0;
+
+      this.loadedSectors.forEach(function (sec) {
+        terrainMeshes.push(sec.terrainCtrl.mesh);
+        buildingGroups.push(sec.buildingsCtrl.group);
+        treesTotal += sec.treesCount;
+        boatsTotal += (sec.boatsCount || 0);
+
+        for (let i = 0; i < sec.buildings.length; i++) buildings.push(sec.buildings[i]);
+        for (let i = 0; i < sec.streets.length; i++) streets.push(sec.streets[i]);
+        for (let i = 0; i < sec.streetLabels.length; i++) streetLabels.push(sec.streetLabels[i]);
+        if (sec.propColliders) {
+          for (let i = 0; i < sec.propColliders.length; i++) propColliders.push(sec.propColliders[i]);
+        }
+        for (let i = 0; i < sec.walls.length; i++) {
+          const w = sec.walls[i];
+          walls.push(w);
+          wallMap.set(w.wallUid, w);
+        }
+        for (let i = 0; i < sec.buildingRecords.length; i++) {
+          const rec = sec.buildingRecords[i];
+          buildingRecords.push(rec);
+          buildingMap.set(rec.building.id, rec);
+        }
+      });
+
+      this.allBuildings = buildings;
+      this.allBuildingRecords = buildingRecords;
+      this.allStreets = streets;
+      this.allStreetLabels = streetLabels;
+      this.allWallCatalog = walls;
+      this.wallMap = wallMap;
+      this.buildingMap = buildingMap;
+      this.terrainMeshes = terrainMeshes;
+      this.buildingGroups = buildingGroups;
+      this.allPropColliders = propColliders;
+      this.totalTreesCount = treesTotal;
+      this.totalBoatsCount = boatsTotal;
+    }
+
+    _notifyWorldUpdated(newlyMountedSector, wasUnload, isInitialReset) {
+      if (this.callbacks.onWorldUpdated) {
+        this.callbacks.onWorldUpdated({
+          newlyMountedSector: newlyMountedSector,
+          wasUnload: Boolean(wasUnload),
+          isInitialReset: Boolean(isInitialReset),
+          loadedCount: this.loadedSectors.size,
+          unloadedCount: this.totalUnloadedCount,
+          cachedCount: this.rawCache.size,
+          loadingCount: this.loadingSectors.size + this.queue.length
+        });
+      }
+      this._notifyStreamingStatus();
+    }
+
+    _notifyStreamingStatus() {
+      if (!this.callbacks.onStreamingStatus) return;
+      let activeLoadingLabel = '';
+      this.loadingSectors.forEach(function (info) {
+        if (!activeLoadingLabel) activeLoadingLabel = info.dirLabel;
+      });
+      this.callbacks.onStreamingStatus({
+        loadedCount: this.loadedSectors.size,
+        unloadedCount: this.totalUnloadedCount,
+        cachedCount: this.rawCache.size,
+        loadingCount: this.loadingSectors.size,
+        queuedCount: this.queue.length,
+        activeLabel: activeLoadingLabel,
+        autoStreamEnabled: this.autoStreamEnabled
+      });
+    }
+
+    constrainToLoadedArea(prevX, prevZ, nextX, nextZ) {
+      if (!this.anchorProjection || this.loadedSectors.size === 0) {
+        return { x: nextX, z: nextZ, waitingSector: false, waitingLabel: '' };
+      }
+
+      const nextSc = this.anchorProjection.worldXZToSectorCoords(nextX, nextZ);
+      const nextKey = sectorKey(nextSc.gx, nextSc.gz);
+      if (this.loadedSectors.has(nextKey)) {
+        return { x: nextX, z: nextZ, waitingSector: false, waitingLabel: '' };
+      }
+
+      const prevSc = this.anchorProjection.worldXZToSectorCoords(prevX, prevZ);
+      const prevSec = this.loadedSectors.get(sectorKey(prevSc.gx, prevSc.gz));
+      if (!prevSec) {
+        return { x: nextX, z: nextZ, waitingSector: false, waitingLabel: '' };
+      }
+
+      const b = prevSec.bounds;
+      const pad = 1.5;
+      const cx = Math.max(b.minX + pad, Math.min(b.maxX - pad, nextX));
+      const cz = Math.max(b.minZ + pad, Math.min(b.maxZ - pad, nextZ));
+
+      if (this.autoStreamEnabled && !this.loadingSectors.has(nextKey)) {
+        this.failedCooldown.delete(nextKey);
+        this.queue = this.queue.filter(function (q) { return q.key !== nextKey; });
+        this.queue.unshift({
+          gx: nextSc.gx,
+          gz: nextSc.gz,
+          key: nextKey,
+          priority: -99999,
+          dx: nextSc.gx - prevSc.gx,
+          dz: nextSc.gz - prevSc.gz,
+          isCurrent: true
+        });
+        this._pumpQueue();
+      }
+
+      const lbl = directionLabel(nextSc.gx - prevSc.gx, nextSc.gz - prevSc.gz);
+      return { x: cx, z: cz, waitingSector: true, waitingLabel: lbl };
+    }
+
+    /**
+     * Calcula la distancia aproximada al mar/costa y a ríos/lagos en los sectores cargados
+     * para modular el sonido procedural de olas, murmullo de agua y pisadas sobre arena/agua.
+     */
+    queryWaterProximity(x, z) {
+      const res = { seaDist: 999, riverDist: 999, onBeach: false, inWater: false };
+      if (!this.anchorProjection || this.loadedSectors.size === 0) return res;
+
+      const sc = this.anchorProjection.worldXZToSectorCoords(x, z);
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const sec = this.loadedSectors.get(sectorKey(sc.gx + dx, sc.gz + dz));
+          if (!sec || !sec.hydrology) continue;
+          const hy = sec.hydrology;
+          const b = sec.bounds;
+
+          // Punto clampeado dentro del sector para muestrear el campo de distancia
+          const cx = Math.max(b.minX, Math.min(b.maxX, x));
+          const cz = Math.max(b.minZ, Math.min(b.maxZ, z));
+          const extraDist = Math.hypot(x - cx, z - cz);
+
+          const N = hy.gridSize || 128;
+          const u = (cx - b.minX) / Math.max(1, b.sizeMeters);
+          const v = (cz - b.minZ) / Math.max(1, b.sizeMeters);
+          const col = Math.min(N - 1, Math.max(0, Math.round(u * (N - 1))));
+          const row = Math.min(N - 1, Math.max(0, Math.round(v * (N - 1))));
+          const idx = row * N + col;
+
+          if (dx === 0 && dz === 0 && extraDist < 0.5 && hy.typeGrid) {
+            const cls = hy.typeGrid[idx];
+            if (cls === 4) res.onBeach = true;
+            if (cls === 1 || cls === 2 || cls === 3 || cls === 5) res.inWater = true;
+          }
+
+          if (hy.hasWater && hy.distToWater) {
+            const dW = hy.distToWater[idx] + extraDist;
+            if (hy.counts && hy.counts.sea > 8) {
+              if (dW < res.seaDist) res.seaDist = dW;
+            }
+            if (hy.counts && (hy.counts.river > 6 || hy.counts.lake > 8)) {
+              if (dW < res.riverDist) res.riverDist = dW;
+            }
+          }
+        }
+      }
+      return res;
+    }
+
+    getRadarSectors() {
+      const loaded = [];
+      const loading = [];
+      this.loadedSectors.forEach(function (sec) { loaded.push(sec.bounds); });
+      this.loadingSectors.forEach(function (info) { loading.push(info.bounds); });
+      return { loaded: loaded, loading: loading };
+    }
+
+    setAutoStreamEnabled(enabled) {
+      this.autoStreamEnabled = Boolean(enabled);
+      if (!this.autoStreamEnabled) {
+        this.queue = [];
+      } else {
+        this.updateFocus(
+          this.lastFocusWorld.x,
+          this.lastFocusWorld.z,
+          this.lastFocusDir.x,
+          this.lastFocusDir.z,
+          this.lastViewOpts
+        );
+      }
+      this._notifyStreamingStatus();
+    }
+
+    setSmartViewEnabled(enabled) {
+      this.smartViewEnabled = Boolean(enabled);
+      this.updateFocus(
+        this.lastFocusWorld.x,
+        this.lastFocusWorld.z,
+        this.lastFocusDir.x,
+        this.lastFocusDir.z,
+        this.lastViewOpts
+      );
+    }
+
+    setLayerVisibility(layerName, visible) {
+      this.layerFlags[layerName] = Boolean(visible);
+      this.loadedSectors.forEach(function (sec) {
+        if (layerName === 'terrain') { sec.terrainCtrl.mesh.visible = visible; if (sec.rocksCtrl) sec.rocksCtrl.group.visible = visible; }
+        else if (layerName === 'water' && sec.terrainCtrl.setWaterVisible) sec.terrainCtrl.setWaterVisible(visible);
+        else if (layerName === 'bridges' && sec.bridgesCtrl) sec.bridgesCtrl.group.visible = visible;
+        else if (layerName === 'boats' && sec.boatsCtrl) sec.boatsCtrl.group.visible = visible;
+        else if (layerName === 'buildings') sec.buildingsCtrl.group.visible = visible;
+        else if (layerName === 'pnoaRoofs') sec.buildingsCtrl.setPnoaRoofs(visible);
+        else if (layerName === 'roofs3d' && sec.buildingsCtrl.set3dRoofs) sec.buildingsCtrl.set3dRoofs(visible);
+        else if (layerName === 'streets') sec.streetsCtrl.group.visible = visible;
+        else if (layerName === 'trees') sec.vegetationCtrl.group.visible = visible;
+        else if (layerName === 'furniture' && sec.streetsCtrl.furnitureGroup) sec.streetsCtrl.furnitureGroup.visible = visible;
+        else if (layerName === 'wireframe') sec.terrainCtrl.setWireframe(visible);
+      });
+    }
+
+    setReliefExaggeration(val) {
+      if (!this.compositeSampler) return;
+      this.compositeSampler.setExaggeration(val);
+      const sampler = this.compositeSampler;
+      this.loadedSectors.forEach(function (sec) {
+        sec.terrainCtrl.updateRelief(sampler);
+        if (sec.bridgesCtrl) sec.bridgesCtrl.updateRelief(sampler);
+        if (sec.boatsCtrl) sec.boatsCtrl.updateRelief(sampler);
+        sec.buildingsCtrl.updateRelief(sampler);
+        sec.streetsCtrl.updateRelief(sampler);
+        sec.vegetationCtrl.updateRelief(sampler);
+        if (sec.rocksCtrl) sec.rocksCtrl.updateRelief(sampler);
+      });
+    }
+
+    setSunLightParams(sunDir, skyColor, sunColor) {
+      if (sunDir) this.sunDir.copy(sunDir);
+      if (skyColor) this.skyColor.copy(skyColor);
+      if (sunColor) this.sunColor.copy(sunColor);
+      const sd = this.sunDir, sc = this.skyColor, snc = this.sunColor;
+      this.loadedSectors.forEach(function (sec) {
+        if (sec.terrainCtrl && sec.terrainCtrl.updateSun) {
+          sec.terrainCtrl.updateSun(sd, sc, snc);
+        }
+      });
+    }
+
+    setNightIntensity(nightAmt) {
+      this.nightIntensity = nightAmt;
+      GW.Builders.Building.setGlobalWindowGlow(nightAmt * 1.05);
+      this.loadedSectors.forEach(function (sec) {
+        if (sec.streetsCtrl.setNightIntensity) sec.streetsCtrl.setNightIntensity(nightAmt);
+        if (sec.boatsCtrl && sec.boatsCtrl.setNightIntensity) sec.boatsCtrl.setNightIntensity(nightAmt);
+      });
+    }
+
+    flushLod1Updates() {
+      this.loadedSectors.forEach(function (sec) {
+        if (sec.buildingsCtrl && sec.buildingsCtrl.flushLod1Updates) {
+          sec.buildingsCtrl.flushLod1Updates();
+        }
+      });
+    }
+
+    updateTime(elapsedSec) {
+      this.loadedSectors.forEach(function (sec) {
+        if (sec.terrainCtrl.updateTime) sec.terrainCtrl.updateTime(elapsedSec);
+        if (sec.boatsCtrl && sec.boatsCtrl.updateTime) sec.boatsCtrl.updateTime(elapsedSec);
+      });
+    }
+  }
+
+  GW.World = GW.World || {};
+  GW.World.SectorStreamer = SectorStreamer;
+})(window.GeoWorld = window.GeoWorld || {});
