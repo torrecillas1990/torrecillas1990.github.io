@@ -1,18 +1,15 @@
-# GeoWorld España 3D — Audio Procedural Web Audio API + Clima y Hora Real + Mundo Abierto Infinito (100% HTML / CSS / JS)
+# GeoWorld España 3D — Menú Inicial de Destinos y Opciones + Mundo Abierto Infinito + Clima/Audio Real (100% HTML / CSS / JS)
 
 Aplicación web 3D de mundo abierto continuo sin límites de área separada en módulos independientes por fuente de datos. Funciona haciendo **doble clic en `index.html`**, sin Python ni servidores.
 
-## Novedades en v25 — Motor de Audio Procedural 100% Web Audio API (`js/world/audioEngine.js`)
+## Novedades en v26 — Menú Inicial de Bienvenida (Selección de Destino y Opciones al Arrancar)
 
-- **Cero archivos MP3/WAV externos:** Todo el sonido se sintetiza en vivo en el navegador usando osciladores, ruido blanco/rosa/marrón, filtros dinámicos y un compresor limitador maestro (compatible directo con doble clic `file://`).
-- **Clima en vivo sincronizado con Open-Meteo:**
-  - **Viento dinámico:** Ruido rosa filtrado con ráfagas orgánicas que escala con la velocidad real del viento y la altitud de la cámara.
-  - **Lluvia bicapa:** Lavado ambiental + chisporroteo agudo de gotas según intensidad de lluvia real (se amortigua de forma realista al entrar en la cabina del coche).
-  - **Truenos físicos:** Se disparan con retardo realista (`0.3–1.7 s`) tras cada relámpago de tormenta eléctrica con retumbo sub-grave y eco rodante.
-- **Olas en la costa y ríos (`sectorStreamer.queryWaterProximity`):**
-  - **Oleaje costero rítmico:** Ciclo natural de ola/resaca (~7.5 s) que aumenta al acercarte al mar o la playa y se atenúa al alejarte o ganar altura.
-  - **Murmullo de ríos y lagos:** Sonido continuo suave al caminar junto al cauce.
-- **Vehículo y 1ª Persona:**
-  - **Motor multi-oscilador por RPM:** Fundamental + sub-armónico grave + armónico agudo con filtro dinámico, cambio de marcha, silbido de **turbo (`Shift`)**, chirrido de **derrape (`Espacio`)**, **claxon bitono europeo (`H`)** y golpes de **colisión** contra muros, árboles/rocas u otros coches.
-  - **Pasos y aterrizaje:** Sincronizados con la zancada en 1ª persona con timbre distinto para **asfalto**, **arena de playa**, **agua** y **arbustos**.
-- **Controles instantáneos:** Botón `🔊 Audio` / `🔇 Silencio` en barra superior y HUD 1ªP, atajo de teclado **`M`** y deslizador de **Volumen** en el panel *Entorno*.
+- **Arranque limpio con Menú de Inicio (`#startMenuOverlay`):** Al abrir `index.html`, lo primero que aparece (sobre el cielo atmosférico en vivo sincronizado con tu hora del sistema, sin consumir red ni cargar sectores todavía) es un menú donde eliges a dónde ir y cómo quieres explorar.
+- **Selección de destino global:**
+  - **Buscador de cualquier lugar del mundo** (Nominatim OSM + respaldo Photon OSM + coordenadas directas) y botón **📍 Mi ubicación** (GPS del navegador).
+  - **Tarjetas de destinos destacados** filtrables por categoría (*Todos*, *España*, *Costa y Agua*, *Mundo*, *Recientes* guardados en `localStorage`) con doble clic para entrar directo, además de campos manuales de *Latitud / Longitud*.
+- **Opciones configurables antes de entrar:**
+  - **Modo de inicio:** *🛰️ Órbita*, *🚶 1ª Persona* (apareciendo en la calle más cercana) o *🚗 Conducir* (directo al volante sobre la calzada OSM).
+  - **Hora solar y clima:** Hora real del sistema o manual (`00:00–23:55`), y tiempo en vivo (Open-Meteo) o clima manual (*Despejado*, *Nublado*, *Niebla*, *Lluvia*, *Tormenta*, *Nieve*) con vista previa inmediata del cielo de fondo.
+  - **Gráficos, streaming y audio:** Calidad *Alta (2K PBR)* / *Media (1K)*, *Mundo infinito*, *LOD1*, densidad de tráfico/peatones y activación/volumen de **Audio procedural Web Audio API** (desbloqueado automáticamente al pulsar *Explorar Mundo 3D*).
+- **Acceso permanente:** Desde la barra superior puedes volver a abrir el menú en cualquier momento con **`☰ Menú`** (con opción *Volver al mapa* si ya hay una zona cargada).

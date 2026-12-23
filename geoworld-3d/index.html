@@ -9,12 +9,13 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 </head>
-<body>
+<body class="start-menu-open">
   <div id="viewport"></div>
 
   <!-- Barra superior -->
   <header id="topbar">
     <div class="brand">
+      <button id="openStartMenuBtn" class="btn-secondary btn-menu-home" title="Abrir menú de inicio (elegir destino y opciones)">☰ Menú</button>
       <span class="dot"></span>
       <strong>GeoWorld España 3D</strong>
       <span class="badge">100% JS Modular</span>
@@ -575,6 +576,155 @@
     <span id="hudClockWeather" class="hud-clock-weather">--:-- · Clima real</span>
     <span id="hudHint">WASD/Flechas o Clic der: moverse por el mundo · Clic izq: rotar/seleccionar · Rueda: zoom</span>
   </footer>
+
+  <!-- Menú Inicial de Selección de Destino y Opciones (se muestra al arrancar) -->
+  <div id="startMenuOverlay" class="start-menu-overlay" role="dialog" aria-modal="true" aria-labelledby="startMenuTitle">
+    <div class="start-menu-card">
+      <div class="start-menu-header">
+        <div class="start-brand-block">
+          <span class="start-logo-dot"></span>
+          <div>
+            <h1 id="startMenuTitle">GeoWorld 3D — Mundo Abierto</h1>
+            <p class="start-subtitle">Elige a qué lugar del planeta quieres ir y ajusta tus opciones antes de empezar</p>
+          </div>
+        </div>
+        <div class="start-header-right">
+          <span id="startClockPill" class="start-clock-pill">--:-- · Sistema</span>
+          <button id="startMenuCancelBtn" class="btn-ghost hidden" type="button" title="Cerrar menú y volver al mapa actual">Volver al mapa</button>
+        </div>
+      </div>
+
+      <div class="start-menu-grid">
+        <!-- Columna izquierda: Selección de destino -->
+        <section class="start-col start-col-places">
+          <div class="start-section-title">1. ¿A qué sitio quieres ir?</div>
+
+          <div class="start-search-row">
+            <div class="start-search-wrap" id="startSearchWrap">
+              <input id="startSearchInput" type="search" placeholder="Busca cualquier ciudad, calle, playa o monumento..." autocomplete="off" />
+              <button id="startSearchBtn" class="btn-secondary" type="button" title="Buscar en OpenStreetMap (Nominatim)">🔍</button>
+              <div id="startSearchDropdown" class="place-search-dropdown hidden" role="listbox"></div>
+            </div>
+            <button id="startGeoBtn" class="btn-secondary start-geo-btn" type="button" title="Usar la ubicación GPS actual de tu dispositivo">📍 Mi ubicación</button>
+          </div>
+
+          <div class="start-cat-tabs" id="startCatTabs">
+            <button type="button" class="start-cat-btn active" data-cat="all">Todos</button>
+            <button type="button" class="start-cat-btn" data-cat="spain">España</button>
+            <button type="button" class="start-cat-btn" data-cat="coast">Costa y Agua</button>
+            <button type="button" class="start-cat-btn" data-cat="world">Mundo</button>
+            <button type="button" class="start-cat-btn" data-cat="recent">Recientes</button>
+          </div>
+
+          <div id="startPresetsGrid" class="start-presets-grid"></div>
+
+          <div class="start-coords-box">
+            <div class="start-selected-pill">
+              <span class="muted">Destino elegido:</span>
+              <strong id="startSelectedLabel">Orihuela Centro (Río Segura)</strong>
+            </div>
+            <div class="start-coords-inputs">
+              <label>Lat <input id="startLatInput" type="number" step="0.0001" value="38.0848" /></label>
+              <label>Lon <input id="startLonInput" type="number" step="0.0001" value="-0.9440" /></label>
+            </div>
+          </div>
+        </section>
+
+        <!-- Columna derecha: Opciones de inicio -->
+        <section class="start-col start-col-options">
+          <div class="start-section-title">2. Opciones de exploración</div>
+
+          <div class="start-opt-block">
+            <span class="start-opt-label">Modo de inicio</span>
+            <div class="start-mode-grid" id="startModeGrid">
+              <button type="button" class="start-mode-card active" data-mode="orbit">
+                <span class="start-mode-ico">🛰️</span>
+                <strong>Órbita</strong>
+                <small>Vista aérea libre</small>
+              </button>
+              <button type="button" class="start-mode-card" data-mode="walk">
+                <span class="start-mode-ico">🚶</span>
+                <strong>1ª Persona</strong>
+                <small>Caminar a pie</small>
+              </button>
+              <button type="button" class="start-mode-card" data-mode="drive">
+                <span class="start-mode-ico">🚗</span>
+                <strong>Conducir</strong>
+                <small>Directo en coche</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="start-opt-block">
+            <span class="start-opt-label">Hora solar y clima</span>
+            <label class="toggle">
+              <input type="checkbox" id="startSyncTime" checked />
+              Hora solar igual a la del sistema
+            </label>
+            <div class="slider-row">
+              <label for="startSunHour">Hora: <strong id="startSunHourVal">--:-- (Sistema)</strong></label>
+              <input type="range" id="startSunHour" min="0" max="23.95" step="0.05" value="12" />
+            </div>
+            <div class="field-group">
+              <label for="startWeatherMode">Tiempo meteorológico:</label>
+              <select id="startWeatherMode">
+                <option value="live" selected>Real en vivo (Open-Meteo)</option>
+                <option value="clear">Manual: Despejado ☀️</option>
+                <option value="partly_cloudy">Manual: Parcialmente nublado ⛅</option>
+                <option value="overcast">Manual: Nublado ☁️</option>
+                <option value="fog">Manual: Niebla 🌫️</option>
+                <option value="rain">Manual: Lluvia 🌧️</option>
+                <option value="storm">Manual: Tormenta eléctrica ⛈️</option>
+                <option value="snow">Manual: Nieve ❄️</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="start-opt-block">
+            <span class="start-opt-label">Gráficos, mundo abierto y audio</span>
+            <div class="field-group">
+              <label for="startQuality">Calidad gráfica:</label>
+              <select id="startQuality">
+                <option value="high" selected>Alta (Ortofoto 2K + Reflejos PBR)</option>
+                <option value="medium">Media (Ortofoto 1K Rápida)</option>
+              </select>
+            </div>
+            <div class="start-toggles-2col">
+              <label class="toggle">
+                <input type="checkbox" id="startAutoStream" checked />
+                Mundo infinito (auto-carga)
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="startLod1" checked />
+                LOD1 lejanos (más FPS)
+              </label>
+            </div>
+            <div class="slider-row">
+              <label for="startTrafficDensity">Tráfico y peatones (1ªP/Coche): <strong id="startTrafficDensityVal">100%</strong></label>
+              <input type="range" id="startTrafficDensity" min="0" max="150" step="10" value="100" />
+            </div>
+            <div class="start-audio-row">
+              <label class="toggle">
+                <input type="checkbox" id="startAudioEnabled" checked />
+                Audio procedural
+              </label>
+              <div class="start-vol-wrap">
+                <input type="range" id="startAudioVolume" min="0" max="100" step="5" value="75" aria-label="Volumen de audio" />
+                <span id="startAudioVolumeVal">75%</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="start-menu-footer">
+        <div id="startLaunchSummary" class="start-launch-summary">
+          Listo para iniciar en <strong>Orihuela Centro</strong> · Modo <strong>Órbita</strong> · Clima real
+        </div>
+        <button id="startLaunchBtn" class="btn-primary start-launch-btn" type="button">Explorar Mundo 3D →</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Overlay de carga -->
   <div id="loadingOverlay" class="hidden">

@@ -33,6 +33,8 @@
     walkMode: false,
     driveMode: false,
     fpsPanelsOpen: false,
+    startMenuOpen: true,
+    worldLoadedOnce: false,
     recenteringWorld: false,
     orbitKeys: new Set(),
     sunDirUnit: new THREE.Vector3(0.4, 0.75, 0.5).normalize(),
@@ -49,6 +51,35 @@
 
   const dom = {
     viewport: document.getElementById('viewport'),
+    openStartMenuBtn: document.getElementById('openStartMenuBtn'),
+    startMenuOverlay: document.getElementById('startMenuOverlay'),
+    startClockPill: document.getElementById('startClockPill'),
+    startMenuCancelBtn: document.getElementById('startMenuCancelBtn'),
+    startSearchWrap: document.getElementById('startSearchWrap'),
+    startSearchInput: document.getElementById('startSearchInput'),
+    startSearchBtn: document.getElementById('startSearchBtn'),
+    startSearchDropdown: document.getElementById('startSearchDropdown'),
+    startGeoBtn: document.getElementById('startGeoBtn'),
+    startCatTabs: document.getElementById('startCatTabs'),
+    startPresetsGrid: document.getElementById('startPresetsGrid'),
+    startSelectedLabel: document.getElementById('startSelectedLabel'),
+    startLatInput: document.getElementById('startLatInput'),
+    startLonInput: document.getElementById('startLonInput'),
+    startModeGrid: document.getElementById('startModeGrid'),
+    startSyncTime: document.getElementById('startSyncTime'),
+    startSunHour: document.getElementById('startSunHour'),
+    startSunHourVal: document.getElementById('startSunHourVal'),
+    startWeatherMode: document.getElementById('startWeatherMode'),
+    startQuality: document.getElementById('startQuality'),
+    startAutoStream: document.getElementById('startAutoStream'),
+    startLod1: document.getElementById('startLod1'),
+    startTrafficDensity: document.getElementById('startTrafficDensity'),
+    startTrafficDensityVal: document.getElementById('startTrafficDensityVal'),
+    startAudioEnabled: document.getElementById('startAudioEnabled'),
+    startAudioVolume: document.getElementById('startAudioVolume'),
+    startAudioVolumeVal: document.getElementById('startAudioVolumeVal'),
+    startLaunchSummary: document.getElementById('startLaunchSummary'),
+    startLaunchBtn: document.getElementById('startLaunchBtn'),
     placeSearchWrap: document.getElementById('placeSearchWrap'),
     placeSearchInput: document.getElementById('placeSearchInput'),
     placeSearchBtn: document.getElementById('placeSearchBtn'),
@@ -963,7 +994,7 @@
 
   // Capturar Pointer Lock al hacer clic en el canvas estando en modo juego (A Pie o Conducir)
   renderer.domElement.addEventListener('click', function () {
-    if (!isInGameMode() || state.fpsPanelsOpen || !dom.perspectiveModal.classList.contains('hidden') || !dom.gpsMapModal.classList.contains('hidden')) return;
+    if (state.startMenuOpen || !isInGameMode() || state.fpsPanelsOpen || !dom.perspectiveModal.classList.contains('hidden') || !dom.gpsMapModal.classList.contains('hidden')) return;
     if (state.driveMode && !vehicleController.pointerLocked) {
       vehicleController.requestPointerLock();
     } else if (state.walkMode && !fpsController.pointerLocked) {
@@ -1463,10 +1494,10 @@
     const icon = w.icon || '☀️';
     const tempTxt = Number.isFinite(w.temperatureC) ? (w.temperatureC + '°C') : '';
     const desc = w.label || 'Despejado';
-    if (dom.hudClockWeather) {
-      dom.hudClockWeather.textContent = timeStr + (state.syncSystemTime ? ' (Sistema)' : ' (Manual)') +
-        ' · ' + icon + ' ' + (tempTxt ? (tempTxt + ' ') : '') + desc;
-    }
+    const clockBadgeStr = timeStr + (state.syncSystemTime ? ' (Sistema)' : ' (Manual)') +
+      ' · ' + icon + ' ' + (tempTxt ? (tempTxt + ' ') : '') + desc;
+    if (dom.hudClockWeather) dom.hudClockWeather.textContent = clockBadgeStr;
+    if (dom.startClockPill) dom.startClockPill.textContent = clockBadgeStr;
   }
 
   function renderWeatherUI() {
@@ -1491,7 +1522,6 @@
       state.currentWeather = GW.Sources.LiveWeather.createPresetWeather(state.weatherMode);
       weatherSystem.applyWeather(state.currentWeather);
       renderWeatherUI();
-  syncAudioButtonsUI();
       updateSunPosition(state.syncSystemTime ? null : parseFloat(dom.sunHour.value));
       return;
     }
@@ -1799,14 +1829,24 @@
         restoredCount + '</strong> fachada(s) con perspectiva y encuadre UV desde localStorage.</span>';
     }
 
-    if (options.keepDriveMode) {
+    if (options.forceOrbitMode && (state.walkMode || state.driveMode)) {
+      setWalkMode(false);
+    }
+
+    if (options.startInDriveMode) {
+      enterDriveMode({
+        nearX: 0,
+        nearZ: 0,
+        resetToDefault: true
+      }, 'Vehículo listo en la calle · WASD Conducir · V Cabina · G Bajar');
+    } else if (options.keepDriveMode) {
       enterDriveMode({
         x: 0,
         z: 0,
         yaw: Number.isFinite(options.keepCarYaw) ? options.keepCarYaw : 0,
         initialSpeed: Number.isFinite(options.keepSpeed) ? options.keepSpeed : 0
       });
-    } else if (options.keepWalkMode || state.walkMode) {
+    } else if (options.startInWalkMode || options.keepWalkMode || state.walkMode) {
       if (Number.isFinite(options.keepYaw)) fpsController.yaw = options.keepYaw;
       setWalkMode(true, { x: 0, z: 0, preserveYaw: Number.isFinite(options.keepYaw) });
     } else {
@@ -2135,7 +2175,7 @@
   });
 
   window.addEventListener('pointermove', function (e) {
-    if (isInGameMode() || !state.projection || sectorStreamer.terrainMeshes.length === 0 || !dom.perspectiveModal.classList.contains('hidden') || !dom.gpsMapModal.classList.contains('hidden')) return;
+    if (state.startMenuOpen || isInGameMode() || !state.projection || sectorStreamer.terrainMeshes.length === 0 || !dom.perspectiveModal.classList.contains('hidden') || !dom.gpsMapModal.classList.contains('hidden')) return;
     const rect = renderer.domElement.getBoundingClientRect();
     pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -2150,7 +2190,7 @@
   });
 
   window.addEventListener('pointerup', function (e) {
-    if (isInGameMode() || !dom.perspectiveModal.classList.contains('hidden') || !dom.gpsMapModal.classList.contains('hidden')) return;
+    if (state.startMenuOpen || isInGameMode() || !dom.perspectiveModal.classList.contains('hidden') || !dom.gpsMapModal.classList.contains('hidden')) return;
 
     const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
     if (moved > 5 || e.button !== 0 || e.target !== renderer.domElement) return;
@@ -2420,6 +2460,17 @@
   // =========================================================================
   window.addEventListener('keydown', function (e) {
     const tag = e.target && e.target.tagName;
+    if (state.startMenuOpen) {
+      if (e.code === 'Escape') {
+        if (dom.startSearchDropdown && !dom.startSearchDropdown.classList.contains('hidden')) {
+          closeStartSearchDropdown();
+          dom.startSearchInput.blur();
+        } else if (state.worldLoadedOnce) {
+          closeStartMenu();
+        }
+      }
+      return;
+    }
     if (e.code === 'Escape') {
       if (dom.placeSearchDropdown && !dom.placeSearchDropdown.classList.contains('hidden')) {
         closePlaceSearchDropdown();
@@ -3078,6 +3129,17 @@
           });
         }
       }
+    } else if (state.startMenuOpen) {
+      // Fondo animado suave sobre la cúpula celeste sincronizada con la hora del sistema
+      if (!state.worldLoadedOnce) {
+        const ang = elapsedSec * 0.045;
+        camera.position.set(Math.sin(ang) * 40, 28, Math.cos(ang) * 40);
+        camera.lookAt(Math.sin(ang + 1.2) * 180, 56, Math.cos(ang + 1.2) * 180);
+        skyDome.mesh.position.set(camera.position.x, 0, camera.position.z);
+      } else {
+        controls.update();
+        skyDome.mesh.position.set(camera.position.x, 0, camera.position.z);
+      }
     } else {
       // Desplazamiento fluido con teclado (WASD / Flechas + Shift rápido) en vista Orbital
       if (state.orbitKeys.size > 0 && dom.perspectiveModal.classList.contains('hidden') && dom.gpsMapModal.classList.contains('hidden')) {
@@ -3214,10 +3276,497 @@
     renderer.render(scene, camera);
   }
 
+  // =========================================================================
+  // Menú Inicial de Selección de Destino y Opciones (Arranque)
+  // =========================================================================
+  const START_FEATURED_PLACES = [
+    { name: 'Orihuela Centro', subtitle: 'Río Segura · Casco histórico', lat: 38.0848, lon: -0.9440, icon: '🏛️', cats: ['spain', 'coast'] },
+    { name: 'Torrevieja Puerto y Mar', subtitle: 'Marina, barcos y costa mediterránea', lat: 37.9776, lon: -0.6828, icon: '⛵', cats: ['spain', 'coast'] },
+    { name: 'Playa de La Mata', subtitle: 'Torrevieja · Arena y olas 3D', lat: 38.0235, lon: -0.6540, icon: '🏖️', cats: ['spain', 'coast'] },
+    { name: 'Embalse de La Pedrera', subtitle: 'Alicante · Pantano y relieve', lat: 38.0155, lon: -0.8315, icon: '💧', cats: ['spain', 'coast'] },
+    { name: 'San Sebastián', subtitle: 'Bahía de La Concha y monte Igueldo', lat: 43.3170, lon: -1.9885, icon: '🌊', cats: ['spain', 'coast'] },
+    { name: 'Toledo Histórico', subtitle: 'Alcázar y meandro del Río Tajo', lat: 39.8571, lon: -4.0245, icon: '🏰', cats: ['spain'] },
+    { name: 'Madrid Puerta del Sol', subtitle: 'Centro urbano monumental', lat: 40.4169, lon: -3.7035, icon: '🏙️', cats: ['spain'] },
+    { name: 'Murcia Catedral', subtitle: 'Plaza Belluga y Río Segura', lat: 37.9840, lon: -1.1286, icon: '⛪', cats: ['spain'] },
+    { name: 'París — Torre Eiffel', subtitle: 'Campo de Marte y Río Sena', lat: 48.8584, lon: 2.2945, icon: '🗼', cats: ['world'] },
+    { name: 'Tokio — Shibuya', subtitle: 'Cruce de Shibuya y rascacielos', lat: 35.6595, lon: 139.7004, icon: '🗾', cats: ['world'] }
+  ];
+
+  const startMenuState = {
+    category: 'all',
+    selectedLat: 38.0848,
+    selectedLon: -0.9440,
+    selectedLabel: 'Orihuela Centro (Río Segura)',
+    launchMode: 'orbit',
+    searchResults: [],
+    searchHighlight: -1,
+    searchTimer: null
+  };
+
+  function closeStartSearchDropdown() {
+    if (dom.startSearchDropdown) dom.startSearchDropdown.classList.add('hidden');
+    startMenuState.searchHighlight = -1;
+  }
+
+  function updateStartMenuSummary() {
+    const modeNames = { orbit: 'Órbita', walk: '1ª Persona', drive: 'Conducir' };
+    const weatherSel = dom.startWeatherMode;
+    const weatherLabel = weatherSel && weatherSel.selectedOptions[0]
+      ? weatherSel.selectedOptions[0].textContent.replace(/^Manual:\s*/i, '')
+      : 'Clima real';
+    if (dom.startSelectedLabel) {
+      dom.startSelectedLabel.textContent = startMenuState.selectedLabel;
+    }
+    if (dom.startLaunchSummary) {
+      dom.startLaunchSummary.innerHTML =
+        'Destino: <strong>' + escapeHtml(startMenuState.selectedLabel) + '</strong> · Modo <strong>' +
+        (modeNames[startMenuState.launchMode] || 'Órbita') + '</strong> · ' + escapeHtml(weatherLabel);
+    }
+  }
+
+  function selectStartDestination(lat, lon, label) {
+    startMenuState.selectedLat = lat;
+    startMenuState.selectedLon = lon;
+    startMenuState.selectedLabel = label || (lat.toFixed(4) + ', ' + lon.toFixed(4));
+    dom.startLatInput.value = lat.toFixed(5);
+    dom.startLonInput.value = lon.toFixed(5);
+    dom.latInput.value = lat.toFixed(5);
+    dom.lonInput.value = lon.toFixed(5);
+
+    // Actualizar cielo de vista previa según la posición solar real de ese lugar
+    updateSunPosition(dom.startSyncTime.checked ? null : parseFloat(dom.startSunHour.value));
+    renderStartPresetsGrid();
+    updateStartMenuSummary();
+  }
+
+  function renderStartPresetsGrid() {
+    if (!dom.startPresetsGrid) return;
+    dom.startPresetsGrid.innerHTML = '';
+
+    let items = [];
+    if (startMenuState.category === 'recent') {
+      const recents = (GW.Sources && GW.Sources.Geocoder) ? GW.Sources.Geocoder.loadRecentPlaces() : [];
+      items = recents.map(function (r) {
+        return {
+          name: r.name || r.fullLabel || 'Lugar reciente',
+          subtitle: r.subtitle || (r.lat.toFixed(4) + ', ' + r.lon.toFixed(4)),
+          lat: r.lat,
+          lon: r.lon,
+          icon: r.icon || '🕒'
+        };
+      });
+      if (items.length === 0) {
+        dom.startPresetsGrid.innerHTML = '<div class="place-search-status" style="grid-column:1/-1">Todavía no hay lugares recientes. Usa el buscador de arriba o elige un destino destacado.</div>';
+        return;
+      }
+    } else if (startMenuState.category === 'all') {
+      items = START_FEATURED_PLACES;
+    } else {
+      items = START_FEATURED_PLACES.filter(function (p) {
+        return p.cats.indexOf(startMenuState.category) !== -1;
+      });
+    }
+
+    for (let i = 0; i < items.length; i++) {
+      const p = items[i];
+      const isSelected = Math.abs(p.lat - startMenuState.selectedLat) < 0.002 &&
+        Math.abs(p.lon - startMenuState.selectedLon) < 0.002;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'start-place-card' + (isSelected ? ' selected' : '');
+      card.innerHTML =
+        '<span class="start-place-ico">' + escapeHtml(p.icon || '📍') + '</span>' +
+        '<span class="start-place-text">' +
+          '<strong>' + escapeHtml(p.name) + '</strong>' +
+          '<span>' + escapeHtml(p.subtitle) + '</span>' +
+        '</span>';
+
+      card.addEventListener('click', (function (place) {
+        return function () {
+          selectStartDestination(place.lat, place.lon, place.name);
+        };
+      })(p));
+
+      card.addEventListener('dblclick', (function (place) {
+        return function () {
+          selectStartDestination(place.lat, place.lon, place.name);
+          launchFromStartMenu();
+        };
+      })(p));
+
+      dom.startPresetsGrid.appendChild(card);
+    }
+  }
+
+  function renderStartSearchDropdown(items, opts) {
+    const o = opts || {};
+    startMenuState.searchResults = items || [];
+    startMenuState.searchHighlight = startMenuState.searchResults.length > 0 ? 0 : -1;
+    dom.startSearchDropdown.innerHTML = '';
+
+    if (o.loading) {
+      dom.startSearchDropdown.innerHTML = '<div class="place-search-status">Buscando en OpenStreetMap...</div>';
+      dom.startSearchDropdown.classList.remove('hidden');
+      return;
+    }
+    if (o.error) {
+      dom.startSearchDropdown.innerHTML = '<div class="place-search-status err">' + escapeHtml(o.error) + '</div>';
+      dom.startSearchDropdown.classList.remove('hidden');
+      return;
+    }
+    if (startMenuState.searchResults.length === 0) {
+      dom.startSearchDropdown.innerHTML = '<div class="place-search-status">Sin resultados para "' + escapeHtml(o.query || '') + '"</div>';
+      dom.startSearchDropdown.classList.remove('hidden');
+      return;
+    }
+
+    for (let i = 0; i < startMenuState.searchResults.length; i++) {
+      const p = startMenuState.searchResults[i];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'place-search-item' + (i === startMenuState.searchHighlight ? ' active' : '');
+      btn.innerHTML =
+        '<span class="place-search-icon">' + escapeHtml(p.icon || '📍') + '</span>' +
+        '<span class="place-search-main">' +
+          '<strong>' + escapeHtml(p.name || '') + '</strong>' +
+          '<span>' + escapeHtml(p.subtitle || (p.lat.toFixed(4) + ', ' + p.lon.toFixed(4))) + '</span>' +
+        '</span>' +
+        '<span class="place-search-badge">' + escapeHtml(p.typeLabel || 'Lugar') + '</span>';
+
+      btn.addEventListener('mousedown', (function (placeObj) {
+        return function (ev) {
+          ev.preventDefault();
+          closeStartSearchDropdown();
+          dom.startSearchInput.value = placeObj.name || placeObj.fullLabel || '';
+          if (GW.Sources && GW.Sources.Geocoder) GW.Sources.Geocoder.saveRecentPlace(placeObj);
+          selectStartDestination(placeObj.lat, placeObj.lon, placeObj.fullLabel || placeObj.name);
+        };
+      })(p));
+
+      dom.startSearchDropdown.appendChild(btn);
+    }
+
+    const foot = document.createElement('div');
+    foot.className = 'place-search-footer';
+    foot.innerHTML = '<span>' + escapeHtml(o.source || 'OpenStreetMap (Nominatim)') + '</span><span>↑↓ Elegir · Enter Seleccionar</span>';
+    dom.startSearchDropdown.appendChild(foot);
+    dom.startSearchDropdown.classList.remove('hidden');
+  }
+
+  function updateStartSearchHighlight(newIdx) {
+    const btns = dom.startSearchDropdown.querySelectorAll('.place-search-item');
+    if (btns.length === 0) { startMenuState.searchHighlight = -1; return; }
+    startMenuState.searchHighlight = ((newIdx % btns.length) + btns.length) % btns.length;
+    for (let i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', i === startMenuState.searchHighlight);
+    }
+    if (btns[startMenuState.searchHighlight] && btns[startMenuState.searchHighlight].scrollIntoView) {
+      btns[startMenuState.searchHighlight].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  async function executeStartSearch(selectFirst) {
+    const q = String(dom.startSearchInput.value || '').trim();
+    if (!q || !GW.Sources || !GW.Sources.Geocoder) {
+      closeStartSearchDropdown();
+      return;
+    }
+    renderStartSearchDropdown([], { loading: true });
+    try {
+      const res = await GW.Sources.Geocoder.searchPlaces(q, { limit: 7 });
+      if (res.aborted) return;
+      if (selectFirst && res.results.length > 0) {
+        const first = res.results[0];
+        closeStartSearchDropdown();
+        dom.startSearchInput.value = first.name || first.fullLabel || '';
+        GW.Sources.Geocoder.saveRecentPlace(first);
+        selectStartDestination(first.lat, first.lon, first.fullLabel || first.name);
+      } else {
+        renderStartSearchDropdown(res.results, { query: q, source: res.source || 'Nominatim OSM' });
+      }
+    } catch (err) {
+      renderStartSearchDropdown([], { error: 'Error buscando en OSM: ' + (err && err.message ? err.message : 'Sin conexión') });
+    }
+  }
+
+  function syncStartMenuFromAppState() {
+    const curCoords = getActiveCoordsForEnvironment();
+    startMenuState.selectedLat = curCoords.lat;
+    startMenuState.selectedLon = curCoords.lon;
+    dom.startLatInput.value = curCoords.lat.toFixed(5);
+    dom.startLonInput.value = curCoords.lon.toFixed(5);
+
+    startMenuState.launchMode = state.driveMode ? 'drive' : (state.walkMode ? 'walk' : 'orbit');
+    const modeCards = dom.startModeGrid.querySelectorAll('.start-mode-card');
+    for (let i = 0; i < modeCards.length; i++) {
+      modeCards[i].classList.toggle('active', modeCards[i].getAttribute('data-mode') === startMenuState.launchMode);
+    }
+
+    dom.startSyncTime.checked = state.syncSystemTime;
+    const nowDec = new Date().getHours() + new Date().getMinutes() / 60;
+    const curHour = state.syncSystemTime ? nowDec : parseFloat(dom.sunHour.value);
+    dom.startSunHour.value = curHour.toFixed(2);
+    dom.startSunHourVal.textContent = GW.Sources.LiveWeather.formatHourHHMM(curHour) +
+      (state.syncSystemTime ? ' (Sistema)' : ' (Manual)');
+
+    dom.startWeatherMode.value = state.weatherMode;
+    dom.startQuality.value = dom.graphicsQualitySelect.value;
+    dom.startAutoStream.checked = dom.autoStreamSectors.checked;
+    dom.startLod1.checked = dom.lod1Enabled.checked;
+    dom.startTrafficDensity.value = dom.trafficDensity.value;
+    dom.startTrafficDensityVal.textContent = dom.trafficDensity.value + '%';
+    dom.startAudioEnabled.checked = audioEngine.enabled;
+    dom.startAudioVolume.value = Math.round(audioEngine.masterVolume * 100);
+    dom.startAudioVolumeVal.textContent = Math.round(audioEngine.masterVolume * 100) + '%';
+
+    dom.startMenuCancelBtn.classList.toggle('hidden', !state.worldLoadedOnce);
+    renderStartPresetsGrid();
+    updateStartMenuSummary();
+  }
+
+  function openStartMenu() {
+    if (isInGameMode()) {
+      fpsController.exitPointerLock();
+      vehicleController.exitPointerLock();
+    }
+    state.startMenuOpen = true;
+    state.orbitKeys.clear();
+    document.body.classList.add('start-menu-open');
+    dom.startMenuOverlay.classList.remove('hidden');
+    syncStartMenuFromAppState();
+  }
+
+  function closeStartMenu() {
+    state.startMenuOpen = false;
+    closeStartSearchDropdown();
+    dom.startMenuOverlay.classList.add('hidden');
+    document.body.classList.remove('start-menu-open');
+  }
+
+  function launchFromStartMenu() {
+    const lat = parseFloat(dom.startLatInput.value);
+    const lon = parseFloat(dom.startLonInput.value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      alert('Introduce coordenadas válidas o elige un destino.');
+      return;
+    }
+
+    // 1. Aplicar todas las opciones elegidas al panel lateral y motores
+    state.syncSystemTime = dom.startSyncTime.checked;
+    dom.syncSystemTime.checked = state.syncSystemTime;
+    if (!state.syncSystemTime) {
+      dom.sunHour.value = dom.startSunHour.value;
+    }
+
+    state.weatherMode = dom.startWeatherMode.value;
+    dom.weatherModeSelect.value = state.weatherMode;
+
+    dom.graphicsQualitySelect.value = dom.startQuality.value;
+
+    dom.autoStreamSectors.checked = dom.startAutoStream.checked;
+    sectorStreamer.setAutoStreamEnabled(dom.startAutoStream.checked);
+
+    dom.lod1Enabled.checked = dom.startLod1.checked;
+    viewOptimizer.setLod1Enabled(dom.startLod1.checked);
+    refreshViewDistanceLabel();
+
+    dom.trafficDensity.value = dom.startTrafficDensity.value;
+    dom.trafficDensityVal.textContent = dom.startTrafficDensity.value + '%';
+
+    const wantAudio = dom.startAudioEnabled.checked;
+    const volPct = parseFloat(dom.startAudioVolume.value);
+    dom.audioVolume.value = volPct;
+    dom.audioVolumeVal.textContent = Math.round(volPct) + '%';
+    audioEngine.setMasterVolume(volPct / 100);
+    audioEngine.setEnabled(wantAudio);
+    if (wantAudio) audioEngine.unlock();
+    syncAudioButtonsUI();
+
+    dom.latInput.value = lat.toFixed(5);
+    dom.lonInput.value = lon.toFixed(5);
+
+    // 2. Cerrar el menú inicial y arrancar la carga en el modo elegido
+    state.worldLoadedOnce = true;
+    closeStartMenu();
+
+    const mode = startMenuState.launchMode;
+    loadZone(lat, lon, {
+      placeLabel: startMenuState.selectedLabel,
+      startInWalkMode: mode === 'walk',
+      startInDriveMode: mode === 'drive',
+      forceOrbitMode: mode === 'orbit'
+    });
+  }
+
+  // Listeners del Menú Inicial
+  dom.openStartMenuBtn.addEventListener('click', openStartMenu);
+  dom.startMenuCancelBtn.addEventListener('click', closeStartMenu);
+  dom.startLaunchBtn.addEventListener('click', launchFromStartMenu);
+
+  dom.startCatTabs.addEventListener('click', function (e) {
+    const btn = e.target.closest('.start-cat-btn');
+    if (!btn) return;
+    startMenuState.category = btn.getAttribute('data-cat') || 'all';
+    const allBtns = dom.startCatTabs.querySelectorAll('.start-cat-btn');
+    for (let i = 0; i < allBtns.length; i++) {
+      allBtns[i].classList.toggle('active', allBtns[i] === btn);
+    }
+    renderStartPresetsGrid();
+  });
+
+  dom.startModeGrid.addEventListener('click', function (e) {
+    const card = e.target.closest('.start-mode-card');
+    if (!card) return;
+    startMenuState.launchMode = card.getAttribute('data-mode') || 'orbit';
+    const allCards = dom.startModeGrid.querySelectorAll('.start-mode-card');
+    for (let i = 0; i < allCards.length; i++) {
+      allCards[i].classList.toggle('active', allCards[i] === card);
+    }
+    updateStartMenuSummary();
+  });
+
+  dom.startLatInput.addEventListener('change', function () {
+    const lat = parseFloat(dom.startLatInput.value);
+    const lon = parseFloat(dom.startLonInput.value);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      selectStartDestination(lat, lon, 'Coordenadas (' + lat.toFixed(4) + ', ' + lon.toFixed(4) + ')');
+    }
+  });
+  dom.startLonInput.addEventListener('change', function () {
+    const lat = parseFloat(dom.startLatInput.value);
+    const lon = parseFloat(dom.startLonInput.value);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      selectStartDestination(lat, lon, 'Coordenadas (' + lat.toFixed(4) + ', ' + lon.toFixed(4) + ')');
+    }
+  });
+
+  dom.startSearchInput.addEventListener('input', function () {
+    clearTimeout(startMenuState.searchTimer);
+    const q = String(dom.startSearchInput.value || '').trim();
+    if (q.length === 0) {
+      closeStartSearchDropdown();
+      return;
+    }
+    if (GW.Sources && GW.Sources.Geocoder && GW.Sources.Geocoder.parseDirectCoordinates(q)) {
+      executeStartSearch(false);
+      return;
+    }
+    if (q.length < 3) {
+      closeStartSearchDropdown();
+      return;
+    }
+    startMenuState.searchTimer = setTimeout(function () { executeStartSearch(false); }, 420);
+  });
+
+  dom.startSearchInput.addEventListener('keydown', function (e) {
+    if (e.code === 'ArrowDown') {
+      if (!dom.startSearchDropdown.classList.contains('hidden') && startMenuState.searchResults.length > 0) {
+        e.preventDefault();
+        updateStartSearchHighlight(startMenuState.searchHighlight + 1);
+      }
+    } else if (e.code === 'ArrowUp') {
+      if (!dom.startSearchDropdown.classList.contains('hidden') && startMenuState.searchResults.length > 0) {
+        e.preventDefault();
+        updateStartSearchHighlight(startMenuState.searchHighlight - 1);
+      }
+    } else if (e.code === 'Enter') {
+      e.preventDefault();
+      clearTimeout(startMenuState.searchTimer);
+      if (!dom.startSearchDropdown.classList.contains('hidden') && startMenuState.searchHighlight >= 0 && startMenuState.searchResults[startMenuState.searchHighlight]) {
+        const picked = startMenuState.searchResults[startMenuState.searchHighlight];
+        closeStartSearchDropdown();
+        dom.startSearchInput.value = picked.name || picked.fullLabel || '';
+        if (GW.Sources && GW.Sources.Geocoder) GW.Sources.Geocoder.saveRecentPlace(picked);
+        selectStartDestination(picked.lat, picked.lon, picked.fullLabel || picked.name);
+      } else {
+        executeStartSearch(true);
+      }
+    }
+  });
+
+  dom.startSearchBtn.addEventListener('click', function () {
+    clearTimeout(startMenuState.searchTimer);
+    executeStartSearch(true);
+  });
+
+  document.addEventListener('pointerdown', function (e) {
+    if (dom.startSearchWrap && !dom.startSearchWrap.contains(e.target)) {
+      closeStartSearchDropdown();
+    }
+  });
+
+  dom.startGeoBtn.addEventListener('click', function () {
+    if (!navigator.geolocation) {
+      alert('Tu navegador no soporta geolocalización GPS.');
+      return;
+    }
+    const prevTxt = dom.startGeoBtn.textContent;
+    dom.startGeoBtn.disabled = true;
+    dom.startGeoBtn.textContent = '📍 Buscando...';
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        dom.startGeoBtn.disabled = false;
+        dom.startGeoBtn.textContent = prevTxt;
+        selectStartDestination(pos.coords.latitude, pos.coords.longitude, 'Mi ubicación GPS actual');
+      },
+      function (err) {
+        dom.startGeoBtn.disabled = false;
+        dom.startGeoBtn.textContent = prevTxt;
+        alert('No se pudo obtener la ubicación GPS (' + (err && err.message ? err.message : 'permiso denegado') + ').');
+      },
+      { enableHighAccuracy: true, timeout: 9000 }
+    );
+  });
+
+  dom.startSyncTime.addEventListener('change', function () {
+    state.syncSystemTime = dom.startSyncTime.checked;
+    dom.syncSystemTime.checked = state.syncSystemTime;
+    const h = state.syncSystemTime ? null : parseFloat(dom.startSunHour.value);
+    updateSunPosition(h);
+    const dispH = state.syncSystemTime ? (new Date().getHours() + new Date().getMinutes() / 60) : parseFloat(dom.startSunHour.value);
+    dom.startSunHour.value = dispH.toFixed(2);
+    dom.startSunHourVal.textContent = GW.Sources.LiveWeather.formatHourHHMM(dispH) +
+      (state.syncSystemTime ? ' (Sistema)' : ' (Manual)');
+  });
+
+  dom.startSunHour.addEventListener('input', function () {
+    dom.startSyncTime.checked = false;
+    state.syncSystemTime = false;
+    dom.syncSystemTime.checked = false;
+    const h = parseFloat(dom.startSunHour.value);
+    dom.startSunHourVal.textContent = GW.Sources.LiveWeather.formatHourHHMM(h) + ' (Manual)';
+    dom.sunHour.value = h;
+    updateSunPosition(h);
+  });
+
+  dom.startWeatherMode.addEventListener('change', function () {
+    state.weatherMode = dom.startWeatherMode.value;
+    dom.weatherModeSelect.value = state.weatherMode;
+    if (state.weatherMode !== 'live') {
+      state.currentWeather = GW.Sources.LiveWeather.createPresetWeather(state.weatherMode);
+      weatherSystem.applyWeather(state.currentWeather);
+      updateSunPosition(state.syncSystemTime ? null : parseFloat(dom.startSunHour.value));
+    }
+    updateStartMenuSummary();
+  });
+
+  dom.startTrafficDensity.addEventListener('input', function () {
+    dom.startTrafficDensityVal.textContent = dom.startTrafficDensity.value + '%';
+  });
+
+  dom.startAudioVolume.addEventListener('input', function () {
+    const pct = Math.round(parseFloat(dom.startAudioVolume.value));
+    dom.startAudioVolumeVal.textContent = pct + '%';
+    if (pct > 0 && !dom.startAudioEnabled.checked) dom.startAudioEnabled.checked = true;
+  });
+
+  // Arranque inicial: mostrar Menú Inicial sobre la atmósfera viva SIN descargar ningún sector hasta elegir destino
   updateSunPosition(null);
   renderWeatherUI();
+  syncAudioButtonsUI();
   syncEditorControlsFromState();
   renderSavedFacadesList();
+  syncStartMenuFromAppState();
   animate();
-  loadZone(parseFloat(dom.latInput.value), parseFloat(dom.lonInput.value));
 })(window.GeoWorld = window.GeoWorld || {});
