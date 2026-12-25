@@ -12,6 +12,9 @@
     trafficCtrl: null,
     trafficNetworkDirty: false,
     playerGridsDirty: true,
+    fpsGridDirty: true,
+    vehicleGridDirty: true,
+    currentZoneLabel: 'Núcleo urbano',
     gpsGraphDirty: true,
     buildingsData: [],
     streetsData: [],
@@ -289,6 +292,7 @@
     fpsGarageBtn: document.getElementById('fpsGarageBtn'),
     fpsGarageMenu: document.getElementById('fpsGarageMenu'),
     closeGarageBtn: document.getElementById('closeGarageBtn'),
+    fpsGarageCats: document.getElementById('fpsGarageCats'),
     fpsGarageGrid: document.getElementById('fpsGarageGrid'),
     fpsGarageColors: document.getElementById('fpsGarageColors'),
     fpsToggleVehicleBtn: document.getElementById('fpsToggleVehicleBtn'),
@@ -520,7 +524,10 @@
   });
 
   function getActiveViewMode() {
-    if (state.driveMode) return 'drive';
+    if (state.driveMode) {
+      if (vehicleController && vehicleController.spec && vehicleController.spec.domain === 'air') return 'drone';
+      return 'drive';
+    }
     if (state.walkMode) return fpsController.flyMode ? 'drone' : 'walk';
     return 'orbit';
   }
@@ -559,12 +566,13 @@
       const radarSectors = sectorStreamer.getRadarSectors();
       fpsHud.setStreamingStatus(status, radarSectors);
       if (dom.statUnloaded) dom.statUnloaded.textContent = status.unloadedCount || 0;
+      const zTag = isInGameMode() && state.currentZoneLabel ? (' · ' + state.currentZoneLabel) : '';
       if (!status.autoStreamEnabled) {
         setPill(dom.statusStreaming, 'Pausado (' + status.loadedCount + ' act.)', 'pill-idle');
       } else if (status.loadingCount > 0) {
-        setPill(dom.statusStreaming, 'Cargando ' + (status.activeLabel || 'sector') + ' (' + status.loadedCount + ' act.)', 'pill-loading');
+        setPill(dom.statusStreaming, 'Cargando ' + (status.activeLabel || 'sector') + ' (' + status.loadedCount + ' act.)' + zTag, 'pill-loading');
       } else {
-        setPill(dom.statusStreaming, 'Infinito · ' + status.loadedCount + ' act. / ' + (status.unloadedCount || 0) + ' limp.', 'pill-ok');
+        setPill(dom.statusStreaming, 'Infinito · ' + status.loadedCount + ' act.' + zTag, 'pill-ok');
       }
     },
     onWorldUpdated: function (info) {
@@ -580,18 +588,30 @@
 
       // En vista Órbita diferimos grids de colisión, tráfico/peatones y grafo GPS para arranque instantáneo
       if (isInGameMode()) {
-        syncPlayerWorldGrids(!info.isInitialReset);
+        syncPlayerWorldGrids(!info.isInitialReset, state.driveMode ? 'drive' : 'walk');
         ensureGameTrafficReady();
         const focusPos = state.driveMode
           ? { x: vehicleController.pos.x, z: vehicleController.pos.z }
           : { x: fpsController.pos.x, z: fpsController.pos.z };
+        const curSpd = sectorStreamer.focusSpeedMs || 0;
         if (state.trafficCtrl) {
-          state.trafficCtrl.updateRoadNetwork(state.streetsData, state.buildingsData, state.elevationSampler, focusPos);
-          state.trafficNetworkDirty = false;
+          const fastMoving = curSpd > 16 || sectorStreamer.loadingSectors.size > 0;
+          if (!fastMoving || info.isInitialReset) {
+            state.trafficCtrl.updateRoadNetwork(state.streetsData, state.buildingsData, state.elevationSampler, focusPos, curSpd);
+            state.trafficNetworkDirty = false;
+            syncTrafficZoneToStreamer();
+          } else {
+            // Ajustar densidades inmediatamente (0 ms) y diferir reconstrucción de grafo para no frenar la carga
+            state.trafficCtrl.updateContextFocus(focusPos, curSpd, state.streetsData, state.buildingsData);
+            syncTrafficZoneToStreamer();
+            state.trafficNetworkDirty = true;
+          }
           refreshTrafficStatsUI();
         }
       } else {
         state.playerGridsDirty = true;
+        state.fpsGridDirty = true;
+        state.vehicleGridDirty = true;
         state.trafficNetworkDirty = true;
         dom.statVehicles.textContent = '0';
         dom.statPedestrians.textContent = '0';
@@ -735,10 +755,10 @@
     onRequestExitVehicle: function (exitSpot) {
       exitVehicleToWalk(exitSpot);
     },
-    onHorn: function (x, z) {
-      audioEngine.playHorn();
+    onHorn: function (x, z, hornKind) {
+      audioEngine.playHorn(hornKind);
       if (state.trafficCtrl && state.trafficCtrl.applyHornAlert) {
-        state.trafficCtrl.applyHornAlert(x, z, 24);
+        state.trafficCtrl.applyHornAlert(x, z, hornKind === 'bicycle' ? 14 : 24);
       }
     },
     onImpact: function (speedMs, kind) {
@@ -863,21 +883,45 @@
   if (dom.modePhotoBtn) dom.modePhotoBtn.addEventListener('click', togglePhotoMode);
   if (dom.fpsPhotoBtn) dom.fpsPhotoBtn.addEventListener('click', togglePhotoMode);
 
-  function syncPlayerWorldGrids(preserveFpsState) {
+  function syncTrafficZoneToStreamer() {
+    if (!state.trafficCtrl || !state.trafficCtrl.getZoneContext) return;
+    const zc = state.trafficCtrl.getZoneContext();
+    if (!zc) return;
+    state.currentZoneLabel = zc.label || 'Núcleo urbano';
+    if (sectorStreamer.setZoneKind) sectorStreamer.setZoneKind(zc.zoneKind);
+  }
+
+  function syncPlayerWorldGrids(preserveFpsState, onlyMode) {
     if (!state.projection || !state.elevationSampler) return;
     const clampFn = function (px, pz, nx, nz) {
       return sectorStreamer.constrainToLoadedArea(px, pz, nx, nz);
     };
     const propCols = sectorStreamer.allPropColliders || [];
-    fpsController.setWorldData(state.projection, state.elevationSampler, state.buildingsData, state.streetsData, {
-      preserveState: Boolean(preserveFpsState),
-      frontierClampFn: clampFn,
-      propColliders: propCols
-    });
-    vehicleController.setWorldData(state.projection, state.elevationSampler, state.buildingsData, state.streetsData, {
-      frontierClampFn: clampFn,
-      propColliders: propCols
-    });
+
+    if (!onlyMode || onlyMode === 'walk') {
+      fpsController.setWorldData(state.projection, state.elevationSampler, state.buildingsData, state.streetsData, {
+        preserveState: Boolean(preserveFpsState),
+        frontierClampFn: clampFn,
+        propColliders: propCols
+      });
+      state.fpsGridDirty = false;
+    } else {
+      state.fpsGridDirty = true;
+    }
+
+    if (!onlyMode || onlyMode === 'drive') {
+      vehicleController.setWorldData(state.projection, state.elevationSampler, state.buildingsData, state.streetsData, {
+        frontierClampFn: clampFn,
+        propColliders: propCols,
+        waterSpawnFn: function (wx, wz) {
+          return sectorStreamer.findNearestWaterPoint ? sectorStreamer.findNearestWaterPoint(wx, wz) : null;
+        }
+      });
+      state.vehicleGridDirty = false;
+    } else {
+      state.vehicleGridDirty = true;
+    }
+
     fpsHud.setWorldData(
       state.projection,
       state.buildingsData,
@@ -946,7 +990,7 @@
     dom.modeDriveBtn.classList.toggle('active', state.driveMode);
     if (dom.fpsToggleVehicleBtn) {
       dom.fpsToggleVehicleBtn.classList.toggle('active', state.driveMode);
-      dom.fpsToggleVehicleBtn.textContent = state.driveMode ? 'Bajar coche (G)' : 'Coche (G)';
+      dom.fpsToggleVehicleBtn.textContent = state.driveMode ? 'Bajar (G)' : 'Vehículo (G)';
     }
     if (dom.fpsGarageBtn) {
       dom.fpsGarageBtn.classList.toggle('hidden', !state.driveMode);
@@ -1005,7 +1049,7 @@
     state.walkMode = true;
     controls.enabled = false;
 
-    if (state.playerGridsDirty) syncPlayerWorldGrids(false);
+    if (state.playerGridsDirty || state.fpsGridDirty) syncPlayerWorldGrids(false, 'walk');
     vehicleController.setOrbitHidden(false);
     ensureGameTrafficReady();
 
@@ -1032,7 +1076,7 @@
     state.driveMode = true;
     controls.enabled = false;
 
-    if (state.playerGridsDirty) syncPlayerWorldGrids(false);
+    if (state.playerGridsDirty || state.vehicleGridDirty) syncPlayerWorldGrids(false, 'drive');
     vehicleController.setOrbitHidden(false);
     vehicleController.enterVehicle(vehicleConfig || {
       nearX: controls.target.x,
@@ -1060,7 +1104,7 @@
   }
 
   function toggleEnterOrSummonVehicle() {
-    if (state.playerGridsDirty) syncPlayerWorldGrids(false);
+    if (state.playerGridsDirty || state.vehicleGridDirty || state.fpsGridDirty) syncPlayerWorldGrids(false);
     if (state.driveMode) {
       exitVehicleToWalk(vehicleController.getExitSpot());
       return;
@@ -1260,15 +1304,36 @@
   // =========================================================================
   // Submenú de Garaje (Selector de vehículos reales procedurales en conducción)
   // =========================================================================
+  let activeGarageCategory = 'all';
+
   function renderGarageMenu() {
     const vm = GW.Builders && GW.Builders.VehicleModels;
     if (!vm || !dom.fpsGarageGrid || !dom.fpsGarageColors) return;
     const curId = vehicleController.spec.id || 'compacto';
     const curCat = vm.getVehicleById(curId);
 
+    if (dom.fpsGarageCats && vm.VEHICLE_CATEGORIES) {
+      dom.fpsGarageCats.innerHTML = '';
+      for (let c = 0; c < vm.VEHICLE_CATEGORIES.length; c++) {
+        const tab = vm.VEHICLE_CATEGORIES[c];
+        const tBtn = document.createElement('button');
+        tBtn.type = 'button';
+        tBtn.className = 'garage-cat-btn' + (tab.id === activeGarageCategory ? ' active' : '');
+        tBtn.textContent = tab.label;
+        tBtn.addEventListener('click', (function (catId) {
+          return function () {
+            activeGarageCategory = catId;
+            renderGarageMenu();
+          };
+        })(tab.id));
+        dom.fpsGarageCats.appendChild(tBtn);
+      }
+    }
+
     dom.fpsGarageGrid.innerHTML = '';
     for (let i = 0; i < vm.VEHICLE_CATALOG.length; i++) {
       const cat = vm.VEHICLE_CATALOG[i];
+      if (activeGarageCategory !== 'all' && cat.domain !== activeGarageCategory) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'garage-car-btn' + (cat.id === curId ? ' active' : '');
@@ -1282,6 +1347,8 @@
       btn.addEventListener('click', (function (carDef) {
         return function () {
           vehicleController.selectVehicleClass(carDef.id, carDef.defaultColor);
+          syncActiveFog();
+          viewOptimizer.forceReevaluate();
           renderGarageMenu();
         };
       })(cat));
@@ -3714,6 +3781,8 @@
   const TMP_STREAM_DIR = new THREE.Vector3();
   let elapsedSec = 0;
   let streamFocusTimer = 0;
+  let trafficContextTimer = 0;
+  let trafficRebuildCooldown = 0;
   let uiOptTimer = 0;
   let systemClockTick = 0;
   let weatherCheckTimer = 0;
@@ -3724,6 +3793,8 @@
     const dt = Math.min(0.05, clock.getDelta());
     elapsedSec += dt;
     streamFocusTimer -= dt;
+    trafficContextTimer -= dt;
+    trafficRebuildCooldown -= dt;
     uiOptTimer -= dt;
     systemClockTick -= dt;
     weatherCheckTimer -= dt;
@@ -3787,7 +3858,7 @@
         vehicles: [], vehicleCount: 0, pedestrians: [], pedestrianCount: 0
       };
       const surfaceQueryDrive = function (x, z) { return sectorStreamer.querySurfaceWeather ? sectorStreamer.querySurfaceWeather(x, z) : null; };
-      const pose = vehicleController.update(dt, radarEntities, surfaceQueryDrive);
+      const pose = vehicleController.update(dt, radarEntities, surfaceQueryDrive, { weather: state.currentWeather });
       if (state.trafficCtrl) {
         state.trafficCtrl.update(dt, pose, null);
       }
@@ -3803,12 +3874,25 @@
         updateSunLightCenter(pose.x, pose.y, pose.z);
 
         if (streamFocusTimer <= 0) {
-          streamFocusTimer = 0.22;
+          streamFocusTimer = (pose.speedMs || 0) > 18 ? 0.14 : 0.22;
           sectorStreamer.updateFocus(pose.x, pose.z, pose.dirX, pose.dirZ, {
             mode: viewMode,
             drawDistance: viewOptimizer.getEffectiveDrawDistance(viewMode),
             speedMs: pose.speedMs || 0
           });
+        }
+        if (state.trafficCtrl && trafficContextTimer <= 0) {
+          trafficContextTimer = 0.95;
+          const ctxRes = state.trafficCtrl.updateContextFocus(activePlayerPos, pose.speedMs || 0, state.streetsData, state.buildingsData);
+          syncTrafficZoneToStreamer();
+          if (ctxRes.needPedGraph) state.trafficNetworkDirty = true;
+          if (state.trafficNetworkDirty && trafficRebuildCooldown <= 0 && (sectorStreamer.loadingSectors.size === 0 || (pose.speedMs || 0) < 12)) {
+            state.trafficCtrl.updateRoadNetwork(state.streetsData, state.buildingsData, state.elevationSampler, activePlayerPos, pose.speedMs || 0);
+            state.trafficNetworkDirty = false;
+            trafficRebuildCooldown = 1.8;
+            syncTrafficZoneToStreamer();
+          }
+          refreshTrafficStatsUI();
         }
       }
     } else if (state.walkMode) {
@@ -3826,7 +3910,7 @@
         radarEntities,
         surfaceQueryWalk
       );
-      vehicleController.update(dt, null);
+      vehicleController.update(dt, null, null, { weather: state.currentWeather });
       if (state.trafficCtrl) {
         state.trafficCtrl.update(dt, pose, null, parkedCarInfo);
       }
@@ -3852,12 +3936,25 @@
         updateSunLightCenter(pose.x, pose.y, pose.z);
 
         if (streamFocusTimer <= 0) {
-          streamFocusTimer = 0.25;
+          streamFocusTimer = 0.24;
           sectorStreamer.updateFocus(pose.x, pose.z, -Math.sin(pose.yaw), -Math.cos(pose.yaw), {
             mode: viewMode,
             drawDistance: viewOptimizer.getEffectiveDrawDistance(viewMode),
             speedMs: pose.speedMs || 0
           });
+        }
+        if (state.trafficCtrl && trafficContextTimer <= 0) {
+          trafficContextTimer = 1.2;
+          const ctxResW = state.trafficCtrl.updateContextFocus(activePlayerPos, pose.speedMs || 0, state.streetsData, state.buildingsData);
+          syncTrafficZoneToStreamer();
+          if (ctxResW.needPedGraph) state.trafficNetworkDirty = true;
+          if (state.trafficNetworkDirty && trafficRebuildCooldown <= 0 && sectorStreamer.loadingSectors.size === 0) {
+            state.trafficCtrl.updateRoadNetwork(state.streetsData, state.buildingsData, state.elevationSampler, activePlayerPos, pose.speedMs || 0);
+            state.trafficNetworkDirty = false;
+            trafficRebuildCooldown = 1.6;
+            syncTrafficZoneToStreamer();
+          }
+          refreshTrafficStatsUI();
         }
       }
     } else if (state.startMenuOpen) {
@@ -3931,6 +4028,8 @@
         camera.getWorldDirection(camDirNow);
         const hLen = Math.hypot(camDirNow.x, camDirNow.z) || 1;
 
+        const orbitFast = (state.orbitKeys.has('ShiftLeft') || state.orbitKeys.has('ShiftRight')) ? 2.4 : 1.0;
+        const orbitSpd = state.orbitKeys.size > 0 ? Math.max(45, Math.min(380, camDistNow * 0.72)) * orbitFast : 0;
         sectorStreamer.updateFocus(
           controls.target.x,
           controls.target.z,
@@ -3939,7 +4038,8 @@
           {
             mode: 'orbit',
             cameraDist: camDistNow,
-            drawDistance: Math.max(220, Math.min(520, camDistNow * 1.1))
+            drawDistance: Math.max(220, Math.min(520, camDistNow * 1.1)),
+            speedMs: orbitSpd
           }
         );
 

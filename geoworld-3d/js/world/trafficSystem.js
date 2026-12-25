@@ -86,14 +86,15 @@
   /**
    * Construye el grafo dirigido de vehículos y peatones a partir de las calles OSM.
    */
-  function buildStreetGraphs(streets, buildings, projection) {
+  function buildStreetGraphs(streets, buildings, projection, opts) {
+    const skipPedestrians = Boolean(opts && opts.skipPedestrians);
     const vehicleEdges = [];
     const vehicleAdj = new Map(); // nodeKey -> array of edge indices
     const pedEdges = [];
     const pedAdj = new Map();
 
-    // Precalcular BBoxes de edificios para evitar que peatones en acera entren en un edificio
-    const bBoxes = (buildings || []).map(function (b) {
+    // Precalcular BBoxes de edificios solo si vamos a construir grafo peatonal (ahorra CPU en autovías)
+    const bBoxes = skipPedestrians ? [] : (buildings || []).map(function (b) {
       const box = GW.Geo.computeBBoxXZ(b.outerRing);
       return { minX: box.minX, maxX: box.maxX, minZ: box.minZ, maxZ: box.maxZ, ring: b.outerRing };
     });
@@ -131,7 +132,7 @@
         ? Math.min(18.0, (st.maxspeedKmh / 3.6) * 0.85)
         : DRIVABLE_SPEED_MS[st.highway];
       const isDrivable = baseSpeedMs != null && st.width >= 3.2;
-      const isPedestrianOk = PEDESTRIAN_HIGHWAYS.has(st.highway);
+      const isPedestrianOk = !skipPedestrians && PEDESTRIAN_HIGHWAYS.has(st.highway);
       const isPurePed = PURE_PED_HIGHWAYS.has(st.highway);
 
       for (let i = 0; i < pts.length - 1; i++) {
@@ -244,6 +245,136 @@
   /**
    * Construye el sistema completo de tráfico y peatones instanciados en GPU.
    */
+
+  function computeContextTrafficMultipliers(streets, buildings, focusPos, speedMs) {
+    const highwaySet = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link']);
+    const wideRoadSet = new Set(['primary', 'primary_link', 'secondary', 'secondary_link']);
+    const urbanSet = new Set(['residential', 'living_street', 'pedestrian', 'footway', 'tertiary', 'unclassified']);
+
+    const bList = buildings || [];
+    const sList = streets || [];
+    const hasFocus = Boolean(focusPos && Number.isFinite(focusPos.x) && Number.isFinite(focusPos.z));
+    const fx = hasFocus ? focusPos.x : 0;
+    const fz = hasFocus ? focusPos.z : 0;
+    const spd = Number.isFinite(speedMs) ? speedMs : 0;
+
+    if (sList.length === 0) {
+      return { pedMult: 1.0, vehMult: 1.0, zoneKind: 'urban', label: 'Núcleo urbano' };
+    }
+
+    // 1. Contar edificios locales en un radio de 175 m alrededor del jugador (no de sectores viejos atrás)
+    let localBuildings = 0;
+    const bRadSq = 175 * 175;
+    for (let i = 0; i < bList.length; i++) {
+      const b = bList[i];
+      if (!hasFocus) {
+        localBuildings++;
+      } else if (b && b.centroid) {
+        const dx = b.centroid.x - fx;
+        const dz = b.centroid.z - fz;
+        if (dx * dx + dz * dz <= bRadSq) localBuildings++;
+      }
+    }
+
+    // 2. Analizar vías cercanas (< 220 m) y detectar la carretera exacta bajo el jugador
+    let totalLen = 0;
+    let highwayLen = 0;
+    let wideRoadLen = 0;
+    let urbanLen = 0;
+    let nearestDistSq = 32 * 32;
+    let nearestHighwayType = '';
+    let nearestWidth = 0;
+
+    for (let i = 0; i < sList.length; i++) {
+      const st = sList[i];
+      const pts = st.points;
+      if (!pts || pts.length < 2) continue;
+
+      const mid = pts[Math.floor(pts.length * 0.5)];
+      if (hasFocus) {
+        const dMidSq = (mid.x - fx) * (mid.x - fx) + (mid.z - fz) * (mid.z - fz);
+        if (dMidSq > 260 * 260) continue;
+      }
+
+      let segLen = 0;
+      for (let k = 0; k < pts.length - 1; k++) {
+        const a = pts[k], b = pts[k + 1];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const l = Math.hypot(dx, dz);
+        segLen += l;
+
+        if (hasFocus && l > 0.1) {
+          let t = ((fx - a.x) * dx + (fz - a.z) * dz) / (l * l);
+          if (t < 0) t = 0;
+          else if (t > 1) t = 1;
+          const cx = a.x + dx * t;
+          const cz = a.z + dz * t;
+          const dSq = (fx - cx) * (fx - cx) + (fz - cz) * (fz - cz);
+          if (dSq < nearestDistSq) {
+            nearestDistSq = dSq;
+            nearestHighwayType = st.highway || '';
+            nearestWidth = st.width || 0;
+          }
+        }
+      }
+
+      totalLen += segLen;
+      if (highwaySet.has(st.highway)) highwayLen += segLen;
+      else if (wideRoadSet.has(st.highway) || (st.width || 0) >= 8.5) wideRoadLen += segLen;
+      else if (urbanSet.has(st.highway)) urbanLen += segLen;
+    }
+
+    const hwRatio = totalLen > 0 ? (highwayLen / totalLen) : 0;
+    const wideRatio = totalLen > 0 ? (wideRoadLen / totalLen) : 0;
+    const onHighwayNow = highwaySet.has(nearestHighwayType);
+    const onWideRoadNow = wideRoadSet.has(nearestHighwayType) && nearestWidth >= 7.5;
+
+    // 3. Clasificación del entorno:
+    // - Autovía / Autopista: 0 peatones para máxima fluidez de carga y realismo
+    // - Carretera amplia / interurbana con pocos edificios: recorte fuerte de peatones (10-15%)
+    // - Periferia / travesía: peatones reducidos (40%)
+    // - Núcleo de población: 100% gente y coches
+    let pedMult = 1.0;
+    let vehMult = 1.0;
+    let zoneKind = 'urban';
+    let label = 'Núcleo urbano';
+
+    if (onHighwayNow || hwRatio >= 0.36 || (hwRatio >= 0.18 && localBuildings < 10)) {
+      pedMult = 0.0;
+      vehMult = 0.78;
+      zoneKind = 'highway';
+      label = 'Autovía';
+    } else if (
+      (onWideRoadNow && localBuildings < 12) ||
+      (wideRatio >= 0.50 && localBuildings < 14) ||
+      (localBuildings < 6 && spd > 16)
+    ) {
+      pedMult = 0.12;
+      vehMult = 0.90;
+      zoneKind = 'interurban';
+      label = 'Carretera amplia';
+    } else if (localBuildings < 14 || (wideRatio >= 0.35 && localBuildings < 24)) {
+      pedMult = 0.42;
+      vehMult = 0.95;
+      zoneKind = 'semiurban';
+      label = 'Periferia';
+    } else {
+      // Núcleo de población denso: vida urbana completa
+      pedMult = 1.0;
+      vehMult = 1.0;
+      zoneKind = 'urban';
+      label = 'Núcleo urbano';
+    }
+
+    // Factor extra si circulamos muy rápido (> 85 km/h) en zonas no densas: priorizar fluidez de carga
+    if (spd > 23.5 && zoneKind !== 'urban') {
+      pedMult *= 0.25;
+      if (pedMult < 0.06) pedMult = 0.0;
+    }
+
+    return { pedMult: pedMult, vehMult: vehMult, zoneKind: zoneKind, label: label, localBuildings: localBuildings };
+  }
+
   function buildTrafficSystem(streets, buildings, projection, elevationSampler, initialDensity) {
     const rootGroup = new THREE.Group();
     rootGroup.name = 'TrafficAndPedestriansGroup';
@@ -256,7 +387,9 @@
     rootGroup.add(vehicleGroup);
     rootGroup.add(pedestrianGroup);
 
-    let graphs = buildStreetGraphs(streets, buildings, null);
+    let densityFactor = Number.isFinite(initialDensity) ? initialDensity : 1.0;
+    let contextMults = computeContextTrafficMultipliers(streets, buildings, null, 0);
+    let graphs = buildStreetGraphs(streets, buildings, null, { skipPedestrians: contextMults.pedMult <= 0.01 });
     let currentSampler = elevationSampler;
     let lastFocusPos = { x: 0, z: 0 };
     const contactShadowTex = createContactShadowTexture();
@@ -264,8 +397,6 @@
     // Capacidad máxima fija (hasta 150% de densidad) para expandir tráfico suavemente al entrar en sectores vecinos
     const maxVehiclePool = Math.round((GW.CONFIG.MAX_VEHICLES || 54) * 1.5);
     const maxPedPool = Math.round((GW.CONFIG.MAX_PEDESTRIANS || 84) * 1.5);
-
-    let densityFactor = Number.isFinite(initialDensity) ? initialDensity : 1.0;
     let activeVehicleCount = 0;
     let activePedCount = 0;
     let nightIntensity = 0.0;
@@ -440,10 +571,15 @@
 
     function applyDensity(mult) {
       densityFactor = Math.max(0, Math.min(1.5, Number.isFinite(mult) ? mult : 1.0));
-      const vCap = graphs.vehicleEdges.length > 0 ? Math.min(maxVehiclePool, Math.max(12, Math.floor(graphs.vehicleEdges.length * 0.55))) : 0;
-      const pCap = graphs.pedEdges.length > 0 ? Math.min(maxPedPool, Math.max(16, Math.floor(graphs.pedEdges.length * 0.65))) : 0;
-      activeVehicleCount = Math.min(vCap, Math.round((maxVehiclePool / 1.5) * densityFactor));
-      activePedCount = Math.min(pCap, Math.round((maxPedPool / 1.5) * densityFactor));
+      const vCap = graphs.vehicleEdges.length > 0 ? Math.min(maxVehiclePool, Math.max(10, Math.floor(graphs.vehicleEdges.length * 0.55))) : 0;
+      const pRawCap = graphs.pedEdges.length > 0 ? Math.min(maxPedPool, Math.max(16, Math.floor(graphs.pedEdges.length * 0.65))) : 0;
+      const effVehDens = densityFactor * (contextMults.vehMult != null ? contextMults.vehMult : 1.0);
+      const effPedDens = densityFactor * (contextMults.pedMult != null ? contextMults.pedMult : 1.0);
+      const pCap = effPedDens <= 0.01
+        ? 0
+        : Math.min(pRawCap, Math.max(0, Math.round((maxPedPool / 1.5) * effPedDens)));
+      activeVehicleCount = Math.min(vCap, Math.round((maxVehiclePool / 1.5) * effVehDens));
+      activePedCount = pCap;
 
       if (carBodyMesh) {
         carBodyMesh.count = activeVehicleCount;
@@ -981,13 +1117,32 @@
         updateVehicles(dt, playerPose, parkedCar);
         updatePedestrians(dt, playerPose, parkedCar);
       },
-      updateRoadNetwork: function (allStreets, allBuildings, newSampler, focusPos) {
+      updateContextFocus: function (focusPos, speedMs, allStreets, allBuildings) {
+        if (focusPos) {
+          lastFocusPos.x = focusPos.x;
+          lastFocusPos.z = focusPos.z;
+        }
+        const prevKind = contextMults.zoneKind;
+        const prevPedMult = contextMults.pedMult;
+        contextMults = computeContextTrafficMultipliers(allStreets, allBuildings, lastFocusPos, speedMs || 0);
+        // Si veníamos de autovía sin grafo peatonal y entramos a un núcleo urbano, indicar que conviene reconstruir red
+        const needPedGraph = (prevPedMult <= 0.01 && contextMults.pedMult > 0.05 && graphs.pedEdges.length === 0);
+        if (prevKind !== contextMults.zoneKind || Math.abs(prevPedMult - contextMults.pedMult) > 0.05) {
+          applyDensity(densityFactor);
+        }
+        return { changed: prevKind !== contextMults.zoneKind, needPedGraph: needPedGraph, context: contextMults };
+      },
+      getZoneContext: function () {
+        return contextMults;
+      },
+      updateRoadNetwork: function (allStreets, allBuildings, newSampler, focusPos, speedMs) {
         if (newSampler) currentSampler = newSampler;
         if (focusPos) {
           lastFocusPos.x = focusPos.x;
           lastFocusPos.z = focusPos.z;
         }
-        const nextGraphs = buildStreetGraphs(allStreets, allBuildings, null);
+        contextMults = computeContextTrafficMultipliers(allStreets, allBuildings, lastFocusPos, speedMs || 0);
+        const nextGraphs = buildStreetGraphs(allStreets, allBuildings, null, { skipPedestrians: contextMults.pedMult <= 0.01 });
         graphs = nextGraphs;
 
         // Re-anclar vehículos existentes suavemente a la arista coincidente más cercana (sin teletransportes cerca del jugador)

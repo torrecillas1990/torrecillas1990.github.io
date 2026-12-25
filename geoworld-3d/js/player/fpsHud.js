@@ -51,7 +51,8 @@
       } else if (active) {
         this.el.streamBadge.textContent = 'Cargando sector ' + (status.activeLabel || 'vecino') + '... (' + status.loadedCount + ' listos)';
       } else {
-        this.el.streamBadge.textContent = 'Mundo abierto · ' + status.loadedCount + ' sectores';
+        const zLbl = status.zoneLabel ? (' · ' + status.zoneLabel) : '';
+        this.el.streamBadge.textContent = 'Mundo abierto · ' + status.loadedCount + ' sectores' + zLbl;
       }
     }
 
@@ -187,7 +188,13 @@
           this.el.surfacePill.className = cls;
         }
       }
-      if (this.el.staminaLabel) this.el.staminaLabel.textContent = driving ? 'TURBO' : 'ESTAMINA';
+      const vDom = pose.vehicleDomain || 'land';
+      const vSty = pose.vehicleStyle || 'hatchback';
+      if (this.el.staminaLabel) {
+        this.el.staminaLabel.textContent = !driving
+          ? 'ESTAMINA'
+          : (vSty === 'bicycle' ? 'PEDALEO' : (vDom === 'air' ? 'POTENCIA' : (vSty === 'sailboat' ? 'AUXILIAR' : 'TURBO')));
+      }
       if (this.el.staminaFill) {
         const pct = Math.round(pose.stamina * 100);
         this.el.staminaFill.style.width = pct + '%';
@@ -201,7 +208,8 @@
         if (driving) {
           if (this.el.gearBadge) this.el.gearBadge.textContent = pose.gearLabel || 'N';
           if (this.el.rpmFill) {
-            const rpmPct = Math.max(8, Math.min(100, Math.round(((pose.rpm || 850) / 6800) * 100)));
+            const maxR = Math.max(100, pose.maxRpm || 6800);
+            const rpmPct = Math.max(8, Math.min(100, Math.round(((pose.rpm || 0) / maxR) * 100)));
             this.el.rpmFill.style.width = rpmPct + '%';
             this.el.rpmFill.style.background = rpmPct > 84 ? '#ef4444' : (rpmPct > 65 ? '#f59e0b' : '#38bdf8');
           }
@@ -210,7 +218,7 @@
             this.el.lightsBadge.classList.toggle('on', Boolean(pose.headlightsOn));
           }
           if (this.el.camBadge) {
-            this.el.camBadge.textContent = pose.cameraMode === 'cockpit' ? 'Cabina' : '3ª Pers.';
+            this.el.camBadge.textContent = pose.cameraMode === 'cockpit' ? '1ª Pers.' : '3ª Pers.';
           }
         }
       }
@@ -218,14 +226,32 @@
       if (this.el.keysLegendWalk && this.el.keysLegendDrive) {
         this.el.keysLegendWalk.classList.toggle('hidden', driving);
         this.el.keysLegendDrive.classList.toggle('hidden', !driving);
+        if (driving && this._lastLegendDom !== vDom + '_' + vSty) {
+          this._lastLegendDom = vDom + '_' + vSty;
+          if (vDom === 'air') {
+            this.el.keysLegendDrive.innerHTML = '<kbd>WASD</kbd> Volar · <kbd>Esp/E</kbd> Subir · <kbd>Q/Ctrl</kbd> Bajar · <kbd>Shift</kbd> Potencia · <kbd>V</kbd> Cám · <kbd>C</kbd> Garaje · <kbd>G</kbd> Bajar';
+          } else if (vDom === 'water') {
+            this.el.keysLegendDrive.innerHTML = '<kbd>WASD</kbd> Navegar · <kbd>Shift</kbd> Turbo · <kbd>H</kbd> Bocina · <kbd>V</kbd> Cám · <kbd>C</kbd> Garaje · <kbd>G</kbd> Bajar';
+          } else if (vDom === 'two_wheel') {
+            this.el.keysLegendDrive.innerHTML = '<kbd>WASD</kbd> Conducir · <kbd>Shift</kbd> ' + (vSty === 'bicycle' ? 'Sprint' : 'Turbo') + ' · <kbd>H</kbd> ' + (vSty === 'bicycle' ? 'Timbre' : 'Claxon') + ' · <kbd>V</kbd> Cám · <kbd>C</kbd> Garaje · <kbd>G</kbd> Bajar';
+          } else {
+            this.el.keysLegendDrive.innerHTML = '<kbd>WASD</kbd> Conducir · <kbd>Esp</kbd> Derrape · <kbd>Shift</kbd> Turbo · <kbd>Q/E</kbd> Interm · <kbd>V</kbd> Cabina · <kbd>C</kbd> Garaje · <kbd>G</kbd> Bajar';
+          }
+        }
       }
       if (this.el.lockPromptTitle && this.el.lockPromptSub) {
         if (driving) {
-          this.el.lockPromptTitle.textContent = 'Haz clic en pantalla para girar la cámara del coche con el ratón';
-          this.el.lockPromptSub.innerHTML = '<kbd>WASD</kbd> Conducir · <kbd>Espacio</kbd> Derrape · <kbd>Shift</kbd> Turbo · <kbd>V</kbd> Cámara · <kbd>L</kbd> Luces · <kbd>G</kbd> Bajar';
+          this.el.lockPromptTitle.textContent = vDom === 'air'
+            ? 'Haz clic en pantalla para girar la cámara aérea con el ratón'
+            : (vDom === 'water' ? 'Haz clic en pantalla para mirar alrededor del barco' : 'Haz clic en pantalla para girar la cámara del vehículo con el ratón');
+          this.el.lockPromptSub.innerHTML = vDom === 'air'
+            ? '<kbd>WASD</kbd> Volar · <kbd>Espacio/E</kbd> Subir · <kbd>Q/Ctrl</kbd> Bajar · <kbd>Shift</kbd> Potencia · <kbd>C</kbd> Garaje · <kbd>G</kbd> Bajar'
+            : (vDom === 'water'
+              ? '<kbd>WASD</kbd> Navegar · <kbd>Shift</kbd> Turbo · <kbd>H</kbd> Bocina · <kbd>V</kbd> Cámara · <kbd>C</kbd> Garaje · <kbd>G</kbd> Bajar'
+              : '<kbd>WASD</kbd> Conducir · <kbd>Espacio</kbd> Derrape · <kbd>Shift</kbd> Turbo · <kbd>V</kbd> Cámara · <kbd>C</kbd> Garaje · <kbd>G</kbd> Bajar');
         } else {
           this.el.lockPromptTitle.textContent = 'Haz clic en el mapa para mirar con el ratón (360°)';
-          this.el.lockPromptSub.innerHTML = '<kbd>WASD</kbd> Mover · <kbd>Shift</kbd> Correr · <kbd>Espacio</kbd> Saltar · <kbd>G</kbd> Coche · <kbd>F</kbd> Dron · <kbd>ESC</kbd> Cursor';
+          this.el.lockPromptSub.innerHTML = '<kbd>WASD</kbd> Mover · <kbd>Shift</kbd> Correr · <kbd>Espacio</kbd> Saltar · <kbd>G</kbd> Vehículo · <kbd>F</kbd> Dron · <kbd>ESC</kbd> Cursor';
         }
       }
 

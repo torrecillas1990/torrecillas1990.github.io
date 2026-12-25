@@ -101,8 +101,9 @@
       this.failedCooldown = new Map();
 
       this.queue = [];
-      this.workerBusy = false;
-      this._pumpTimer = null;
+      this.activeWorkers = 0;
+      this._pumpTimers = new Set();
+      this.zoneKind = 'urban';
       this.lastFetchFinishedAt = 0;
       this.totalUnloadedCount = 0;
 
@@ -150,12 +151,10 @@
     cancelAndPurgeAll(preserveStats) {
       this.sessionId++;
       this._abortAllFetches();
-      if (this._pumpTimer !== null) {
-        clearTimeout(this._pumpTimer);
-        this._pumpTimer = null;
-      }
+      this._pumpTimers.forEach(function (tid) { clearTimeout(tid); });
+      this._pumpTimers.clear();
       this.queue = [];
-      this.workerBusy = false;
+      this.activeWorkers = 0;
 
       this.disposeAllSectors();
       this._clearAllRawCache();
@@ -332,21 +331,22 @@
         }
       }
 
-      // Abortar descargas en curso que hayan quedado atrás al avanzar rápido
+      // Abortar descargas en curso que hayan quedado atrás o demasiado lejos (>2 sectores) al avanzar rápido
       const selfRef = this;
+      const allowRing2 = speedFactor > 0.38;
       this.loadingSectors.forEach(function (info, key) {
         const chebLoad = Math.max(Math.abs(info.gx - sc.gx), Math.abs(info.gz - sc.gz));
-        if (chebLoad >= 2) {
+        const lx = info.bounds.centerX - worldX;
+        const lz = info.bounds.centerZ - worldZ;
+        const lLen = Math.hypot(lx, lz) || 1;
+        const lDot = hasDir ? ((lx * fDirX + lz * fDirZ) / lLen) : 0;
+
+        if (chebLoad >= 3 || (chebLoad >= 2 && (!allowRing2 || lDot < 0.25))) {
           selfRef._abortSectorFetch(key);
           return;
         }
-        if (hasDir && speedFactor > 0.30) {
-          const lx = info.bounds.centerX - worldX;
-          const lz = info.bounds.centerZ - worldZ;
-          const lLen = Math.hypot(lx, lz) || 1;
-          if ((lx * fDirX + lz * fDirZ) / lLen < -0.55) {
-            selfRef._abortSectorFetch(key);
-          }
+        if (hasDir && speedFactor > 0.28 && lDot < -0.45) {
+          selfRef._abortSectorFetch(key);
         }
       });
 
@@ -368,11 +368,13 @@
       // -----------------------------------------------------------------------
       // 2. CARGA INCREMENTAL SEGÚN VELOCIDAD DELANTE DE LA CÁMARA
       // -----------------------------------------------------------------------
-      const ringRadius = (speedFactor > 0.65 && !isFocusedView) ? 2 : 1;
+      // En conducción/vuelo rápido (> ~55 km/h), mirar 2 sectores por delante en el cono frontal para 0 bloqueos
+      const ringRadius = allowRing2 ? 2 : 1;
       const desired = [];
 
       for (let dz = -ringRadius; dz <= ringRadius; dz++) {
         for (let dx = -ringRadius; dx <= ringRadius; dx++) {
+          const chebCand = Math.max(Math.abs(dx), Math.abs(dz));
           const gx = sc.gx + dx;
           const gz = sc.gz + dz;
           const key = sectorKey(gx, gz);
@@ -398,7 +400,10 @@
           const alignDot = hasDir ? ((toSecX * fDirX + toSecZ * fDirZ) / toLen) : 1.0;
 
           if (!isCurrent) {
-            if (isFocusedView) {
+            // Anillo 2 estrictamente reservado al cono frontal directo
+            if (chebCand >= 2) {
+              if (!hasDir || alignDot < 0.48 || edgeDist > forwardPrefetch) continue;
+            } else if (isFocusedView) {
               const neededByProximity = edgeDist <= sideSafetyMargin;
               const neededByViewCone = (edgeDist <= forwardPrefetch) && (alignDot >= (speedFactor > 0.35 ? 0.05 : -0.10));
               if (!neededByProximity && !neededByViewCone) continue;
@@ -482,73 +487,79 @@
     }
 
     _pumpQueue() {
-      if (this.workerBusy || this.queue.length === 0 || !this.autoStreamEnabled) return;
-      const mySession = this.sessionId;
-      const item = this.queue.shift();
-      if (!item || this.loadedSectors.has(item.key) || this.loadingSectors.has(item.key)) {
-        this._pumpQueue();
-        return;
-      }
+      if (this.queue.length === 0 || !this.autoStreamEnabled || !this.anchorProjection) return;
+      const isFast = this.focusSpeedMs > 12 || this.zoneKind === 'highway' || this.zoneKind === 'interurban';
+      const maxConcurrent = isFast ? 2 : 1;
 
-      // Descartar si el usuario ya se alejó de este sector mientras esperaba en cola
-      const chebNow = Math.max(
-        Math.abs(item.gx - this.currentFocusSector.gx),
-        Math.abs(item.gz - this.currentFocusSector.gz)
-      );
-      if (chebNow >= 2) {
-        this._pumpQueue();
-        return;
-      }
-
-      this.workerBusy = true;
-      const self = this;
-      const sectorProj = this.anchorProjection.createSectorProjection(item.gx, item.gz);
-      this.loadingSectors.set(item.key, {
-        gx: item.gx,
-        gz: item.gz,
-        bounds: sectorProj.bounds,
-        dirLabel: directionLabel(item.gx - this.currentFocusSector.gx, item.gz - this.currentFocusSector.gz)
-      });
-      this._createLoadingPlaceholder(item.key, sectorProj.bounds);
-      this._notifyStreamingStatus();
-
-      const fromIdbHint = Boolean(
-        this.usePersistentCache && GW.Sources && GW.Sources.SectorCacheDB &&
-        GW.Sources.SectorCacheDB.hasFastHint(sectorProj.bounds)
-      );
-      const fromCache = this.rawCache.has(item.key) || fromIdbHint;
-      const elapsed = Date.now() - this.lastFetchFinishedAt;
-      const baseDelay = GW.CONFIG.STREAM_DELAY_MS || 480;
-      const speedScale = Math.max(0.35, 1.0 - Math.min(0.65, this.focusSpeedMs / 55.0));
-      const waitMs = fromCache ? 12 : Math.max(90, Math.round(baseDelay * speedScale) - elapsed);
-
-      this._pumpTimer = setTimeout(async function () {
-        self._pumpTimer = null;
-        if (mySession !== self.sessionId) {
-          self._removeLoadingPlaceholder(item.key);
-          self.workerBusy = false;
-          return;
+      while (this.activeWorkers < maxConcurrent && this.queue.length > 0) {
+        const item = this.queue.shift();
+        if (!item || this.loadedSectors.has(item.key) || this.loadingSectors.has(item.key)) {
+          continue;
         }
-        try {
-          const mountedSec = await self._loadAndMountSector(item.gx, item.gz, mySession, false);
-          if (!fromCache && mountedSec && (!mountedSec.meta || !mountedSec.meta.fromIdbCache)) {
-            self.lastFetchFinishedAt = Date.now();
-          }
-        } catch (err) {
-          console.warn('[SectorStreamer] Error cargando sector ' + item.key + ':', err);
-          self.failedCooldown.set(item.key, Date.now() + 12000);
-        } finally {
-          self._removeLoadingPlaceholder(item.key);
-          self.loadingSectors.delete(item.key);
-          self.workerBusy = false;
-          if (mySession === self.sessionId) {
-            // Re-verificar si tras montar hay que limpiar algún sector que haya quedado fuera del tope
-            self._enforceBudgetAfterMount();
-            self._notifyStreamingStatus();
-            self._pumpQueue();
-          }
+
+        // Descartar solo si el sector quedó atrás o a > 2 sectores de distancia
+        const chebNow = Math.max(
+          Math.abs(item.gx - this.currentFocusSector.gx),
+          Math.abs(item.gz - this.currentFocusSector.gz)
+        );
+        const allowFar = this.focusSpeedMs > 15;
+        if (chebNow >= 3 || (chebNow >= 2 && !allowFar)) {
+          continue;
         }
-      }, waitMs);
+
+        const mySession = this.sessionId;
+        this.activeWorkers++;
+        const self = this;
+        const sectorProj = this.anchorProjection.createSectorProjection(item.gx, item.gz);
+        this.loadingSectors.set(item.key, {
+          gx: item.gx,
+          gz: item.gz,
+          bounds: sectorProj.bounds,
+          dirLabel: directionLabel(item.gx - this.currentFocusSector.gx, item.gz - this.currentFocusSector.gz)
+        });
+        this._createLoadingPlaceholder(item.key, sectorProj.bounds);
+        this._notifyStreamingStatus();
+
+        const fromIdbHint = Boolean(
+          this.usePersistentCache && GW.Sources && GW.Sources.SectorCacheDB &&
+          GW.Sources.SectorCacheDB.hasFastHint(sectorProj.bounds)
+        );
+        const fromCache = this.rawCache.has(item.key) || fromIdbHint;
+        const elapsed = Date.now() - this.lastFetchFinishedAt;
+        const baseDelay = GW.CONFIG.STREAM_DELAY_MS || 480;
+        const speedScale = Math.max(0.22, 1.0 - Math.min(0.78, this.focusSpeedMs / 45.0));
+        const urgent = item.priority < -50000;
+        const waitMs = (fromCache || urgent) ? 10 : Math.max(55, Math.round(baseDelay * speedScale) - elapsed);
+
+        const tid = setTimeout(async function () {
+          self._pumpTimers.delete(tid);
+          if (mySession !== self.sessionId) {
+            self._removeLoadingPlaceholder(item.key);
+            self.loadingSectors.delete(item.key);
+            self.activeWorkers = Math.max(0, self.activeWorkers - 1);
+            return;
+          }
+          try {
+            const mountedSec = await self._loadAndMountSector(item.gx, item.gz, mySession, false);
+            if (!fromCache && mountedSec && (!mountedSec.meta || !mountedSec.meta.fromIdbCache)) {
+              self.lastFetchFinishedAt = Date.now();
+            }
+          } catch (err) {
+            console.warn('[SectorStreamer] Error cargando sector ' + item.key + ':', err);
+            self.failedCooldown.set(item.key, Date.now() + 10000);
+          } finally {
+            self._removeLoadingPlaceholder(item.key);
+            self.loadingSectors.delete(item.key);
+            self.activeWorkers = Math.max(0, self.activeWorkers - 1);
+            if (mySession === self.sessionId) {
+              self._enforceBudgetAfterMount();
+              self._notifyStreamingStatus();
+              self._pumpQueue();
+            }
+          }
+        }, waitMs);
+        this._pumpTimers.add(tid);
+      }
     }
 
     _enforceBudget(reserveSlots, silentNotify) {
@@ -562,18 +573,27 @@
 
       const fx = this.lastFocusWorld.x;
       const fz = this.lastFocusWorld.z;
+      const fDirX = this.lastFocusDir.x;
+      const fDirZ = this.lastFocusDir.z;
+      const hasDir = Math.hypot(fDirX, fDirZ) > 0.1;
       const curKey = sectorKey(this.currentFocusSector.gx, this.currentFocusSector.gz);
 
       const list = [];
       this.loadedSectors.forEach(function (sec, key) {
+        const tx = sec.bounds.centerX - fx;
+        const tz = sec.bounds.centerZ - fz;
+        const tLen = Math.hypot(tx, tz) || 1;
+        const dot = hasDir ? ((tx * fDirX + tz * fDirZ) / tLen) : 0;
         list.push({
           key: key,
           isCurrent: key === curKey,
+          isBehind: hasDir && dot < -0.2,
           dist: distanceToBoundsEdge(fx, fz, sec.bounds)
         });
       });
       list.sort(function (a, b) {
         if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+        if (a.isBehind !== b.isBehind) return a.isBehind ? 1 : -1;
         return a.dist - b.dist;
       });
 
@@ -608,9 +628,11 @@
         this.rawCache.delete(key);
         this.rawCache.set(key, raw);
       } else {
+        const fastTransit = !isOrigin && (this.focusSpeedMs > 16 || this.zoneKind === 'highway');
+        const veryFastTransit = !isOrigin && (this.focusSpeedMs > 23 || this.zoneKind === 'highway');
         const pnoaSize = isOrigin
           ? (this.graphicsQuality === 'high' ? GW.CONFIG.PNOA_TEXTURE_SIZE : 1024)
-          : (this.graphicsQuality === 'high' ? (GW.CONFIG.NEIGHBOR_PNOA_SIZE || 1024) : 1024);
+          : (veryFastTransit ? 512 : (this.graphicsQuality === 'high' ? (GW.CONFIG.NEIGHBOR_PNOA_SIZE || 1024) : 1024));
 
         const reportProgress = (isOrigin && this.callbacks.onLoadProgress)
           ? this.callbacks.onLoadProgress
@@ -706,14 +728,18 @@
 
           let relieveRes, ortoRes, osmCombinedRes, catWfsRes, overtureRes;
           try {
-            const ovPromise = (this.useOvertureBuildings && GW.Sources && GW.Sources.OvertureBuildings)
+            // En tránsito rápido / autovías, omitimos Catastro WFS (CORS) y Overture para descargar en < 1s sin bloqueos
+            const ovPromise = (!fastTransit && this.useOvertureBuildings && GW.Sources && GW.Sources.OvertureBuildings)
               ? GW.Sources.OvertureBuildings.fetchOvertureBuildings(sectorProj, signal)
               : Promise.resolve([]);
+            const catPromise = fastTransit
+              ? Promise.resolve(null).finally(function () { emitFetchProgress('cat'); })
+              : GW.Sources.Catastro.tryFetchCatastroWfsParallel(sectorProj, this.useCorsRelay, signal).finally(function () { emitFetchProgress('cat'); });
             [relieveRes, ortoRes, osmCombinedRes, catWfsRes, overtureRes] = await Promise.allSettled([
               GW.Sources.IgnRelieve.fetchTerrainElevation(sectorProj, signal).finally(function () { emitFetchProgress('dem'); }),
               GW.Sources.IgnOrtofoto.fetchIgnOrtofoto(sectorProj, { textureSize: pnoaSize, signal: signal }).finally(function () { emitFetchProgress('orto'); }),
               GW.Sources.OsmCalles.fetchCombinedOverpass(sectorProj, true, signal).finally(function () { emitFetchProgress('osm'); }),
-              GW.Sources.Catastro.tryFetchCatastroWfsParallel(sectorProj, this.useCorsRelay, signal).finally(function () { emitFetchProgress('cat'); }),
+              catPromise,
               ovPromise
             ]);
           } finally {
@@ -845,6 +871,20 @@
         if (mySession !== this.sessionId) {
           this._disposeRawOrto(orto);
           return null;
+        }
+
+        if (!isOrigin) {
+          await yieldFrame();
+          if (mySession !== this.sessionId) {
+            this._disposeRawOrto(orto);
+            return null;
+          }
+        }
+
+        // En tránsito rápido por autovías/zonas abiertas con pocos edificios, aligerar vegetación secundaria para 0 tirones
+        if (fastTransit && ownedBuildings.length < 12 && vegData) {
+          if (vegData.trees && vegData.trees.length > 90) vegData.trees = vegData.trees.slice(0, 90);
+          if (vegData.bushes && vegData.bushes.length > 50) vegData.bushes = vegData.bushes.slice(0, 50);
         }
 
         // Clasificación híbrida de tipo de terreno (OSM landuse/natural/leisure + Ortofoto + DEM)
@@ -988,11 +1028,23 @@
       }
       sectorGroup.add(streetsCtrl.group);
 
+      if (!isOrigin) {
+        await yieldFrame();
+        if (mySession !== this.sessionId) {
+          this._disposeGroupTree(sectorGroup);
+          if (terrainCtrl.dispose) terrainCtrl.dispose();
+          if (buildingsCtrl.dispose) buildingsCtrl.dispose();
+          if (streetsCtrl.dispose) streetsCtrl.dispose();
+          return null;
+        }
+      }
+
       const vegetationCtrl = GW.Builders.Terrain.buildVegetationGroup(raw.vegData, this.compositeSampler);
       vegetationCtrl.group.visible = this.layerFlags.trees;
       sectorGroup.add(vegetationCtrl.group);
 
-      const rocksCtrl = GW.Builders.Terrain.buildTerrainRocksGroup
+      const skipRocksFast = !isOrigin && this.focusSpeedMs > 24 && raw.buildings.length < 10;
+      const rocksCtrl = (!skipRocksFast && GW.Builders.Terrain.buildTerrainRocksGroup)
         ? GW.Builders.Terrain.buildTerrainRocksGroup(raw.sectorProj, this.compositeSampler, raw.hydrology, raw.buildings, raw.streets)
         : null;
       if (rocksCtrl && rocksCtrl.count > 0) {
@@ -1483,7 +1535,8 @@
         loadingCount: this.loadingSectors.size,
         queuedCount: this.queue.length,
         activeLabel: activeLoadingLabel,
-        autoStreamEnabled: this.autoStreamEnabled
+        autoStreamEnabled: this.autoStreamEnabled,
+        zoneLabel: this.zoneKind === 'highway' ? 'Autovía (carga rápida)' : (this.zoneKind === 'interurban' ? 'Carretera amplia' : (this.zoneKind === 'semiurban' ? 'Periferia' : 'Núcleo urbano'))
       });
     }
 
@@ -1616,6 +1669,10 @@
       this.loadedSectors.forEach(function (sec) { loaded.push(sec.bounds); });
       this.loadingSectors.forEach(function (info) { loading.push(info.bounds); });
       return { loaded: loaded, loading: loading };
+    }
+
+    setZoneKind(kind) {
+      this.zoneKind = kind || 'urban';
     }
 
     setAutoStreamEnabled(enabled) {
